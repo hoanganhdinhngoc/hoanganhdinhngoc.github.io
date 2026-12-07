@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WORLD WAR // 3D ASCII Global Strategy (1920)</title>
+  <meta name="description" content="WORLD WAR — 3D ASCII turn-based global war strategy inspired by Battleship, starting January 1920.">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <!-- Full-Screen 3D WebGL ASCII + 2D Tactical Overlay -->
+  <div id="viewport-wrap">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
+  </div>
+
+  <!-- Title / Campaign Setup Overlay -->
+  <div id="setup-screen">
+    <div class="setup-shell">
+      <div class="setup-header">
+        <div>
+          <pre class="ascii-banner">
+██╗    ██╗ ██████╗ ██████╗ ██╗     ██████╗     ██╗    ██╗ █████╗ ██████╗ 
+██║    ██║██╔═══██╗██╔══██╗██║     ██╔══██╗    ██║    ██║██╔══██╗██╔══██╗
+██║ █╗ ██║██║   ██║██████╔╝██║     ██║  ██║    ██║ █╗ ██║███████║██████╔╝
+██║███╗██║██║   ██║██╔══██╗██║     ██║  ██║    ██║███╗██║██╔══██║██╔══██╗
+╚███╔███╔╝╚██████╔╝██║  ██║███████╗██████╔╝    ╚███╔███╔╝██║  ██║██║  ██║
+ ╚══╝╚══╝  ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═════╝      ╚══╝╚══╝ ╚═╝  ╚═╝╚═╝  ╚═╝</pre>
+          <div class="setup-subtitle" id="lbl-subtitle">3D ASCII GLOBAL STRATEGY // 1920 BATTLESHIP EDITION</div>
+        </div>
+        <div>
+          <div class="section-label" id="lbl-setup-lang">LANGUAGE</div>
+          <div class="setup-lang-bar" id="setup-lang-bar"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label" id="lbl-setup-nations">SELECT GREAT POWER</div>
+        <div class="nations-grid" id="setup-nations-grid"></div>
+      </div>
+
+      <div class="setup-options-row">
+        <div>
+          <div class="section-label" id="lbl-setup-diff">AI DIFFICULTY</div>
+          <div class="option-pills" id="setup-diff-pills"></div>
+        </div>
+        <div>
+          <div class="section-label" id="lbl-setup-mode">GLOBAL POSTURE</div>
+          <div class="option-pills" id="setup-mode-pills"></div>
+        </div>
+      </div>
+
+      <div class="setup-actions-footer">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="btn-continue-game" class="hidden">CONTINUE SAVED CAMPAIGN</button>
+          <button id="btn-open-mp-setup">MULTIPLAYER LOBBY (CLOUDFLARE)</button>
+        </div>
+        <button id="btn-start-game" class="btn-primary">START CAMPAIGN [1920]</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Gameplay HUD -->
+  <div id="game-hud" class="hidden">
+    <div id="top-bar" class="hud-interactive">
+      <div class="hud-metrics">
+        <div class="hud-stat">
+          <span class="val" id="hud-date">JAN 1920</span>
+          <span class="lbl" id="hud-turn">// T001</span>
+        </div>
+        <div class="hud-stat" id="hud-money-wrap">
+          <span class="lbl" id="lbl-hud-money">FUNDS</span>
+          <span class="val" id="hud-money">$2,600</span>
+          <span class="lbl" id="hud-income">(+$0/mo)</span>
+        </div>
+        <div class="hud-stat">
+          <span class="val" id="hud-nation">[USA] UNITED STATES</span>
+        </div>
+      </div>
+      <div class="hud-nav-btns">
+        <button id="btn-nav-tech">[T] TECH</button>
+        <button id="btn-nav-diplo">[P] DIPLOMACY</button>
+        <button id="btn-nav-stats">[I] STATS</button>
+        <button id="btn-nav-mp">[M] MP</button>
+        <button id="btn-nav-settings">[O] SETTINGS</button>
+        <button id="btn-nav-help">[?]</button>
+        <button id="btn-nav-menu">MENU</button>
+        <button id="btn-next-turn">NEXT TURN &gt;&gt;</button>
+      </div>
+    </div>
+
+    <div id="action-banner" class="hud-interactive hidden">
+      <span id="action-banner-text">SELECT DESTINATION</span>
+      <button id="btn-cancel-action">CANCEL [ESC]</button>
+    </div>
+
+    <div id="inspector-panel" class="hud-interactive">
+      <div class="panel-header">
+        <span id="lbl-inspector-title">┌─ TACTICAL INSPECTOR ─┐</span>
+        <span id="inspector-coord">--</span>
+      </div>
+      <div id="inspector-body"></div>
+    </div>
+
+    <div id="right-hud" class="hud-interactive">
+      <div id="wire-panel">
+        <div class="panel-header">
+          <span id="lbl-wire-title">┌─ COMBAT &amp; DIPLO WIRE ─┐</span>
+        </div>
+        <div id="wire-list"></div>
+      </div>
+      <div id="view-controls">
+        <button id="btn-toggle-grid">GRID [G]: ON</button>
+        <button id="btn-cycle-ascii">ASCII: STD</button>
+        <button id="btn-reset-cam">RESET CAM [R]</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Modal Dialog -->
+  <div id="modal-backdrop" class="hidden">
+    <div id="modal-box">
+      <div id="modal-header">
+        <span id="modal-title">MODAL</span>
+        <button id="btn-modal-close">CLOSE [ESC]</button>
+      </div>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <!-- Core -->
+  <script src="./js/core/constants.js"></script>
+  <script src="./js/core/i18n.js"></script>
+  <script src="./js/core/audio.js"></script>
+
+  <!-- Data -->
+  <script src="./js/data/nations.js"></script>
+  <script src="./js/data/units.js"></script>
+  <script src="./js/data/buildings.js"></script>
+  <script src="./js/data/techTree.js"></script>
+  <script src="./js/data/worldMapData.js"></script>
+
+  <!-- Engine -->
+  <script src="./js/engine/mapGenerator.js"></script>
+  <script src="./js/engine/diplomacy.js"></script>
+  <script src="./js/engine/economy.js"></script>
+  <script src="./js/engine/combat.js"></script>
+  <script src="./js/engine/state.js"></script>
+  <script src="./js/engine/ai.js"></script>
+  <script src="./js/engine/networkStub.js"></script>
+
+  <!-- 3D ASCII Render -->
+  <script src="./js/render/math3d.js"></script>
+  <script src="./js/render/meshLibrary.js"></script>
+  <script src="./js/render/webglAsciiRenderer.js"></script>
+  <script src="./js/render/hudCanvasOverlay.js"></script>
+
+  <!-- UI & Main -->
+  <script src="./js/ui/inputController.js"></script>
+  <script src="./js/ui/uiController.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>
