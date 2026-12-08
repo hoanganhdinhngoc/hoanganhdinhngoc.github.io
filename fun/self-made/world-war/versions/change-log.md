@@ -6,6 +6,29 @@
 
 ---
 
+## [v0.2.0-tactical-3d-ascii] — 2026-12-08
+
+- **Folder lưu trữ phiên bản:** [`v0.2.0-tactical-3d-ascii/`](./v0.2.0-tactical-3d-ascii/CHANGELOG.md)
+- **Mở chạy bản snapshot:** [v0.2.0-tactical-3d-ascii/index.html](./v0.2.0-tactical-3d-ascii/index.html)
+- **Ghi chú phát hành chi tiết:** [v0.2.0-tactical-3d-ascii/CHANGELOG.md](./v0.2.0-tactical-3d-ascii/CHANGELOG.md)
+
+### Tóm tắt Thay đổi & File Mới
+- **Bản đồ Nền đen Sạch, Phân vùng (Regions) & Biên giới 2 Cấp**:
+  - [worldMapData.js](./v0.2.0-tactical-3d-ascii/js/data/worldMapData.js) & [mapGenerator.js](./v0.2.0-tactical-3d-ascii/js/engine/mapGenerator.js) — Bỏ địa hình gồ ghề (`elevation = 0.0`) để nền map `#000000` sạch hoàn toàn; chia các quốc gia thành các **regions** bằng thuật toán Voronoi (`WW.COUNTRY_REGIONS`, `assignRegions`, `computeRegionCenters`).
+  - [hudCanvasOverlay.js](./v0.2.0-tactical-3d-ascii/js/render/hudCanvasOverlay.js) — Hiển thị tên **Region** tự động trong dải zoom `4.5 .. 34`, tinh chỉnh nhãn đơn vị theo mức zoom và huy hiệu `MP cost/max` tại đầu mũi tên di chuyển.
+- **Pipeline 3D ASCII Dual-FBO (Sobel Cạnh Có hướng), Quay 360° & Nạp `.glb`**:
+  - [glbLoader.js](./v0.2.0-tactical-3d-ascii/js/render/glbLoader.js) *(Mới)* — Parser glTF 2.0 binary `.glb` 0-dependency (`parseGLB`, `loadFromFile`, `resetModel`), tương thích file xuất ra từ `ztryfu/mytripo_public` và `microsoft/TRELLIS.2`.
+  - [math3d.js](./v0.2.0-tactical-3d-ascii/js/render/math3d.js) — Bổ sung `mat4FromTransform(...)` phục vụ xoay 360° & nghiêng mượt.
+  - [meshLibrary.js](./v0.2.0-tactical-3d-ascii/js/render/meshLibrary.js) — Viết lại 11 đơn vị quân & 6 công trình theo cấu trúc lofted đa bộ phận (`INFANTRY: 600 tris`, `TANK: 544 tris`, `BATTLESHIP: 412 tris`, `SUBMARINE: 232 tris` dưới biển, v.v.); thêm `buildNationalBorderLines` (nét liền trắng), `buildRegionBorderLines` (nét đứt xám), `buildMountainChevrons` (`^`), `buildGroundMotionLines` (vùng bao + mũi tên `>>>` + vòng `360°`).
+  - [webglAsciiRenderer.js](./v0.2.0-tactical-3d-ascii/js/render/webglAsciiRenderer.js) — Nâng cấp **Dual-FBO (`litFBO` + `normFBO`)** với **Sobel ViewNormal+Depth Directional Edge (`- | / \`)**, 5-tap sub-cell coverage, atlas `1024×256` (16 mức sáng), `showGrid = false` mặc định, animation di chuyển/xoay 360° (`startMoveAnimation`, `toggleSpin360`, `setUnitAngleDeg`) và `WW.HangarPreviewRenderer`.
+- **Mũi tên Hành quân Thực tế & Âm thanh Từng Loại Đơn vị**:
+  - [combat.js](./v0.2.0-tactical-3d-ascii/js/engine/combat.js) & [state.js](./v0.2.0-tactical-3d-ascii/js/engine/state.js) — Trích xuất đường đi Dijkstra (`getPathTo`), xoay `heading` đơn vị, bố trí quân phân tán (`preferSpaced`) & nâng cấp `hydrate`.
+  - [audio.js](./v0.2.0-tactical-3d-ascii/js/core/audio.js) — Viết lại với nút tắt/bật âm thanh lưu trạng thái và SFX riêng cho từng đơn vị: `playUnitMove`, `playUnitFire`, `playUnitKill`, `playUnitLost`.
+- **Giao diện, Deep Zoom & Cập nhật Tài liệu**:
+  - [index.html](./v0.2.0-tactical-3d-ascii/index.html), [css/style.css](./v0.2.0-tactical-3d-ascii/css/style.css), [inputController.js](./v0.2.0-tactical-3d-ascii/js/ui/inputController.js), [uiController.js](./v0.2.0-tactical-3d-ascii/js/ui/uiController.js), [main.js](./v0.2.0-tactical-3d-ascii/js/main.js), [constants.js](./v0.2.0-tactical-3d-ascii/js/core/constants.js), [i18n.js](./v0.2.0-tactical-3d-ascii/js/core/i18n.js) (`249` khóa dịch `EN / 简体中文 / VI`), bổ sung Deep Zoom (`2.6 .. 96.0`), phím `[Z]`, `[V]`, `[H] 3D HANGAR`, hover arrow + click di chuyển và cập nhật [20261208 General Plan.md](../20261208%20General%20Plan.md).
+
+---
+
 ## [v0.1.0-alpha-foundation] — 2026-12-08
 
 - **Folder lưu trữ phiên bản:** [`v0.1.0-alpha-foundation/`](./v0.1.0-alpha-foundation/CHANGELOG.md)

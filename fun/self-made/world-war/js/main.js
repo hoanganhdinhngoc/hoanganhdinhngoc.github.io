@@ -10,7 +10,6 @@
     var ui = new WW.UIController(renderer);
     var input = new WW.InputController(glCanvas, renderer, ui);
 
-    // Expose for debugging/testing cleanly
     WW.App = {
       renderer: renderer,
       hudOverlay: hudOverlay,
@@ -39,6 +38,10 @@
         var ctx = ui.getOverlayContext();
         renderer.render(ui.state, ctx);
         hudOverlay.render(ui.state, ctx);
+      }
+
+      if (ui.hangarPreview && ui.activeModal === 'HANGAR') {
+        ui.hangarPreview.renderFrame(dt);
       }
 
       requestAnimationFrame(frame);

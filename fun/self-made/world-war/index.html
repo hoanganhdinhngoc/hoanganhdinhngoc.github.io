@@ -54,6 +54,7 @@
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button id="btn-continue-game" class="hidden">CONTINUE SAVED CAMPAIGN</button>
           <button id="btn-open-mp-setup">MULTIPLAYER LOBBY (CLOUDFLARE)</button>
+          <button id="btn-open-hangar-setup">[H] 3D HANGAR</button>
         </div>
         <button id="btn-start-game" class="btn-primary">START CAMPAIGN [1920]</button>
       </div>
@@ -81,6 +82,7 @@
         <button id="btn-nav-tech">[T] TECH</button>
         <button id="btn-nav-diplo">[P] DIPLOMACY</button>
         <button id="btn-nav-stats">[I] STATS</button>
+        <button id="btn-nav-hangar">[H] 3D HANGAR</button>
         <button id="btn-nav-mp">[M] MP</button>
         <button id="btn-nav-settings">[O] SETTINGS</button>
         <button id="btn-nav-help">[?]</button>
@@ -110,8 +112,9 @@
         <div id="wire-list"></div>
       </div>
       <div id="view-controls">
-        <button id="btn-toggle-grid">GRID [G]: ON</button>
+        <button id="btn-toggle-grid">GRID [G]: OFF</button>
         <button id="btn-cycle-ascii">ASCII: STD</button>
+        <button id="btn-toggle-sfx">SFX: ON</button>
         <button id="btn-reset-cam">RESET CAM [R]</button>
       </div>
     </div>
@@ -151,6 +154,7 @@
 
   <!-- 3D ASCII Render -->
   <script src="./js/render/math3d.js"></script>
+  <script src="./js/render/glbLoader.js"></script>
   <script src="./js/render/meshLibrary.js"></script>
   <script src="./js/render/webglAsciiRenderer.js"></script>
   <script src="./js/render/hudCanvasOverlay.js"></script>

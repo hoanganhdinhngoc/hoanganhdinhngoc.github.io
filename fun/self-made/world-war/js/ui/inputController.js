@@ -28,7 +28,14 @@
           self.ui.closeModal();
         } else if (self.ui.actionMode) {
           self.ui.clearActionMode();
+        } else if (self.ui.selectedUnitId) {
+          self.ui.clearSelection();
         }
+        return;
+      }
+
+      if (k === 'h' && !self.ui.isModalOpen()) {
+        self.ui.openModal('HANGAR');
         return;
       }
 
@@ -41,6 +48,10 @@
         self.ui.toggleGrid();
       } else if (k === 'r') {
         self.ui.resetCameraToCapital();
+      } else if (k === 'z') {
+        self.ui.zoomToSelected3D();
+      } else if (k === 'v') {
+        self.ui.toggleSpin360Selected();
       } else if (k === 't') {
         self.ui.openModal('TECH');
       } else if (k === 'p') {
@@ -81,7 +92,16 @@
     });
 
     window.addEventListener('mousemove', function (e) {
-      if (!self.draggingRight && !self.draggingLeft) return;
+      if (!self.ui.isGameActive()) return;
+
+      if (!self.draggingRight && !self.draggingLeft) {
+        if (!self.ui.isModalOpen()) {
+          var hoverTile = self.renderer.screenToTile(e.clientX, e.clientY, self.ui.state);
+          self.ui.onTileHovered(hoverTile);
+        }
+        return;
+      }
+
       var dx = e.clientX - self.lastMouse.x;
       var dy = e.clientY - self.lastMouse.y;
       self.dragMoved += Math.hypot(dx, dy);
@@ -90,15 +110,16 @@
 
       var cam = self.renderer.camera;
       if (self.draggingRight) {
-        cam.yaw -= dx * 0.006;
-        cam.pitch = Math.max(0.32, Math.min(1.42, cam.pitch + dy * 0.005));
+        cam.yaw -= dx * 0.0065;
+        cam.pitch = Math.max(0.24, Math.min(1.44, cam.pitch + dy * 0.005));
       } else if (self.draggingLeft && self.dragMoved > 6) {
-        // Optional left-drag pan for trackpad/mouse convenience
+        cam.goalX = null;
+        cam.goalZ = null;
         var panSpeed = cam.distance * 0.0022;
         var cos = Math.cos(cam.yaw);
         var sin = Math.sin(cam.yaw);
         cam.targetX = WW.wrapX(cam.targetX - (dx * cos + dy * sin) * panSpeed);
-        cam.targetZ = Math.max(2, Math.min(WW.GRID_H - 2, cam.targetZ - (-dx * sin + dy * cos) * panSpeed));
+        cam.targetZ = Math.max(1, Math.min(WW.GRID_H - 1, cam.targetZ - (-dx * sin + dy * cos) * panSpeed));
       }
     });
 
@@ -114,6 +135,9 @@
       } else if (e.button === 2 && self.draggingRight && self.dragMoved < 6) {
         if (self.ui.actionMode) {
           self.ui.clearActionMode();
+        } else {
+          var rTile = self.renderer.screenToTile(e.clientX, e.clientY, self.ui.state);
+          if (rTile) self.ui.onTileRightClicked(rTile);
         }
       }
       self.draggingRight = false;
@@ -124,15 +148,16 @@
       if (!self.ui.isGameActive() || self.ui.isModalOpen()) return;
       e.preventDefault();
       var cam = self.renderer.camera;
-      var factor = e.deltaY > 0 ? 1.12 : 0.89;
-      cam.distance = Math.max(9.0, Math.min(82.0, cam.distance * factor));
+      cam.goalDistance = null;
+      var factor = e.deltaY > 0 ? 1.13 : 0.88;
+      cam.distance = Math.max(2.6, Math.min(96.0, cam.distance * factor));
     }, { passive: false });
   };
 
   WW.InputController.prototype.update = function (dt) {
     if (!this.ui.isGameActive() || this.ui.isModalOpen()) return;
     var cam = this.renderer.camera;
-    var panRate = Math.max(10, cam.distance * 0.85) * dt;
+    var panRate = Math.max(3.5, cam.distance * 0.85) * dt;
 
     var moveForward = 0;
     var moveRight = 0;
@@ -142,15 +167,17 @@
     if (this.keys['a'] || this.keys['arrowleft']) moveRight -= 1;
 
     if (moveForward !== 0 || moveRight !== 0) {
+      cam.goalX = null;
+      cam.goalZ = null;
       var cos = Math.cos(cam.yaw);
       var sin = Math.sin(cam.yaw);
       var vx = moveRight * cos - moveForward * sin;
       var vz = -moveRight * sin - moveForward * cos;
       cam.targetX = WW.wrapX(cam.targetX + vx * panRate);
-      cam.targetZ = Math.max(2, Math.min(WW.GRID_H - 2, cam.targetZ + vz * panRate));
+      cam.targetZ = Math.max(1, Math.min(WW.GRID_H - 1, cam.targetZ + vz * panRate));
     }
 
-    if (this.keys['q']) cam.yaw += 1.4 * dt;
-    if (this.keys['e']) cam.yaw -= 1.4 * dt;
+    if (this.keys['q']) cam.yaw += 1.45 * dt;
+    if (this.keys['e']) cam.yaw -= 1.45 * dt;
   };
 })(window.WW = window.WW || {});

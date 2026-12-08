@@ -71,6 +71,21 @@
       return out;
     },
 
+    // +X nose rotates smoothly to (cos(yaw), 0, sin(yaw)) for 360-degree heading
+    mat4FromTransform: function (tx, ty, tz, yawRad, rollRad, scale) {
+      var s = scale !== undefined ? scale : 1.0;
+      var cy = Math.cos(yawRad || 0);
+      var sy = Math.sin(yawRad || 0);
+      var cr = Math.cos(rollRad || 0);
+      var sr = Math.sin(rollRad || 0);
+      var out = new Float32Array(16);
+      out[0] = cy * s;         out[1] = 0;        out[2] = sy * s;          out[3] = 0;
+      out[4] = -sy * sr * s;   out[5] = cr * s;   out[6] = cy * sr * s;     out[7] = 0;
+      out[8] = -sy * cr * s;   out[9] = -sr * s;  out[10] = cy * cr * s;    out[11] = 0;
+      out[12] = tx;            out[13] = ty;      out[14] = tz;             out[15] = 1;
+      return out;
+    },
+
     mat4Invert: function (m) {
       var a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3];
       var a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7];

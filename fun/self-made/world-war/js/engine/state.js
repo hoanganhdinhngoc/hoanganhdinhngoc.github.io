@@ -81,10 +81,10 @@
     return null;
   }
 
-  function findNearbyOpenTileForUnit(state, cx, cy, isSea) {
+  function findNearbyOpenTileForUnit(state, cx, cy, isSea, preferSpaced) {
     var best = null;
-    var bestDist = 9999;
-    for (var r = 0; r <= 5; r++) {
+    var bestScore = 9999;
+    for (var r = (preferSpaced ? 1 : 0); r <= 7; r++) {
       for (var dy = -r; dy <= r; dy++) {
         for (var dx = -r; dx <= r; dx++) {
           var ny = cy + dy;
@@ -94,16 +94,27 @@
           if (isSea && t.isLand) continue;
           if (!isSea && !t.isLand) continue;
           if (getUnitAt(state, nx, ny)) continue;
-          var d = WW.gridDist(cx, cy, nx, ny);
-          if (d < bestDist) {
-            bestDist = d;
+          var hasBldg = !!getBuildingAt(state, nx, ny);
+          var score = WW.gridDist(cx, cy, nx, ny) + (preferSpaced && hasBldg ? 3 : 0);
+          if (preferSpaced) {
+            var uKeys = Object.keys(state.units);
+            for (var k = 0; k < uKeys.length; k++) {
+              var ou = state.units[uKeys[k]];
+              if (WW.gridDist(nx, ny, ou.x, ou.y) <= 1) {
+                score += 2.2;
+                break;
+              }
+            }
+          }
+          if (score < bestScore) {
+            bestScore = score;
             best = t;
           }
         }
       }
-      if (best) return best;
+      if (best && (!preferSpaced || bestScore < r + 2.5)) return best;
     }
-    return null;
+    return best;
   }
 
   function createBuilding(state, type, ownerId, x, y, name, isCapital, level) {
@@ -138,7 +149,6 @@
     var def = WW.UNITS[type];
     var id = nextId(state, 'u');
     var cap = def.carrierSlots || 0;
-    // Apply tech bonuses if already unlocked
     var country = state.countries[ownerId];
     var maxHp = def.maxHp;
     var move = def.move;
@@ -159,12 +169,14 @@
       }
     }
 
+    var defaultHeading = (ownerId === 'CHN' || ownerId === 'RUS') ? Math.PI : 0.35;
     var unit = {
       id: id,
       type: type,
       owner: ownerId,
       x: WW.wrapX(x),
       y: y,
+      heading: defaultHeading,
       hp: maxHp,
       maxHp: maxHp,
       moveLeft: move,
@@ -287,10 +299,10 @@
             createBuilding(state, 'HARBOR', nid, hrbTile.x, hrbTile.y, WW.i18n.t('bldg_HARBOR'), false, 1);
           }
 
-          // Starting Land & Air units
+          // Starting Land & Air units (cleanly spaced so models stand out individually)
           var landSpawns = ['INFANTRY', 'INFANTRY', 'TANK', 'ARTILLERY', 'FIGHTER', 'TRANSPORT_PLANE'];
           for (var u = 0; u < landSpawns.length; u++) {
-            var spTile = findNearbyOpenTileForUnit(state, capTile.x, capTile.y, false);
+            var spTile = findNearbyOpenTileForUnit(state, capTile.x, capTile.y, false, true);
             if (spTile) createUnit(state, landSpawns[u], nid, spTile.x, spTile.y);
           }
 
@@ -300,7 +312,7 @@
           if (seaTile0) {
             var fleet = ['CARRIER', 'DESTROYER', 'BATTLESHIP', 'SUBMARINE'];
             for (var f = 0; f < fleet.length; f++) {
-              var sTile = findNearbyOpenTileForUnit(state, seaTile0.x, seaTile0.y, true);
+              var sTile = findNearbyOpenTileForUnit(state, seaTile0.x, seaTile0.y, true, true);
               if (sTile) {
                 var ship = createUnit(state, fleet[f], nid, sTile.x, sTile.y);
                 if (fleet[f] === 'CARRIER') {
@@ -457,6 +469,16 @@
       parsed.rng = WW.RNG.create(parsed.rngSeed || parsed.seed || 19200101);
       parsed.activeEffects = [];
       parsed.dirty = { terrain: true, borders: true, buildings: true, units: true };
+      if (parsed.tiles.length > 0 && parsed.tiles[0].regionId === undefined) {
+        WW.MapGenerator.assignRegions(parsed.tiles);
+      } else {
+        for (var ti = 0; ti < parsed.tiles.length; ti++) parsed.tiles[ti].elevation = 0.0;
+      }
+      var uKeys = Object.keys(parsed.units || {});
+      for (var ui = 0; ui < uKeys.length; ui++) {
+        var u = parsed.units[uKeys[ui]];
+        if (u.heading === undefined) u.heading = 0.35;
+      }
       return parsed;
     }
   };

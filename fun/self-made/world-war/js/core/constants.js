@@ -1,7 +1,7 @@
 (function (WW) {
   'use strict';
 
-  WW.VERSION = '0.1.0-alpha-foundation';
+  WW.VERSION = '0.2.0-tactical-3d-ascii';
   WW.GRID_W = 112;
   WW.GRID_H = 56;
   WW.TILE_SIZE = 1.0;

@@ -361,4 +361,101 @@
     [95, 114, 39, 46],      // Gobi Desert
     [119, 139, -31, -20]    // Australian Outback
   ];
+
+  // Named geopolitical sub-regions within countries (Voronoi centroids in [lon, lat])
+  WW.COUNTRY_REGIONS = {
+    USA: [
+      { id: 'USA_NE', name: 'Northeast', lon: -75.0, lat: 41.0 },
+      { id: 'USA_SE', name: 'Southeast', lon: -82.0, lat: 32.5 },
+      { id: 'USA_MW', name: 'Midwest', lon: -90.0, lat: 42.5 },
+      { id: 'USA_SC', name: 'Texas / South', lon: -98.0, lat: 31.5 },
+      { id: 'USA_GP', name: 'Great Plains', lon: -102.0, lat: 43.0 },
+      { id: 'USA_MT', name: 'Rockies', lon: -111.0, lat: 39.5 },
+      { id: 'USA_WC', name: 'Pacific Coast', lon: -120.5, lat: 38.5 },
+      { id: 'USA_AK', name: 'Alaska', lon: -153.0, lat: 64.0 }
+    ],
+    CAN: [
+      { id: 'CAN_BC', name: 'British Columbia', lon: -124.0, lat: 54.0 },
+      { id: 'CAN_PR', name: 'Prairies', lon: -106.0, lat: 54.0 },
+      { id: 'CAN_ON', name: 'Ontario', lon: -85.0, lat: 49.0 },
+      { id: 'CAN_QC', name: 'Quebec', lon: -70.0, lat: 52.0 },
+      { id: 'CAN_NT', name: 'Northern Territories', lon: -108.0, lat: 66.0 }
+    ],
+    GBR: [
+      { id: 'GBR_SCT', name: 'Scotland', lon: -4.2, lat: 56.5 },
+      { id: 'GBR_IRE', name: 'Celtic Isles', lon: -7.5, lat: 53.2 },
+      { id: 'GBR_ENG', name: 'England', lon: -1.0, lat: 51.8 }
+    ],
+    DEU: [
+      { id: 'DEU_NR', name: 'North Rhineland', lon: 8.2, lat: 53.2 },
+      { id: 'DEU_BR', name: 'Brandenburg', lon: 13.4, lat: 52.5 },
+      { id: 'DEU_BV', name: 'Bavaria', lon: 10.6, lat: 48.2 }
+    ],
+    FRA: [
+      { id: 'FRA_IL', name: 'Ile-de-France', lon: 2.5, lat: 49.2 },
+      { id: 'FRA_AQ', name: 'Aquitaine', lon: -1.5, lat: 45.8 },
+      { id: 'FRA_PR', name: 'Provence', lon: 5.2, lat: 44.0 }
+    ],
+    RUS: [
+      { id: 'RUS_NW', name: 'Karelia / North', lon: 34.0, lat: 64.0 },
+      { id: 'RUS_CT', name: 'Central Russia', lon: 42.0, lat: 55.0 },
+      { id: 'RUS_UR', name: 'Urals', lon: 62.0, lat: 58.0 },
+      { id: 'RUS_WS', name: 'West Siberia', lon: 85.0, lat: 60.0 },
+      { id: 'RUS_ES', name: 'East Siberia', lon: 118.0, lat: 64.0 },
+      { id: 'RUS_FE', name: 'Far East', lon: 148.0, lat: 58.0 }
+    ],
+    CHN: [
+      { id: 'CHN_MC', name: 'Manchuria', lon: 124.0, lat: 45.0 },
+      { id: 'CHN_NC', name: 'North China', lon: 115.0, lat: 38.0 },
+      { id: 'CHN_EC', name: 'East Yangtze', lon: 119.0, lat: 30.0 },
+      { id: 'CHN_SC', name: 'South Coast', lon: 111.0, lat: 23.5 },
+      { id: 'CHN_SW', name: 'Sichuan / Tibet', lon: 96.0, lat: 30.0 },
+      { id: 'CHN_NW', name: 'Xinjiang', lon: 84.0, lat: 40.0 }
+    ],
+    JPN: [
+      { id: 'JPN_HK', name: 'Hokkaido', lon: 142.8, lat: 43.2 },
+      { id: 'JPN_KT', name: 'Kanto / Honshu', lon: 139.2, lat: 36.2 },
+      { id: 'JPN_KS', name: 'Kansai / Kyushu', lon: 132.2, lat: 33.2 }
+    ],
+    AUS: [
+      { id: 'AUS_WA', name: 'Western Australia', lon: 120.0, lat: -26.0 },
+      { id: 'AUS_NT', name: 'Northern Outback', lon: 133.0, lat: -19.0 },
+      { id: 'AUS_QL', name: 'Queensland', lon: 145.0, lat: -21.0 },
+      { id: 'AUS_SE', name: 'New South Wales', lon: 146.0, lat: -33.5 }
+    ],
+    BRA: [
+      { id: 'BRA_AM', name: 'Amazonas', lon: -61.0, lat: -4.0 },
+      { id: 'BRA_NE', name: 'Nordeste', lon: -41.0, lat: -10.0 },
+      { id: 'BRA_SP', name: 'Sao Paulo / South', lon: -49.0, lat: -23.0 }
+    ],
+    IND: [
+      { id: 'IND_N', name: 'North India', lon: 77.0, lat: 28.0 },
+      { id: 'IND_W', name: 'Deccan West', lon: 73.0, lat: 19.0 },
+      { id: 'IND_S', name: 'South Peninsula', lon: 79.0, lat: 12.0 }
+    ],
+    MEX: [
+      { id: 'MEX_N', name: 'North Mexico', lon: -106.0, lat: 27.0 },
+      { id: 'MEX_S', name: 'Central Valley', lon: -97.0, lat: 19.0 }
+    ],
+    ARG: [
+      { id: 'ARG_N', name: 'Pampas', lon: -61.0, lat: -32.0 },
+      { id: 'ARG_S', name: 'Patagonia', lon: -68.0, lat: -46.0 }
+    ],
+    KAZ: [
+      { id: 'KAZ_W', name: 'West Steppe', lon: 56.0, lat: 47.0 },
+      { id: 'KAZ_E', name: 'East Steppe', lon: 74.0, lat: 49.0 }
+    ],
+    DZA: [
+      { id: 'DZA_N', name: 'Tell Atlas', lon: 3.0, lat: 34.0 },
+      { id: 'DZA_S', name: 'Sahara South', lon: 4.0, lat: 24.0 }
+    ],
+    IDN: [
+      { id: 'IDN_W', name: 'Sumatra / Java', lon: 105.0, lat: -4.0 },
+      { id: 'IDN_E', name: 'Kalimantan / East', lon: 119.0, lat: -2.0 }
+    ],
+    GRL: [
+      { id: 'GRL_N', name: 'North Icecap', lon: -40.0, lat: 71.0 },
+      { id: 'GRL_S', name: 'South Fjord', lon: -46.0, lat: 64.0 }
+    ]
+  };
 })(window.WW = window.WW || {});

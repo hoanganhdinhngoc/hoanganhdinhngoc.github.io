@@ -61,13 +61,13 @@ fun/self-made/world-war/
 │   ├── core/
 │   │   ├── constants.js              # Hằng số map (112x56), tọa độ Battleship, PRNG, Enums
 │   │   ├── i18n.js                   # Đa ngôn ngữ: EN (mặc định), 简体中文 (zh-CN), Tiếng Việt (vi)
-│   │   └── audio.js                  # Bộ tổng hợp âm thanh WebAudio 0-asset (click, sonar, nổ, turn)
+│   │   └── audio.js                  # WebAudio 0-asset (move/fire/kill/loss chuyên biệt từng loại đơn vị, mute toggle)
 │   ├── data/
 │   │   ├── nations.js                # 9 cường quốc chơi được, ~30 nước trung lập, ma trận quan hệ 9x9
 │   │   ├── units.js                  # 11 loại đơn vị quân sự & thông số combat/stealth/vận tải
 │   │   ├── buildings.js              # 6 loại công trình (City, Barracks, Harbor, Airbase, Tech, Silo)
 │   │   ├── techTree.js               # 5 nhánh công nghệ (15 công nghệ từ 1920 -> Hạt nhân/ICBM)
-│   │   └── worldMapData.js           # Polygon địa lý [lon, lat] & dữ liệu độ cao toàn cầu
+│   │   └── worldMapData.js           # Polygon địa lý [lon, lat] & centroid phân vùng WW.COUNTRY_REGIONS
 │   ├── engine/
 │   │   ├── mapGenerator.js           # Rasterize lục địa lên lưới 112x56, bờ biển, đường biên giới 3D
 │   │   ├── state.js                  # Khởi tạo GameState (Jan 1920), Save/Load localStorage & JSON
@@ -77,17 +77,19 @@ fun/self-made/world-war/
 │   │   ├── ai.js                     # AI 5 cấp độ (Easy -> Brutal) cho 8 cường quốc máy
 │   │   └── networkStub.js            # ActionDispatcher + Cloudflare Room Code Adapter Stub
 │   ├── render/
-│   │   ├── math3d.js                 # Mat4, Vec3, Unproject Raycast, World-to-Screen projection
-│   │   ├── meshLibrary.js            # Thư viện mesh 3D procedural (lục địa giật cấp, 6 công trình, 11 đơn vị, nuke FX)
-│   │   ├── webglAsciiRenderer.js     # Pipeline WebGL1 3-pass + GPU ASCII Atlas Shader + Canvas2D Fallback
-│   │   └── hudCanvasOverlay.js       # Trục tọa độ Battleship A01-DH56, tên nước, thủ đô, HP bar ASCII
+│   │   ├── math3d.js                 # Mat4, Vec3, mat4FromTransform, Unproject Raycast, World-to-Screen projection
+│   │   ├── glbLoader.js              # Parser glTF 2.0 (.glb) 0-dependency tương thích mytripo_public / TRELLIS.2
+│   │   ├── meshLibrary.js            # Mesh lofted 3D đa bộ phận (11 đơn vị, 6 công trình), biên giới 2 cấp & mũi tên 3D
+│   │   ├── webglAsciiRenderer.js     # Pipeline WebGL1 Dual-FBO (Lit+Normal/Depth) + HangarPreviewRenderer + Canvas2D
+│   │   └── hudCanvasOverlay.js       # Trục tọa độ Battleship A01-DH56, tên region, thủ đô, huy hiệu MP & HP bar
 │   ├── ui/
-│   │   ├── inputController.js        # WASD pan, Mouse Wheel zoom, Q/E & Right-Drag orbit, picking, hotkeys
-│   │   └── uiController.js           # Quản lý Setup screen, HUD, Modals (Tech, Diplomacy, Stats, Settings, Multiplayer)
-│   └── main.js                       # Khởi chạy hệ thống, Game Loop & wiring các module
+│   │   ├── inputController.js        # WASD pan, Deep Zoom (2.6..96), Q/E orbit, hover motion arrow, hotkeys Z/V/H
+│   │   └── uiController.js           # Setup screen, HUD, 360° Inspector, Modals (Tech, Diplomacy, Hangar, Stats, Settings)
+│   └── main.js                       # Khởi chạy hệ thống, Game Loop, Move/Attack Sound Wiring & animations
 └── versions/
     ├── change-log.md                 # Nhật ký tổng hợp mọi phiên bản & liên kết file chi tiết
-    └── v0.1.0-alpha-foundation/      # Bản snapshot ổn định của từng version
+    ├── v0.1.0-alpha-foundation/      # Snapshot v0.1.0
+    └── v0.2.0-tactical-3d-ascii/     # Snapshot v0.2.0 hiện tại
         ├── CHANGELOG.md
         ├── index.html
         ├── css/
@@ -103,46 +105,46 @@ Mọi thay đổi trạng thái trong ván chơi (từ Người chơi, AI, hay s
 
 ---
 
-## 3. Thiết kế Đồ họa 3D ASCII (Graphics Pipeline)
+## 3. Thiết kế Đồ họa 3D ASCII (Graphics Pipeline — v0.2.0)
 
-Toàn bộ đồ họa được thiết kế nhằm tái hiện chính xác cảm giác **3D ASCII trên nền đen** của video `ig_ztryfu_Df_JH2FhK_G_001_video.mp4` với hiệu năng 60 FPS trên WebGL1 (tương thích cả GPU rời, tích hợp và SwiftShader/Software WebGL).
+Toàn bộ đồ họa được nâng cấp nhằm tái hiện chuẩn xác kỹ thuật **Directional-Edge 3D ASCII trên nền đen thuần `#000000`** từ video `ig_ztryfu_Df_JH2FhK_G_001_video.mp4` và tương thích pipeline mô hình 3D của [`ztryfu/mytripo_public`](https://github.com/ztryfu/mytripo_public) / [`microsoft/TRELLIS.2`](https://github.com/microsoft/TRELLIS.2), chạy mượt trên WebGL1.
 
-### 3.1. Kiến trúc Render 4 Lớp (3 WebGL Passes + 1 Canvas 2D HUD Layer)
+### 3.1. Kiến trúc Render 4 Lớp (Dual-FBO WebGL1 + Vector Lines + HUD Canvas)
 
-#### Pass 1 — `sceneShader` -> Offscreen Framebuffer Object (FBO)
-Toàn bộ thế giới 3D được dựng thành các mesh tam giác thực (có pháp tuyến mặt `aNormal`, mã ngân hàng vật liệu `aMatBank`, chỉ số nhấn `aAccent`):
-- **Kênh R (`Luminance`)**: Tính ánh sáng 3D thực gồm Directional Sun Light (`normalize(0.45, 0.85, 0.35)`), Hemisphere Fill Light (lên trên sáng hơn xuống dưới), và Fresnel/Rim Light nhẹ để cạnh vách núi và thân tàu nổi khối rõ.
-- **Kênh G (`Material Bank`)**: Phân loại đối tượng để Pass 2 chọn bộ ký tự phù hợp:
-  - `0.00`: Nền hư không (Pure Black).
-  - `0.25`: **Bank 0 — Đại dương (`Ocean`)**: Ký tự sóng ngang thưa (` `, `.`, `~`, `-`, `=`, `>`).
-  - `0.50`: **Bank 1 — Lục địa & Địa hình (`Land`)**: Ký tự nền thô/địa hình (` `, `.`, `,`, `:`, `;`, `+`, `*`, `=`, `#`).
-  - `0.75`: **Bank 2 — Công trình & Đơn vị quân sự 3D (`Structure / Unit`)**: Ký tự khối kiến trúc đặc (` `, `.`, `:`, `|`, `/`, `I`, `[`, `H`, `]`, `S`, `Z`, `N`, `#`, `0`, `O`, `@`).
-  - `1.00`: **Bank 3 — Hiệu ứng Năng lượng / Tên lửa / Nổ (`FX`)**: Ký tự phát sáng (` `, `.`, `:`, `+`, `*`, `x`, `X`, `#`, `%`, `O`, `@`, `&`, `$`).
-- **Kênh B (`Accent`)**: Độ ưu tiên nhấn sáng (đơn vị đang chọn, vùng biên giới cường quốc, mục tiêu hạt nhân, đạn bay).
-- **Kênh A (`Depth`)**: Độ sâu tuyến tính (`gl_FragCoord.z`) dùng cho phát hiện cạnh **Sobel Edge Detection**.
+#### Pass 1 — `sceneShader` -> Dual Offscreen Framebuffers (`litFBO` + `normFBO`)
+Không vẽ mặt đất hay mặt biển phủ đầy ký tự nền; không gian bản đồ giữ **nền đen `#000000` tuyệt đối**, chỉ render hình khối 3D thực của **11 loại đơn vị quân** (Xe tăng 544 tris, Bộ binh 600 tris, Pháo 216 tris, Chiến đấu cơ 204 tris, Oanh tạc cơ 252 tris, Vận tải cơ 240 tris, Khu trục 156 tris, Tuần dương 224 tris, Thiết giáp hạm 412 tris, Tàu sân bay 152 tris, Tàu ngầm lặn 232 tris) và **6 loại công trình**, được dựng theo kỹ thuật **multi-part lofted cross-section (`addLoftX`)** hoặc nạp trực tiếp từ `.glb` (glTF 2.0):
+- **`litFBO` (Pass 1A — Lighting & Material Bank)**:
+  - **Kênh R (`Luminance`)**: Tính sáng 3D thực gồm Key Sun Light + Fill Light + Fresnel Rim Light, tách rõ các cạnh vát của nòng pháo, tháp pháo, cánh máy bay, thượng tầng tàu chiến và tàu ngầm dưới biển.
+  - **Kênh G (`Material Bank`)**: `0.00` Nền đen trống (`#000000`), `0.50` Vật liệu khối 3D (địa hình tối giản/phần cứng), `0.75` Công trình & Đơn vị quân 3D, `1.00` Hiệu ứng hỏa lực / tên lửa / hạt nhân.
+  - **Kênh B (`Accent`)**: Độ ưu tiên nhấn sáng (đơn vị đang chọn, mục tiêu, chế độ quay 360°).
+  - **Kênh A (`Opacity / Mask`)**: Độ che phủ hình khối trong không gian màn hình.
+- **`normFBO` (Pass 1B — View-Space Normal & Depth)**:
+  - Mã hóa **View-Space Normal `(nx, ny, nz)`** và **Depth** tuyến tính của từng pixel bề mặt 3D để phục vụ phát hiện cạnh có hướng ở Pass 2.
+- Hỗ trợ quay **360° mượt mà** qua `mat4FromTransform(...)` (`heading` theo hướng di chuyển/chiến đấu, Idle roll/bob nhẹ, `SPIN 360° [V]`, thanh góc `0°..360°`, nội suy mượt qua từng chặng di chuyển).
 
-#### Pass 2 — `asciiPostShader` (GPU Glyph Atlas Mapping + Sobel Silhouette)
-- Màn hình toàn khung được chia lưới theo kích thước ô ký tự có thể chỉnh trong Settings:
-  - `FINE` (`6×10 px`), `STANDARD` (`8×13 px` — mặc định), `COARSE` (`10×16 px`).
-- Một Texture Atlas động `512×128` được vẽ bằng 2D Canvas lúc khởi động gồm **4 hàng (4 Material Banks) × 16 cột (16 mức sáng từ tối đến sáng nhất)**.
+#### Pass 2 — `asciiPostShader` (Sobel Directional-Edge + 5-Tap Coverage + Atlas `1024×256`)
+- Lưới ô ký tự theo Settings: `FINE`, `STANDARD` (mặc định), `COARSE`.
+- Texture Atlas `1024×256` gồm **16 mức mật độ ký tự** sắc nét từ mảnh tới đặc.
 - Trong Fragment Shader:
-  1. Lấy mẫu tâm ô ASCII trong FBO (`lum`, `bank`, `accent`, `depth`).
-  2. Tính **Sobel Gradient trên Depth & Luminance** xung quanh 4 điểm lân cận: nếu biên độ cạnh vượt ngưỡng, tự động tăng độ sáng và chọn glyph sắc cạnh (`#`, `|`, `=`) để tạo đường viền 3D cực nét giống trong video.
-  3. Đối với **Đại dương (`bank ≈ 0.25`)**: cộng thêm dao động hình sin theo `(cellCoord, uTime)` tạo hiệu ứng sóng ASCII cuộn nhẹ như nền ký tự chuyển động ở đầu video.
-  4. Đối với **Không gian rỗng (`bank < 0.05`)**: xuất `#000000` tuyệt đối.
-  5. **Bảng màu**:
-     - `MONOCHROME` (Mặc định): Thuần trắng/xám `#FFFFFF` -> `#888888` -> `#222222` trên `#000000`.
-     - `VIDEO_ACCENT` (Tùy chọn trong Settings): Vẫn nền `#000000` và 95% trắng đơn sắc, nhưng thêm ánh vàng hổ phách nhẹ (`#FFCC66`) cho hỏa lực/công trình năng lượng và ánh xanh băng nhạt (`#88CCFF`) cho hải quân/sóng sâu giống màu nhấn tinh tế trong `ig_ztryfu_Df_JH2FhK_G_001_video.mp4`.
+  1. **5-Tap Sub-Cell Coverage Sampling**: Lấy mẫu 5 điểm trong từng ô ký tự trên `litFBO` giúp bảo toàn chi tiết mảnh (nòng pháo, radar, ăng-ten, cánh đuôi) khi xoay 360° hoặc ở góc nhìn trung cảnh.
+  2. **Directional Edge Detection (Sobel trên `normFBO` View-Normal + Depth)**: Khi phát hiện biên cạnh hình học hoặc giao tuyến giữa 2 mặt phẳng góc gập (ví dụ giữa thân xe tăng và tháp pháo), bộ lọc tính vector pháp tuyến cạnh để chọn chính xác ký tự hướng biên **`|`**, **`-`**, **`/`**, **`\`** nhằm lộ từng góc cạnh sắc nét y như trong video gốc `ig_ztryfu_Df_JH2FhK_G_001_video.mp4`.
+  3. **Chế độ màu**: `MONOCHROME` mặc định (thuần trắng/xám trên `#000000`) hoặc `VIDEO_ACCENT`.
 
-#### Pass 3 — `lineShader` (3D Crisp Vector Line Overlay)
-Vẽ trực tiếp bằng `GL_LINES` đè chính xác chiều sâu lên không gian 3D:
-- **Đường biên giới quốc gia 3D**: Được trích xuất từ cạnh các ô lục địa nâng cao theo `elevation` của tile để đường biên giới ôm khít địa hình 3D; biên giới cường quốc chơi được nét đậm sáng (`#FFFFFF`), biên giới nước trung lập nét xám (`#777777`).
-- **Lưới tọa độ Battleship 3D (`[G]`)**: Đường chia ô mảnh trên bề mặt đại dương và lục địa.
-- **Đường dẫn & Tầm bắn**: Khung vùng di chuyển khả dụng, vòng tròn tầm bắn pháo/tên lửa/sonar, đường cong Parabol 3D của tên lửa hành trình và tên lửa hạt nhân.
+#### Pass 3 — `lineShader` (Biên giới 2 cấp, Mũi tên Chuyển động 3D & Địa hình tối giản)
+Vẽ trực tiếp bằng `GL_LINES` trên mặt phẳng bản đồ trống `#000000`:
+- **Biên giới Quốc gia (`buildNationalBorderLines`)**: Đường **nét liền trắng sáng**, tách bạch hoàn toàn ranh giới các cường quốc và nước trung lập.
+- **Biên giới Phân vùng (`buildRegionBorderLines`)**: Đường **nét đứt xám**, phân chia các **region** bên trong mỗi quốc gia.
+- **Dấu hiệu Địa hình tối giản (`buildMountainChevrons`)**: Chỉ vẽ các ký hiệu `^` rời cho dãy núi, giữ phần còn lại trống sạch.
+- **Mũi tên Hành quân 3D (`buildGroundMotionLines`) & Đường bay (`buildSkyOverlayLines`)**: Vẽ đường bao phạm vi di chuyển, cung parabol đạn đạo/tên lửa, **mũi tên chuyển động 3D (`>>>` + đầu mũi tên)** theo đúng đường đi thực tế khi rê chuột chọn đích, và vòng góc `360°` quanh đơn vị đang chọn.
+- **Lưới tọa độ Battleship (`[G]`)**: Mặc định **OFF** (`showGrid = false`) giúp map hoàn toàn thông thoáng; bật/tắt tức thì bằng phím `G`.
 
-#### Layer 4 — `hudCanvasOverlay` (2D Projected Tactical Canvas)
-- **Thước tọa độ Battleship** dọc mép trên (`A`, `B`...`DH`) và mép trái (`01`..`56`), tự động trượt và giãn tỉ lệ theo góc nhìn Camera 3D.
-- **Nhãn tên quốc gia, Thủ đô (`★ WASHINGTON D.C.`), Tên thành phố cấp thấp (chỉ hiện khi zoom gần), Mã đơn vị (`[BB]`, `[CV 2/3]`, `[SUB]`) và thanh máu ASCII `[████░░]`**.
+#### Layer 4 — `hudCanvasOverlay` & Pipeline `.glb` (`WW.GLBLoader` + `WW.HangarPreviewRenderer`)
+- **Overlay HUD 2D chiếu theo Camera 3D**:
+  - Thước tọa độ Battleship (`A..DH`, `01..56`), Tên quốc gia & Thủ đô (`★`).
+  - **Tên Region chiến lược** hiển thị tự động trong dải zoom vừa và cận cảnh (`distance: 4.5 .. 34`).
+  - **Nhãn đơn vị & HP bar** tự động ẩn/hiện theo ngưỡng zoom để tránh đè chữ khi nhìn toàn cầu.
+  - **Huy hiệu `MP cost/max`** ngay tại đầu mũi tên hành quân khi người chơi rê chuột chỉ đường đi.
+- **Nạp mô hình `.glb` (`js/render/glbLoader.js`)**: Trình phân tích glTF 2.0 binary thuần JavaScript (0 thư viện ngoài, tương thích `file://`), hỗ trợ nạp trực tiếp các file `.glb` xuất ra từ **`ztryfu/mytripo_public`** hoặc **`microsoft/TRELLIS.2`** (Y-up, căn giữa, tính lại flat facet normals sắc cạnh) thông qua **`[H] 3D HANGAR`** (`WW.HangarPreviewRenderer`).
 
 ### 3.2. Fallback An toàn
 Nếu môi trường trình duyệt không hỗ trợ WebGL (`getContext('webgl') === null`), tự động chuyển sang **Canvas 2D Isometric ASCII Fallback Renderer** để game vẫn chơi được đầy đủ tính năng.
@@ -168,23 +170,24 @@ Nếu môi trường trình duyệt không hỗ trợ WebGL (`getContext('webgl'
    - `[JAN 1920 // TURN 001]` — Ngày tháng hiện tại.
    - `[$ 2,500 (+$620/mo)]` — Ngân sách duy nhất và thu nhập ròng mỗi tháng (hover xem chi tiết Thuế thành phố - Bảo trì quân đội).
    - `[NATION: USA]` — Quốc gia đang điều khiển.
-   - Các nút mở nhanh: `[TECH (T)]`, `[DIPLOMACY (P)]`, `[STATS (I)]`, `[MULTIPLAYER (M)]`, `[SETTINGS (O)]`, `[HELP (?)]`.
+   - Các nút mở nhanh: `[TECH (T)]`, `[DIPLOMACY (P)]`, `[STATS (I)]`, `[3D HANGAR (H)]`, `[MULTIPLAYER (M)]`, `[SETTINGS (O)]`, `[HELP (?)]`.
    - Nút lớn bên phải: **`[ NEXT TURN >> ] (SPACE)`**.
 3. **Bảng Thanh tra Chiến thuật (Bottom-Left Inspector)**:
    - Khi chọn ô bất kỳ: Tọa độ Battleship (`X19`), Chủ sở hữu, Địa hình, Độ cao, Hệ số tiêu hao di chuyển, Công trình (cùng nút `UPGRADE CITY`, `RECRUIT`, `BUILD STRUCTURE`, `ARM/LAUNCH NUKE`).
    - Khi chọn đơn vị quân: Loại quân, HP, ATK/DEF, Range, Move còn lại, danh sách nút hành động theo ngữ cảnh (`MOVE`, `ATTACK`, `BUILD`, `CARRIER DECK`, `LOAD/AIRDROP`, `CRUISE MISSILE`, `NUKE STRIKE`, `CANCEL`).
 4. **Nhật ký Chiến sự & Điều khiển Góc nhìn (Bottom-Right)**:
    - Hiển thị 5–6 dòng thông báo chiến sự/ngoại giao mới nhất theo thời gian thực.
-   - Thanh công cụ góc nhìn nhanh: `[GRID: ON/OFF (G)]`, `[ASCII: FINE/STD/COARSE]`, `[RESET CAM (R)]`.
+   - Thanh công cụ góc nhìn & mô hình nhanh: `[GRID: OFF/ON (G)]`, `[ASCII: FINE/STD/COARSE]`, `[3D ZOOM (Z)]`, `[SPIN 360° (V)]`, `[SFX: ON/OFF]`, `[RESET CAM (R)]`.
+   - Thanh điều khiển **360° Unit Inspector** trên panel đơn vị: nút `ZOOM 3D [Z]`, nút `SPIN 360° [V]` và thanh trượt góc `0°..360°` xoay trực tiếp hướng mô hình đơn vị theo thời gian thực.
 
-### 4.3. Hệ thống Phím tắt (Hotkeys)
-- `W / A / S / D` hoặc `Arrow Keys`: Di chuyển camera mượt quanh bản đồ thế giới (tốc độ tự co giãn theo mức zoom).
-- `Mouse Wheel`: Zoom in / Zoom out bản đồ 3D (từ góc nhìn toàn cầu đến góc nhìn cận cảnh diorama 3D).
+### 4.3. Hệ thống Phím tắt & Tương tác Tác chiến (Hotkeys)
+- `W / A / S / D` hoặc `Arrow Keys`: Di chuyển camera mượt quanh bản đồ thế giới (tốc độ tự co giãn theo mức zoom, hỗ trợ Deep Zoom tới `distance = 2.6`).
+- `Mouse Wheel`: Zoom in / Zoom out bản đồ 3D (`2.6 .. 96.0`) — từ toàn cầu đến cận cảnh chi tiết mô hình xe tăng, lính, tàu chiến, tàu ngầm và công trình trong từng region.
 - `Q / E` hoặc `Giữ chuột phải + Kéo`: Xoay góc nhìn 3D (Orbit Yaw/Pitch).
-- `Left Click`: Chọn ô / đơn vị / xác nhận mục tiêu di chuyển / tấn công / xây dựng.
-- `Right Click (nhấn thả nhanh)`: Hủy chế độ chọn mục tiêu hiện tại hoặc ra lệnh nhanh.
+- `Hover + Left Click / Right Click`: Khi chọn đơn vị có tầm di chuyển, **rê chuột** tự động vẽ vòng bao tầm di chuyển + **mũi tên chuyển động 3D (`>>>` + đầu mũi tên + nhãn `MP cost/max`)** đi vòng theo đường đi thực tế (Dijkstra); **Left Click** hoặc **Right Click** trực tiếp vào ô trong tầm để hành quân mượt qua từng waypoint, hoặc kích hoạt tấn công/đổ bộ/xây dựng.
+- `Z`: Cận cảnh 3D đơn vị đang chọn (`distance = 4.2`). `V`: Bật/tắt tự quay 360° cho đơn vị đang chọn. `H`: Mở cửa sổ **`3D HANGAR`** (xem xoay 360° toàn bộ 11 đơn vị/6 công trình và nạp file `.glb`).
 - `Space`: Qua Turn (chỉ kích hoạt khi không có modal nào đang mở).
-- `G`: Bật/tắt lưới Battleship. `R`: Reset camera về thủ đô. `Esc`: Hủy lệnh / Đóng modal.
+- `G`: Bật/tắt lưới Battleship (mặc định **OFF** để bản đồ sạch). `R`: Reset camera về thủ đô. `Esc`: Hủy lệnh / Đóng modal.
 
 ---
 
@@ -217,13 +220,18 @@ Mỗi quốc gia trung lập đều có đường biên giới rõ ràng trên b
 - **Trung Đông & Châu Phi**: Egypt (`Cairo`), Saudi Arabia (`Riyadh`), Iran (`Tehran`), Algeria (`Algiers`), Nigeria (`Abuja`), Ethiopia (`Addis Ababa`), South Africa (`Pretoria`).
 - **Châu Á & Châu Đại Dương**: India (`New Delhi`), Kazakhstan (`Astana`), Mongolia (`Ulaanbaatar`), South Korea (`Seoul`), Vietnam (`Hanoi`), Thailand (`Bangkok`), Indonesia (`Jakarta`), Philippines (`Manila`), New Zealand (`Wellington`).
 
-### 5.4. Địa hình & Độ cao 3D
-- `OCEAN` (`y = 0.0`): Đại dương, tàu chiến hoạt động, đơn vị bộ binh lên bờ qua cảng/bờ biển.
-- `PLAINS` (`y = 0.45`): Đồng bằng thuận lợi di chuyển (`1 MP`).
-- `FOREST` (`y = 0.58`): Rừng rậm (`1 MP`, thưởng `+15% DEF`).
-- `DESERT` (`y = 0.52`): Sa mạc (`1 MP`).
-- `TUNDRA` (`y = 0.55`): Vùng hàn đới (`1 MP` trên đất mình, `+1` khi qua trung lập).
-- `MOUNTAIN` (`y = 1.05`): Dãy núi lớn (Rockies, Andes, Alps, Himalayas, Ural...) — tốn `2 MP`, thưởng `+30% DEF`, tạo khối chóp 3D ấn tượng trên bản đồ ASCII.
+### 5.4. Địa hình, Phân vùng (Regions) & Mặt phẳng Bản đồ Trống (v0.2.0)
+- **Mặt phẳng sạch `#000000` (`elevation = 0.0`)**: Toàn bộ mặt đất lục địa và đại dương được giữ trống phẳng hoàn toàn (không rải ký tự địa hình nền) nhằm làm nổi bật tuyệt đối các mô hình quân đoàn 3D, công trình và mũi tên hành quân.
+- **Biên giới 2 cấp rõ ràng**:
+  - **Biên giới Quốc gia (National Borders)**: Vẽ bằng đường **nét liền** màu trắng sáng (`#FFFFFF`), giúp nhận diện ranh giới giữa các cường quốc và nước trung lập từ mọi độ cao zoom.
+  - **Biên giới Phân vùng (Region Borders)**: Mỗi quốc gia được chia bằng thuật toán Voronoi thành các vùng chiến lược có tên riêng (`WW.COUNTRY_REGIONS` — vd: `USA: 8 regions`, `RUS: 6`, `CHN: 6`, `CAN: 5`, `AUS: 4`, `GBR/DEU/FRA/JPN: 3`, cùng các nước trung lập lớn). Ranh giới nội bộ giữa các region vẽ bằng đường **nét đứt** màu xám dịu (`#707070`) và hiện tên region khi zoom vừa/gần (`distance: 4.5 .. 34`).
+- **Thông số địa hình & di chuyển (MP)**:
+  - `OCEAN`: Đại dương, tàu chiến & tàu ngầm hoạt động (tàu ngầm hiển thị lặn nông dưới mặt nước); bộ binh lên/xuống bờ qua cảng hoặc bờ biển.
+  - `PLAINS`: Đồng bằng thuận lợi di chuyển (`1 MP`).
+  - `FOREST`: Rừng rậm (`1 MP`, thưởng `+15% DEF`).
+  - `DESERT`: Sa mạc (`1 MP`).
+  - `TUNDRA`: Vùng hàn đới (`1 MP` trên đất mình, `+1` khi qua trung lập).
+  - `MOUNTAIN`: Dãy núi lớn (Rockies, Andes, Alps, Himalayas, Ural...) — tốn `2 MP`, thưởng `+30% DEF`, chỉ đánh dấu bằng ký tự/đường gãy `^` tối giản (thay cho khối chóp 3D) để không che khuất đơn vị quân.
 
 ---
 
@@ -478,12 +486,17 @@ $$\text{Damage} = \text{ATK}_{\text{eff}} \times \left(\frac{\text{HP}_{\text{at
 - Mỗi khi hoàn tất một phiên bản ổn định, toàn bộ mã nguồn của phiên bản đó được lưu vào `versions/<version-name>/` kèm `CHANGELOG.md` nội bộ và ghi tóm tắt + link tham chiếu vào `versions/change-log.md`.
 
 ### 13.2. Lộ trình Phát triển (Milestones)
-- **`v0.1.0-alpha-foundation` (Hiện tại — Hoàn chỉnh để chơi ngay)**:
-  - Đầy đủ 3D ASCII WebGL Renderer 4 lớp, camera `WASD` + Scroll Zoom + `Q/E` Orbit.
+- **`v0.1.0-alpha-foundation` (Hoàn thành)**:
+  - Nền tảng 3D ASCII WebGL Renderer, camera `WASD` + Scroll Zoom + `Q/E` Orbit.
   - Bản đồ thế giới `112×56` nối vòng Thái Bình Dương, 9 Cường quốc + ~30 Nước trung lập với thủ đô & biên giới 3D.
   - Đầy đủ 11 đơn vị quân, 6 công trình, 15 công nghệ (gồm Tàu sân bay chở máy bay, Máy bay chở quân thả dù, Tàu ngầm tàng hình, Tên lửa hành trình, Tên lửa & Silo Hạt nhân).
   - Kinh tế `$`, Thuế thành phố mở rộng, Ngoại giao 9×9 thực tế, AI 5 cấp độ, đa ngôn ngữ `EN / 简体中文 / VI`.
-- **`v0.2.0-tactical-depth` (Kế tiếp)**:
+- **`v0.2.0-tactical-3d-ascii` (Hiện tại — Hoàn chỉnh để chơi ngay)**:
+  - Bản đồ nền đen thuần `#000000` không nhiễu nền: tách biệt rõ **Biên giới quốc gia nét liền** và **Biên giới phân vùng (Region) nét đứt** có tên vùng chiến lược riêng cho từng quốc gia, hỗ trợ Deep Zoom cận cảnh (`2.6 .. 96.0`).
+  - Nâng cấp Renderer 3D ASCII **Dual-FBO (Lit + View-Normal/Depth)** dùng bộ lọc biên có hướng Sobel (`- | / \`), 5-tap sub-cell coverage và atlas `1024×256` (16 mức mật độ) kết hợp hình khối lofted 3D đa bộ phận và quay mượt **360°** (`[Z]`, `[V]`, thanh góc `0..360°`).
+  - Bổ sung **`WW.GLBLoader`** hỗ trợ nạp file `.glb` chuẩn glTF 2.0 (tương thích pipeline `ztryfu/mytripo_public` / `microsoft/TRELLIS.2`) và cửa sổ **`[H] 3D HANGAR`**.
+  - Hiển thị đường bao tầm di chuyển và **mũi tên chuyển động 3D trực tiếp (`>>>` + đầu mũi tên + chi phí MP)** khi hover, cùng chuyển động mượt qua từng chặng và **WebAudio SFX chuyên biệt từng loại đơn vị** (di chuyển, khai hỏa, tiêu diệt, tổn thất).
+- **`v0.2.5-tactical-depth` (Kế tiếp)**:
   - Fog-of-War trực quan đầy đủ theo tầm nhìn radar/sonar từng ô (Che phủ vùng chưa thám sát bằng ký tự ASCII nhiễu radar).
   - Thêm bảng quản lý chi tiết từng thành phố & biểu đồ lịch sử kinh tế/dân số theo năm.
   - Thêm các kịch bản lịch sử tùy chọn (1920, 1939, 1950, Modern Flashpoint).

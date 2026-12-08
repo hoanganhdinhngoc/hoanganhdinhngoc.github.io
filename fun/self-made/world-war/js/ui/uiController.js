@@ -18,8 +18,13 @@
 
     this.selectedTile = null;
     this.selectedUnitId = null;
+    this.hoveredTile = null;
+    this.previewReachable = null;
+    this.previewPath = [];
     this.actionMode = null; // null | { kind, unitId, buildingId, aircraftId, reachableMap, targetCoords }
     this.activeModal = null;
+    this.hangarPreview = null;
+    this.hangarUnitType = 'TANK';
 
     this.initDOM();
   };
@@ -53,6 +58,13 @@
       self.openModal('MP');
     });
 
+    if (el('btn-open-hangar-setup')) {
+      el('btn-open-hangar-setup').addEventListener('click', function () {
+        WW.Audio.playClick();
+        self.openModal('HANGAR');
+      });
+    }
+
     el('btn-next-turn').addEventListener('click', function () {
       self.onNextTurn();
     });
@@ -74,6 +86,9 @@
     el('btn-nav-tech').addEventListener('click', function () { self.openModal('TECH'); });
     el('btn-nav-diplo').addEventListener('click', function () { self.openModal('DIPLO'); });
     el('btn-nav-stats').addEventListener('click', function () { self.openModal('STATS'); });
+    if (el('btn-nav-hangar')) {
+      el('btn-nav-hangar').addEventListener('click', function () { self.openModal('HANGAR'); });
+    }
     el('btn-nav-mp').addEventListener('click', function () { self.openModal('MP'); });
     el('btn-nav-settings').addEventListener('click', function () { self.openModal('SETTINGS'); });
     el('btn-nav-help').addEventListener('click', function () { self.openModal('HELP'); });
@@ -85,6 +100,13 @@
 
     el('btn-toggle-grid').addEventListener('click', function () { self.toggleGrid(); });
     el('btn-cycle-ascii').addEventListener('click', function () { self.cycleAsciiDensity(); });
+    if (el('btn-toggle-sfx')) {
+      el('btn-toggle-sfx').addEventListener('click', function () {
+        WW.Audio.setEnabled(!WW.Audio.isEnabled());
+        WW.Audio.playClick();
+        self.refreshViewButtons();
+      });
+    }
     el('btn-reset-cam').addEventListener('click', function () { self.resetCameraToCapital(); });
 
     this.renderSetupScreen();
@@ -109,6 +131,9 @@
     el('btn-start-game').textContent = t('setup_start_btn');
     el('btn-continue-game').textContent = t('setup_continue_btn');
     el('btn-open-mp-setup').textContent = t('setup_multiplayer_btn');
+    if (el('btn-open-hangar-setup')) {
+      el('btn-open-hangar-setup').textContent = '[H] ' + t('btn_hangar');
+    }
 
     if (WW.State.hasSavedGame()) {
       el('btn-continue-game').classList.remove('hidden');
@@ -116,7 +141,6 @@
       el('btn-continue-game').classList.add('hidden');
     }
 
-    // Language Buttons
     var langBar = el('setup-lang-bar');
     langBar.innerHTML = '';
     WW.i18n.LANGS.forEach(function (lg) {
@@ -131,7 +155,6 @@
       langBar.appendChild(btn);
     });
 
-    // 9 Playable Major Powers
     var grid = el('setup-nations-grid');
     grid.innerHTML = '';
     WW.PLAYABLE_IDS.forEach(function (nid) {
@@ -163,7 +186,6 @@
       grid.appendChild(card);
     });
 
-    // Difficulties
     var diffPills = el('setup-diff-pills');
     diffPills.innerHTML = '';
     Object.keys(WW.DIFFICULTY).forEach(function (dk) {
@@ -178,7 +200,6 @@
       diffPills.appendChild(btn);
     });
 
-    // Start Mode
     var modePills = el('setup-mode-pills');
     modePills.innerHTML = '';
     [WW.START_MODE.FLASHPOINT, WW.START_MODE.COLD_TENSION].forEach(function (mk) {
@@ -207,6 +228,9 @@
     this.state = state;
     this.selectedTile = null;
     this.selectedUnitId = null;
+    this.hoveredTile = null;
+    this.previewReachable = null;
+    this.previewPath = [];
     this.actionMode = null;
 
     el('setup-screen').classList.add('hidden');
@@ -222,7 +246,39 @@
     var cap = p ? p.capitalCoord : { x: 28, y: 20 };
     this.renderer.camera.yaw = 0.0;
     this.renderer.camera.pitch = 0.68;
-    this.renderer.focusOnTile(cap.x, cap.y, 24);
+    this.renderer.focusOnTile(cap.x, cap.y, 24, true);
+  };
+
+  WW.UIController.prototype.zoomToSelected3D = function () {
+    if (!this.state) return;
+    var tx = null, ty = null;
+    if (this.selectedUnitId && this.state.units[this.selectedUnitId]) {
+      var u = this.state.units[this.selectedUnitId];
+      tx = u.x; ty = u.y;
+    } else if (this.selectedTile) {
+      tx = this.selectedTile.x; ty = this.selectedTile.y;
+    }
+    if (tx !== null) {
+      WW.Audio.playSelect();
+      if (this.renderer.camera.pitch > 0.72) this.renderer.camera.pitch = 0.56;
+      this.renderer.focusOnTile(tx, ty, 4.2, false);
+    }
+  };
+
+  WW.UIController.prototype.toggleSpin360Selected = function () {
+    if (!this.selectedUnitId) return;
+    WW.Audio.playClick();
+    this.renderer.toggleSpin360(this.selectedUnitId);
+    this.refreshInspector();
+  };
+
+  WW.UIController.prototype.clearSelection = function () {
+    this.selectedUnitId = null;
+    this.selectedTile = null;
+    this.previewReachable = null;
+    this.previewPath = [];
+    this.renderer.spin360UnitId = null;
+    this.refreshInspector();
   };
 
   WW.UIController.prototype.toggleGrid = function () {
@@ -243,21 +299,32 @@
     var t = WW.i18n.t;
     el('btn-toggle-grid').textContent = t('controls_grid') + ': ' + (this.renderer.showGrid ? 'ON' : 'OFF');
     el('btn-cycle-ascii').textContent = t('controls_ascii') + ': ' + t('ascii_' + this.renderer.density);
+    if (el('btn-toggle-sfx')) {
+      el('btn-toggle-sfx').textContent = t('audio_mute') + ': ' + (WW.Audio.isEnabled() ? 'ON' : 'OFF');
+    }
     el('btn-reset-cam').textContent = t('controls_reset_cam');
   };
 
   WW.UIController.prototype.getOverlayContext = function () {
+    var activeReach = (this.actionMode && this.actionMode.kind === 'MOVE')
+      ? this.actionMode.reachableMap
+      : this.previewReachable;
     return {
       selectedTile: this.selectedTile,
       selectedUnitId: this.selectedUnitId,
-      reachableMap: this.actionMode ? this.actionMode.reachableMap : null,
-      targetCoords: this.actionMode ? this.actionMode.targetCoords : null
+      hoveredTile: this.hoveredTile,
+      reachableMap: activeReach,
+      previewPath: this.previewPath,
+      targetCoords: this.actionMode ? this.actionMode.targetCoords : null,
+      spin360: !!(this.selectedUnitId && this.renderer.spin360UnitId === this.selectedUnitId)
     };
   };
 
   WW.UIController.prototype.clearActionMode = function () {
     this.actionMode = null;
+    this.previewPath = [];
     el('action-banner').classList.add('hidden');
+    this.recomputeSelectionReach();
     this.refreshInspector();
   };
 
@@ -266,6 +333,15 @@
     el('action-banner-text').textContent = bannerText;
     el('btn-cancel-action').textContent = WW.i18n.t('btn_cancel');
     el('action-banner').classList.remove('hidden');
+  };
+
+  WW.UIController.prototype.recomputeSelectionReach = function () {
+    this.previewReachable = null;
+    if (!this.state || !this.selectedUnitId) return;
+    var u = this.state.units[this.selectedUnitId];
+    if (u && u.owner === this.state.playerNationId && u.moveLeft > 0) {
+      this.previewReachable = WW.Combat.getReachableTiles(this.state, u);
+    }
   };
 
   WW.UIController.prototype.refreshAllHUD = function () {
@@ -290,6 +366,7 @@
     el('btn-nav-tech').textContent = '[T] ' + t('btn_tech');
     el('btn-nav-diplo').textContent = '[P] ' + t('btn_diplomacy');
     el('btn-nav-stats').textContent = '[I] ' + t('btn_stats');
+    if (el('btn-nav-hangar')) el('btn-nav-hangar').textContent = '[H] ' + t('btn_hangar');
     el('btn-nav-mp').textContent = '[M] ' + t('btn_multiplayer');
     el('btn-nav-settings').textContent = '[O] ' + t('btn_settings');
     el('btn-nav-help').textContent = '[?] ' + t('btn_help');
@@ -299,6 +376,7 @@
     el('lbl-inspector-title').textContent = '┌─ ' + t('inspector_title') + ' ─┐';
     el('lbl-wire-title').textContent = '┌─ ' + t('wire_title') + ' ─┐';
 
+    this.recomputeSelectionReach();
     this.refreshViewButtons();
     this.refreshInspector();
     this.refreshWire();
@@ -324,9 +402,79 @@
   WW.UIController.prototype.onNextTurn = function () {
     if (!this.state || this.state.status !== 'PLAYING') return;
     this.clearActionMode();
+    var pId = this.state.playerNationId;
+    var beforeUnits = WW.State.countCountryUnits(this.state, pId);
     WW.Audio.playTurn();
     WW.ActionDispatcher.dispatch(this.state, { type: 'END_TURN' });
+    var afterUnits = WW.State.countCountryUnits(this.state, pId);
+    if (afterUnits < beforeUnits) {
+      setTimeout(function () { WW.Audio.playUnitLost('land'); }, 220);
+    }
+    this.previewPath = [];
     this.refreshAllHUD();
+  };
+
+  WW.UIController.prototype.onTileHovered = function (tile) {
+    this.hoveredTile = tile;
+    if (!this.state || !tile || !this.selectedUnitId) {
+      this.previewPath = [];
+      return;
+    }
+    var u = this.state.units[this.selectedUnitId];
+    if (!u || u.owner !== this.state.playerNationId) {
+      this.previewPath = [];
+      return;
+    }
+    var reachMap = (this.actionMode && this.actionMode.kind === 'MOVE')
+      ? this.actionMode.reachableMap
+      : (!this.actionMode ? this.previewReachable : null);
+
+    if (!reachMap) {
+      this.previewPath = [];
+      return;
+    }
+    var key = tile.y * WW.GRID_W + tile.x;
+    if (reachMap[key]) {
+      this.previewPath = WW.Combat.getPathTo(reachMap, u.x, u.y, tile.x, tile.y);
+    } else {
+      this.previewPath = [];
+    }
+  };
+
+  WW.UIController.prototype.executeUnitMove = function (unitId, tile) {
+    var st = this.state;
+    var unitBefore = st.units[unitId];
+    var unitType = unitBefore ? unitBefore.type : 'INFANTRY';
+    var res = WW.ActionDispatcher.dispatch(st, {
+      type: 'MOVE',
+      unitId: unitId,
+      tx: tile.x,
+      ty: tile.y
+    });
+    if (res.ok) {
+      WW.Audio.playUnitMove(unitType);
+      if (res.captured) {
+        setTimeout(function () { WW.Audio.playCapture(); }, 180);
+      }
+      if (res.path && this.renderer.startMoveAnimation) {
+        this.renderer.startMoveAnimation(unitId, res.path);
+      }
+      this.selectedTile = tile;
+      this.selectedUnitId = st.units[unitId] ? unitId : null;
+      this.previewPath = [];
+      this.clearActionMode();
+      this.refreshAllHUD();
+      return true;
+    }
+    return false;
+  };
+
+  WW.UIController.prototype.onTileRightClicked = function (tile) {
+    if (!this.state || !tile || !this.selectedUnitId) return;
+    var key = tile.y * WW.GRID_W + tile.x;
+    if (this.previewReachable && this.previewReachable[key]) {
+      this.executeUnitMove(this.selectedUnitId, tile);
+    }
   };
 
   WW.UIController.prototype.onTileClicked = function (tile) {
@@ -339,20 +487,7 @@
       if (mode.kind === 'MOVE') {
         var key = tile.y * WW.GRID_W + tile.x;
         if (mode.reachableMap && mode.reachableMap[key]) {
-          var res = WW.ActionDispatcher.dispatch(st, {
-            type: 'MOVE',
-            unitId: mode.unitId,
-            tx: tile.x,
-            ty: tile.y
-          });
-          if (res.ok) {
-            WW.Audio.playMove();
-            this.selectedTile = tile;
-            this.selectedUnitId = st.units[mode.unitId] ? mode.unitId : null;
-            this.clearActionMode();
-            this.refreshAllHUD();
-            return;
-          }
+          if (this.executeUnitMove(mode.unitId, tile)) return;
         }
       } else if (mode.kind === 'ATTACK') {
         var resAtk = WW.ActionDispatcher.dispatch(st, {
@@ -362,7 +497,13 @@
           ty: tile.y
         });
         if (resAtk.ok) {
-          WW.Audio.playAttack();
+          WW.Audio.playUnitFire(resAtk.attackerType);
+          if (resAtk.targetDestroyed) {
+            setTimeout(function () { WW.Audio.playUnitKill(resAtk.targetDomain); }, 180);
+          }
+          if (resAtk.attackerDestroyed) {
+            setTimeout(function () { WW.Audio.playUnitLost(resAtk.attackerDomain); }, 300);
+          }
           this.clearActionMode();
           this.refreshAllHUD();
           return;
@@ -375,6 +516,7 @@
           ty: tile.y
         });
         if (resDrop.ok) {
+          WW.Audio.playUnitMove('TRANSPORT_PLANE');
           WW.Audio.playCapture();
           this.clearActionMode();
           this.refreshAllHUD();
@@ -388,7 +530,7 @@
           ty: tile.y
         });
         if (resCr.ok) {
-          WW.Audio.playAttack();
+          WW.Audio.playUnitFire('CRUISE_MISSILE');
           this.clearActionMode();
           this.refreshAllHUD();
           return;
@@ -416,7 +558,7 @@
           ty: tile.y
         });
         if (resCL.ok) {
-          WW.Audio.playMove();
+          WW.Audio.playUnitMove('FIGHTER');
           this.selectedTile = tile;
           this.selectedUnitId = resCL.unit.id;
           this.clearActionMode();
@@ -427,15 +569,23 @@
       this.clearActionMode();
     }
 
-    // 2. Standard Tile Selection
+    // 2. Direct click-to-move along hovered motion path arrow if clicking an open reachable tile!
+    var clickedOcc = WW.State.getUnitAt(st, tile.x, tile.y);
+    var tileKey = tile.y * WW.GRID_W + tile.x;
+    if (!clickedOcc && this.selectedUnitId && this.previewReachable && this.previewReachable[tileKey]) {
+      if (this.executeUnitMove(this.selectedUnitId, tile)) return;
+    }
+
+    // 3. Standard Tile & Unit Selection
     WW.Audio.playSelect();
     this.selectedTile = tile;
-    var u = WW.State.getUnitAt(st, tile.x, tile.y);
-    if (u && (!WW.UNITS[u.type].stealth || WW.Combat.isSubmarineVisibleTo(st, u, st.playerNationId))) {
-      this.selectedUnitId = u.id;
+    this.previewPath = [];
+    if (clickedOcc && (!WW.UNITS[clickedOcc.type].stealth || WW.Combat.isSubmarineVisibleTo(st, clickedOcc, st.playerNationId))) {
+      this.selectedUnitId = clickedOcc.id;
     } else {
       this.selectedUnitId = null;
     }
+    this.recomputeSelectionReach();
     this.refreshInspector();
   };
 
@@ -465,6 +615,7 @@
     var html = '<div class="inspector-grid">' +
       '<span class="k">' + t('tile_coord') + '</span><span class="v">' + tile.coord + ' (' + tile.x + ',' + tile.y + ')</span>' +
       '<span class="k">' + t('tile_owner') + '</span><span class="v">' + escHtml(ownerLabel) + '</span>' +
+      (tile.regionName ? '<span class="k">' + t('tile_region') + '</span><span class="v">' + escHtml(tile.regionName.toUpperCase()) + '</span>' : '') +
       '<span class="k">' + t('tile_terrain') + '</span><span class="v">' + t('terrain_' + tile.terrain) + '</span>';
 
     if (tile.isCoastal) {
@@ -475,7 +626,6 @@
     }
     html += '</div>';
 
-    // Building Block
     if (bldg) {
       var bDef = WW.BUILDINGS[bldg.type];
       var inc = WW.Economy.getCityMonthlyIncome(st, bldg);
@@ -492,9 +642,10 @@
       html += '<div class="inspector-subbox"><div class="action-btn-grid" id="tile-build-actions"></div></div>';
     }
 
-    // Unit Block
     if (unit) {
       var uDef = WW.UNITS[unit.type];
+      var curVis = this.renderer.unitVisuals && this.renderer.unitVisuals[unit.id];
+      var degVal = curVis ? Math.round(((curVis.yaw * 180 / Math.PI) % 360 + 360) % 360) : 0;
       html += '<div class="inspector-subbox">' +
         '<div style="font-weight:700;">[' + WW.NATIONS[unit.owner].tag + '] ' + escHtml(t('unit_' + unit.type)) + (unit.embarked ? ' (SEA TRANSPORT)' : '') + '</div>' +
         '<div class="inspector-grid" style="margin-top:4px;">' +
@@ -504,13 +655,21 @@
         (unit.type === 'TRANSPORT_PLANE' ? '<span class="k">CARGO</span><span class="v">' + (unit.cargoUnit ? t('unit_' + unit.cargoUnit.type) : 'EMPTY') + '</span>' : '') +
         (unit.nukes > 0 ? '<span class="k">WARHEAD</span><span class="v">NUCLEAR READY (' + unit.nukes + ')</span>' : '') +
         '</div>' +
+        '<div class="angle-slider-row">' +
+          '<button id="btn-zoom-3d-unit">' + t('btn_zoom_3d') + '</button>' +
+          '<button id="btn-spin-360-unit" class="' + (this.renderer.spin360UnitId === unit.id ? 'active' : '') + '">' + t('btn_spin_360') + '</button>' +
+        '</div>' +
+        '<div class="angle-slider-row">' +
+          '<span>360°</span>' +
+          '<input type="range" id="slider-unit-angle" min="0" max="360" value="' + degVal + '">' +
+          '<span id="lbl-unit-angle">' + degVal + '°</span>' +
+        '</div>' +
         '<div class="action-btn-grid" id="unit-actions"></div>' +
       '</div>';
     }
 
     body.innerHTML = html;
 
-    // Bind Building Buttons
     if (!bldg && tile.isLand && tile.owner === pId) {
       var buildWrap = el('tile-build-actions');
       var buildBtn = document.createElement('button');
@@ -571,7 +730,25 @@
       }
     }
 
-    // Bind Unit Buttons
+    // Bind 3D Zoom / 360 Spin / Angle Slider for ANY visible unit
+    if (unit) {
+      el('btn-zoom-3d-unit').addEventListener('click', function () {
+        self.selectedUnitId = unit.id;
+        self.zoomToSelected3D();
+      });
+      el('btn-spin-360-unit').addEventListener('click', function () {
+        self.selectedUnitId = unit.id;
+        self.toggleSpin360Selected();
+      });
+      el('slider-unit-angle').addEventListener('input', function (ev) {
+        var deg = Number(ev.target.value);
+        el('lbl-unit-angle').textContent = deg + '°';
+        self.renderer.setUnitAngleDeg(unit.id, deg);
+        unit.heading = (deg * Math.PI) / 180;
+      });
+    }
+
+    // Bind Owned Tactical Actions
     if (unit && unit.owner === pId) {
       var ua = el('unit-actions');
       var reach = WW.Combat.getReachableTiles(st, unit);
@@ -703,6 +880,10 @@
 
   WW.UIController.prototype.closeModal = function () {
     el('modal-backdrop').classList.add('hidden');
+    if (this.hangarPreview && this.hangarPreview.dispose) {
+      this.hangarPreview.dispose();
+    }
+    this.hangarPreview = null;
     this.activeModal = null;
   };
 
@@ -1143,6 +1324,144 @@
       pre.style.lineHeight = '1.65';
       pre.textContent = t('help_body');
       content.appendChild(pre);
+    } else if (kind === 'HANGAR') {
+      titleEl.textContent = t('modal_hangar_title');
+      if (self.hangarPreview && self.hangarPreview.dispose) {
+        self.hangarPreview.dispose();
+        self.hangarPreview = null;
+      }
+
+      var hint = document.createElement('div');
+      hint.style.fontSize = '11px';
+      hint.style.color = '#aaaaaa';
+      hint.textContent = t('hangar_hint');
+      content.appendChild(hint);
+
+      var layout = document.createElement('div');
+      layout.className = 'hangar-layout';
+
+      var uList = document.createElement('div');
+      uList.className = 'hangar-unit-list';
+
+      var vCol = document.createElement('div');
+      vCol.className = 'hangar-viewport-col';
+
+      var hCanvas = document.createElement('canvas');
+      hCanvas.id = 'hangar-canvas';
+      hCanvas.width = 580;
+      hCanvas.height = 320;
+      vCol.appendChild(hCanvas);
+
+      var metaLine = document.createElement('div');
+      metaLine.style.display = 'flex';
+      metaLine.style.justifyContent = 'space-between';
+      metaLine.style.fontSize = '11.5px';
+      vCol.appendChild(metaLine);
+
+      var ctrlRow = document.createElement('div');
+      ctrlRow.className = 'angle-slider-row';
+      var spinBtn = document.createElement('button');
+      spinBtn.textContent = '360° AUTO-SPIN: ON';
+      spinBtn.classList.add('active');
+      var angleSlider = document.createElement('input');
+      angleSlider.type = 'range';
+      angleSlider.min = '0';
+      angleSlider.max = '360';
+      angleSlider.value = '35';
+      var angleLbl = document.createElement('span');
+      angleLbl.textContent = '35°';
+      ctrlRow.appendChild(spinBtn);
+      ctrlRow.appendChild(angleSlider);
+      ctrlRow.appendChild(angleLbl);
+      vCol.appendChild(ctrlRow);
+
+      var glbRow = document.createElement('div');
+      glbRow.style.display = 'flex';
+      glbRow.style.gap = '8px';
+      glbRow.style.flexWrap = 'wrap';
+      var loadGlbBtn = document.createElement('button');
+      loadGlbBtn.textContent = t('hangar_load_glb');
+      var resetGlbBtn = document.createElement('button');
+      resetGlbBtn.textContent = t('hangar_reset_mesh');
+      glbRow.appendChild(loadGlbBtn);
+      glbRow.appendChild(resetGlbBtn);
+      vCol.appendChild(glbRow);
+
+      self.hangarPreview = new WW.HangarPreviewRenderer(hCanvas, self.renderer);
+
+      function selectHangarUnit(ut) {
+        self.hangarUnitType = ut;
+        if (self.hangarPreview) self.hangarPreview.setUnitType(ut);
+        var custom = WW.GLBLoader && WW.GLBLoader.customModels[ut];
+        var tris = self.renderer.getUnitTriangleCount(ut);
+        metaLine.textContent = '[' + WW.UNITS[ut].code + '] ' + t('unit_' + ut).toUpperCase() +
+          ' // ' + tris + ' TRIS // SOURCE: ' + (custom ? custom.name : 'BUILT-IN SCULPTURAL 3D');
+        resetGlbBtn.disabled = !custom;
+
+        var btns = uList.querySelectorAll('button');
+        for (var bi = 0; bi < btns.length; bi++) {
+          btns[bi].classList.toggle('active', btns[bi].getAttribute('data-ut') === ut);
+        }
+      }
+
+      WW.UNIT_ORDER.forEach(function (ut) {
+        var b = document.createElement('button');
+        b.setAttribute('data-ut', ut);
+        var isGlb = WW.GLBLoader && WW.GLBLoader.customModels[ut];
+        b.innerHTML = '<span>[' + WW.UNITS[ut].code + '] ' + escHtml(t('unit_' + ut)) + '</span><span>' + (isGlb ? '.GLB' : '') + '</span>';
+        b.addEventListener('click', function () {
+          WW.Audio.playSelect();
+          selectHangarUnit(ut);
+        });
+        uList.appendChild(b);
+      });
+
+      spinBtn.addEventListener('click', function () {
+        if (!self.hangarPreview) return;
+        self.hangarPreview.autoSpin = !self.hangarPreview.autoSpin;
+        spinBtn.textContent = '360° AUTO-SPIN: ' + (self.hangarPreview.autoSpin ? 'ON' : 'OFF');
+        spinBtn.classList.toggle('active', self.hangarPreview.autoSpin);
+      });
+
+      angleSlider.addEventListener('input', function (ev) {
+        if (!self.hangarPreview) return;
+        self.hangarPreview.autoSpin = false;
+        spinBtn.textContent = '360° AUTO-SPIN: OFF';
+        spinBtn.classList.remove('active');
+        var deg = Number(ev.target.value);
+        angleLbl.textContent = deg + '°';
+        self.hangarPreview.yaw = (deg * Math.PI) / 180;
+      });
+
+      loadGlbBtn.addEventListener('click', function () {
+        var inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.glb';
+        inp.addEventListener('change', function (ev) {
+          var file = ev.target.files && ev.target.files[0];
+          if (!file) return;
+          WW.GLBLoader.loadFromFile(file, self.hangarUnitType, self.renderer, function (err) {
+            if (err) {
+              metaLine.textContent = 'GLB ERROR: ' + err.message;
+            } else {
+              WW.Audio.playBuild();
+              selectHangarUnit(self.hangarUnitType);
+            }
+          });
+        });
+        inp.click();
+      });
+
+      resetGlbBtn.addEventListener('click', function () {
+        WW.GLBLoader.resetModel(self.hangarUnitType, self.renderer);
+        WW.Audio.playClick();
+        selectHangarUnit(self.hangarUnitType);
+      });
+
+      layout.appendChild(uList);
+      layout.appendChild(vCol);
+      content.appendChild(layout);
+      selectHangarUnit(self.hangarUnitType || 'TANK');
     } else if (kind === 'ENDGAME' && st) {
       var isWin = st.status === 'VICTORY';
       titleEl.textContent = isWin ? t('victory_title') : t('defeat_title');

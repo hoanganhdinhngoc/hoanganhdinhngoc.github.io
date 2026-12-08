@@ -72,19 +72,22 @@
       var W = WW.GRID_W;
       var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-      // Dijkstra over [x,y] with remaining moveLeft
       var bestCost = {};
+      var parentOf = {};
+      var neutralCrossed = {};
       var startKey = unit.y * W + unit.x;
       bestCost[startKey] = 0;
+      parentOf[startKey] = null;
+      neutralCrossed[startKey] = false;
       var queue = [{ x: unit.x, y: unit.y, cost: 0 }];
 
       while (queue.length > 0) {
-        // Pop minimum cost
         var minIdx = 0;
         for (var q = 1; q < queue.length; q++) {
           if (queue[q].cost < queue[minIdx].cost) minIdx = q;
         }
         var cur = queue.splice(minIdx, 1)[0];
+        var curKey = cur.y * W + cur.x;
 
         for (var d = 0; d < 4; d++) {
           var ny = cur.y + dirs[d][1];
@@ -93,19 +96,18 @@
           var key = ny * W + nx;
           var tile = state.tiles[key];
 
-          // Domain passability & step cost
           var stepCost = 999;
+          var stepNeutral = false;
           if (def.domain === WW.DOMAIN.AIR) {
             stepCost = 1;
           } else if (def.domain === WW.DOMAIN.SEA) {
             if (tile.isLand) continue;
             stepCost = 1;
           } else {
-            // Land unit (may embark onto ocean!)
             if (tile.isLand) {
               var tCost = WW.TERRAIN_STATS[tile.terrain].moveCost;
-              // Neutral / foreign transit penalty: +1 MP when moving on non-owned land!
               var penalty = (tile.owner !== unit.owner) ? 1 : 0;
+              stepNeutral = penalty > 0;
               stepCost = tCost + penalty;
             } else if (def.canEmbark) {
               stepCost = 2;
@@ -116,14 +118,11 @@
 
           var occ = WW.State.getUnitAt(state, nx, ny);
           if (occ && occ.owner !== unit.owner) {
-            // Cannot walk through hostile units (must attack or kill first)
-            // Exception: stealthed submarine doesn't block friendly movement unless visible
             if (!WW.UNITS[occ.type].stealth || WW.Combat.isSubmarineVisibleTo(state, occ, unit.owner)) {
               continue;
             }
           }
 
-          // Cannot step onto a non-war Major Power's Capital if not at war (must declare war first)
           var bldg = WW.State.getBuildingAt(state, nx, ny);
           if (bldg && bldg.isCapital && bldg.owner !== unit.owner) {
             var victimCountry = state.countries[bldg.owner];
@@ -133,7 +132,6 @@
           }
 
           var nextCost = cur.cost + stepCost;
-          // Guarantee land units with >= 2 MP can still move at least 1 step into adjacent neutral/mountain tiles
           if (cur.cost === 0 && nextCost > unit.moveLeft && unit.moveLeft >= 2 && stepCost <= 3) {
             nextCost = unit.moveLeft;
           }
@@ -141,16 +139,53 @@
 
           if (bestCost[key] === undefined || nextCost < bestCost[key]) {
             bestCost[key] = nextCost;
+            parentOf[key] = curKey;
+            neutralCrossed[key] = !!(neutralCrossed[curKey] || stepNeutral);
             queue.push({ x: nx, y: ny, cost: nextCost });
-            // Can only stop on tile if no friendly unit occupies it (unless air landing on carrier)
             var canStop = !occ || (def.domain === WW.DOMAIN.AIR && occ.type === 'CARRIER' && occ.owner === unit.owner && occ.embarkedAircraft.length < occ.aircraftCapacity);
             if (canStop) {
-              results[key] = { x: nx, y: ny, cost: nextCost };
+              results[key] = {
+                x: nx,
+                y: ny,
+                cost: nextCost,
+                parentKey: curKey,
+                crossedNeutral: neutralCrossed[key]
+              };
             }
           }
         }
       }
+      Object.defineProperty(results, '_meta', {
+        value: { startKey: startKey, parentOf: parentOf, bestCost: bestCost, neutralCrossed: neutralCrossed },
+        enumerable: false
+      });
       return results;
+    },
+
+    getPathTo: function (reachableMap, startX, startY, tx, ty) {
+      if (!reachableMap) return [];
+      var W = WW.GRID_W;
+      var wx = WW.wrapX(tx);
+      var targetKey = ty * W + wx;
+      if (!reachableMap[targetKey]) return [];
+      var meta = reachableMap._meta;
+      var path = [];
+      var curKey = targetKey;
+      var guard = 0;
+      while (curKey !== null && curKey !== undefined && guard < 120) {
+        var cy = Math.floor(curKey / W);
+        var cx = curKey % W;
+        var cCost = meta ? (meta.bestCost[curKey] || 0) : (reachableMap[curKey] ? reachableMap[curKey].cost : 0);
+        path.unshift({ x: cx, y: cy, cost: cCost });
+        if (meta && curKey === meta.startKey) break;
+        if (meta && meta.parentOf) {
+          curKey = meta.parentOf[curKey];
+        } else {
+          break;
+        }
+        guard++;
+      }
+      return path;
     },
 
     moveUnit: function (state, unitId, tx, ty) {
@@ -162,10 +197,25 @@
       var step = reachable[key];
       if (!step) return { ok: false, reason: 'UNREACHABLE' };
 
+      var path = WW.Combat.getPathTo(reachable, unit.x, unit.y, wx, ty);
+
+      // Update unit 360-degree heading to match final movement segment
+      if (path.length >= 2) {
+        var prevPt = path[path.length - 2];
+        var lastPt = path[path.length - 1];
+        var sdx = WW.wrappedSignedDx(prevPt.x, lastPt.x);
+        var sdy = lastPt.y - prevPt.y;
+        if (sdx !== 0 || sdy !== 0) {
+          unit.heading = Math.atan2(sdy, sdx);
+        }
+      }
+
       // Check landing on Carrier
       var targetOcc = WW.State.getUnitAt(state, wx, ty);
       if (targetOcc && targetOcc.type === 'CARRIER' && targetOcc.owner === unit.owner && WW.UNITS[unit.type].domain === WW.DOMAIN.AIR) {
-        return WW.Combat.landOnCarrier(state, unitId, targetOcc.id);
+        var landRes = WW.Combat.landOnCarrier(state, unitId, targetOcc.id);
+        landRes.path = path;
+        return landRes;
       }
 
       var tile = state.tiles[key];
@@ -177,10 +227,11 @@
         unit.embarked = !tile.isLand;
       }
 
-      // If capturing unit moves onto an undefended enemy/neutral Building/Capital -> CAPTURE!
+      var captured = false;
       var bldg = WW.State.getBuildingAt(state, wx, ty);
       if (bldg && bldg.owner !== unit.owner && def.canCapture && tile.isLand) {
         if (WW.Diplomacy.canAttackTargetOwner(state, unit.owner, bldg.owner)) {
+          captured = true;
           if (bldg.isCapital) {
             WW.Diplomacy.annexCountry(state, unit.owner, bldg.owner);
           } else {
@@ -192,7 +243,6 @@
           }
         }
       } else if (def.canCapture && tile.isLand && tile.owner && tile.owner !== unit.owner) {
-        // Flip conquered non-neutral war territory tiles as army advances
         var tCountry = state.countries[tile.owner];
         if (tCountry && tCountry.playable && WW.Diplomacy.isAtWar(state, unit.owner, tile.owner)) {
           tile.owner = unit.owner;
@@ -202,7 +252,7 @@
       }
 
       state.dirty.units = true;
-      return { ok: true, unit: unit };
+      return { ok: true, unit: unit, path: path, captured: captured };
     },
 
     getAttackableTargets: function (state, unit) {
@@ -266,6 +316,11 @@
       }
 
       atk.hasAttacked = true;
+      var fdx = WW.wrappedSignedDx(atk.x, wx);
+      var fdy = ty - atk.y;
+      if (fdx !== 0 || fdy !== 0) {
+        atk.heading = Math.atan2(fdy, fdx);
+      }
       if (WW.UNITS[atk.type].stealth) {
         atk.revealedTurns = 1; // Firing reveals submarine briefly
       }
@@ -281,6 +336,11 @@
       });
 
       var dmg = 0;
+      var targetDestroyed = false;
+      var attackerDestroyed = false;
+      var targetDomain = defUnit ? WW.UNITS[defUnit.type].domain : 'land';
+      var attackerDomain = WW.UNITS[atk.type].domain;
+
       if (defUnit) {
         var duDef = WW.UNITS[defUnit.type];
         var domKey = (defUnit.type === 'SUBMARINE' && WW.UNITS[atk.type].domainMods.submarine)
@@ -301,6 +361,7 @@
         }, 'combat');
 
         if (defUnit.hp <= 0) {
+          targetDestroyed = true;
           delete state.units[defUnit.id];
           if (state.countries[defUnit.owner]) state.countries[defUnit.owner].stats.unitsLost += 1;
           if (state.countries[atk.owner]) state.countries[atk.owner].stats.enemiesDestroyed += 1;
@@ -333,6 +394,7 @@
             var counterDmg = Math.round(WW.Combat.computeDamage(state, defUnit, WW.UNITS[atk.type].def, aDom, 1.0, 0.55));
             atk.hp -= counterDmg;
             if (atk.hp <= 0) {
+              attackerDestroyed = true;
               delete state.units[atk.id];
               if (state.countries[atk.owner]) state.countries[atk.owner].stats.unitsLost += 1;
             }
@@ -350,8 +412,9 @@
         }, 'combat');
 
         if (defBldg.hp <= 0) {
+          targetDestroyed = true;
           if (defBldg.isCapital) {
-            defBldg.hp = 20; // Capitals must be entered or bombarded down then captured; if melee range, capture!
+            defBldg.hp = 20;
             if (WW.UNITS[atk.type].canCapture && dist <= 1) {
               WW.Diplomacy.annexCountry(state, atk.owner, defBldg.owner);
             }
@@ -362,9 +425,17 @@
         }
       }
 
-      pushEffect(state, { type: 'EXPLOSION', x: wx, y: ty, radius: 1.2, duration: 550 });
+      pushEffect(state, { type: 'EXPLOSION', x: wx, y: ty, radius: targetDestroyed ? 1.8 : 1.2, duration: targetDestroyed ? 750 : 550 });
       state.dirty.units = true;
-      return { ok: true, dmg: dmg };
+      return {
+        ok: true,
+        dmg: dmg,
+        attackerType: atk.type,
+        targetDestroyed: targetDestroyed,
+        attackerDestroyed: attackerDestroyed,
+        targetDomain: targetDomain,
+        attackerDomain: attackerDomain
+      };
     },
 
     // === CARRIER OPERATIONS ===
