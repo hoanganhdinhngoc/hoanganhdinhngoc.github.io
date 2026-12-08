@@ -1,9 +1,10 @@
 (function (WW) {
   'use strict';
 
-  WW.VERSION = '0.2.0-tactical-3d-ascii';
-  WW.GRID_W = 112;
-  WW.GRID_H = 56;
+  WW.VERSION = '0.3.0-hi-res-tactical-world';
+  WW.GRID_W = 224;
+  WW.GRID_H = 112;
+  WW.KM_PER_TILE = 180;
   WW.TILE_SIZE = 1.0;
 
   WW.START_YEAR = 1920;
@@ -113,6 +114,10 @@
 
   WW.chebyshevDist = function (x1, y1, x2, y2) {
     return Math.max(WW.wrappedDx(x1, x2), Math.abs(y1 - y2));
+  };
+
+  WW.euclidDist = function (x1, y1, x2, y2) {
+    return Math.hypot(WW.wrappedDx(x1, x2), y2 - y1);
   };
 
   WW.tileIndex = function (x, y) {

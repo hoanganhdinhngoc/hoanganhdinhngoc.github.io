@@ -133,12 +133,8 @@
         var tile = self.renderer.screenToTile(e.clientX, e.clientY, self.ui.state);
         if (tile) self.ui.onTileClicked(tile);
       } else if (e.button === 2 && self.draggingRight && self.dragMoved < 6) {
-        if (self.ui.actionMode) {
-          self.ui.clearActionMode();
-        } else {
-          var rTile = self.renderer.screenToTile(e.clientX, e.clientY, self.ui.state);
-          if (rTile) self.ui.onTileRightClicked(rTile);
-        }
+        var rTile = self.renderer.screenToTile(e.clientX, e.clientY, self.ui.state);
+        if (rTile) self.ui.onTileRightClicked(rTile);
       }
       self.draggingRight = false;
       self.draggingLeft = false;
@@ -150,7 +146,7 @@
       var cam = self.renderer.camera;
       cam.goalDistance = null;
       var factor = e.deltaY > 0 ? 1.13 : 0.88;
-      cam.distance = Math.max(2.6, Math.min(96.0, cam.distance * factor));
+      cam.distance = Math.max(2.4, Math.min(175.0, cam.distance * factor));
     }, { passive: false });
   };
 

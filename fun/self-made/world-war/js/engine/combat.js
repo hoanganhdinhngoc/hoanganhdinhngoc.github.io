@@ -13,14 +13,16 @@
   function getEffectiveRange(state, unit) {
     var def = WW.UNITS[unit.type];
     var r = def.range;
-    if (unit.type === 'ARTILLERY' && WW.Economy.hasTech(state, unit.owner, 'HEAVY_ARTILLERY')) r += 1;
+    if ((unit.type === 'ARTILLERY' || unit.type === 'MOBILE_MISSILE') && WW.Economy.hasTech(state, unit.owner, 'HEAVY_ARTILLERY')) {
+      r += 2;
+    }
     return r;
   }
 
   function getEffectiveSonar(state, unit) {
     var def = WW.UNITS[unit.type];
     var s = def.sonarRange || 0;
-    if (s > 0 && WW.Economy.hasTech(state, unit.owner, 'SONAR_NETWORK')) s += 2;
+    if (s > 0 && WW.Economy.hasTech(state, unit.owner, 'SONAR_NETWORK')) s += 3;
     return s;
   }
 
@@ -47,7 +49,7 @@
         var u = state.units[uKeys[i]];
         if (u.owner !== observerId) continue;
         var sr = getEffectiveSonar(state, u);
-        if (sr > 0 && WW.gridDist(u.x, u.y, subUnit.x, subUnit.y) <= sr) {
+        if (sr > 0 && WW.euclidDist(u.x, u.y, subUnit.x, subUnit.y) <= sr + 0.35) {
           return true;
         }
       }
@@ -57,7 +59,7 @@
         for (var j = 0; j < bKeys.length; j++) {
           var b = state.buildings[bKeys[j]];
           if (b.owner !== observerId) continue;
-          if ((b.type === 'CITY' || b.type === 'HARBOR') && WW.gridDist(b.x, b.y, subUnit.x, subUnit.y) <= 3) {
+          if ((b.type === 'CITY' || b.type === 'HARBOR') && WW.euclidDist(b.x, b.y, subUnit.x, subUnit.y) <= 5.35) {
             return true;
           }
         }
@@ -172,7 +174,7 @@
       var path = [];
       var curKey = targetKey;
       var guard = 0;
-      while (curKey !== null && curKey !== undefined && guard < 120) {
+      while (curKey !== null && curKey !== undefined && guard < 300) {
         var cy = Math.floor(curKey / W);
         var cx = curKey % W;
         var cCost = meta ? (meta.bestCost[curKey] || 0) : (reachableMap[curKey] ? reachableMap[curKey].cost : 0);
@@ -261,6 +263,7 @@
       var def = WW.UNITS[unit.type];
       if (def.atk <= 0) return targets;
       var range = getEffectiveRange(state, unit);
+      var maxDist = range <= 1 ? 1 : (range + 0.35);
 
       var uKeys = Object.keys(state.units);
       for (var i = 0; i < uKeys.length; i++) {
@@ -268,8 +271,10 @@
         if (enemy.owner === unit.owner) continue;
         if (!WW.Diplomacy.canAttackTargetOwner(state, unit.owner, enemy.owner)) continue;
         if (WW.UNITS[enemy.type].stealth && !WW.Combat.isSubmarineVisibleTo(state, enemy, unit.owner)) continue;
-        var dist = WW.gridDist(unit.x, unit.y, enemy.x, enemy.y);
-        if (dist <= range) {
+        var dist = range <= 1
+          ? WW.gridDist(unit.x, unit.y, enemy.x, enemy.y)
+          : WW.euclidDist(unit.x, unit.y, enemy.x, enemy.y);
+        if (dist <= maxDist) {
           targets.push({ x: enemy.x, y: enemy.y, kind: 'UNIT', unit: enemy, dist: dist });
         }
       }
@@ -279,8 +284,10 @@
         var bldg = state.buildings[bKeys[j]];
         if (bldg.owner === unit.owner) continue;
         if (!WW.Diplomacy.canAttackTargetOwner(state, unit.owner, bldg.owner)) continue;
-        var distB = WW.gridDist(unit.x, unit.y, bldg.x, bldg.y);
-        if (distB <= range && !WW.State.getUnitAt(state, bldg.x, bldg.y)) {
+        var distB = range <= 1
+          ? WW.gridDist(unit.x, unit.y, bldg.x, bldg.y)
+          : WW.euclidDist(unit.x, unit.y, bldg.x, bldg.y);
+        if (distB <= maxDist && !WW.State.getUnitAt(state, bldg.x, bldg.y)) {
           targets.push({ x: bldg.x, y: bldg.y, kind: 'BUILDING', building: bldg, dist: distB });
         }
       }
@@ -303,8 +310,10 @@
       if (!atk || atk.hasAttacked) return { ok: false };
       var wx = WW.wrapX(tx);
       var range = getEffectiveRange(state, atk);
-      var dist = WW.gridDist(atk.x, atk.y, wx, ty);
-      if (dist > range) return { ok: false, reason: 'OUT_OF_RANGE' };
+      var dist = range <= 1 ? WW.gridDist(atk.x, atk.y, wx, ty) : WW.euclidDist(atk.x, atk.y, wx, ty);
+      var maxDist = range <= 1 ? 1 : (range + 0.35);
+      if (dist > maxDist) return { ok: false, reason: 'OUT_OF_RANGE' };
+      var gridD = WW.gridDist(atk.x, atk.y, wx, ty);
 
       var defUnit = WW.State.getUnitAt(state, wx, ty);
       var defBldg = WW.State.getBuildingAt(state, wx, ty);
@@ -322,7 +331,7 @@
         atk.heading = Math.atan2(fdy, fdx);
       }
       if (WW.UNITS[atk.type].stealth) {
-        atk.revealedTurns = 1; // Firing reveals submarine briefly
+        atk.revealedTurns = 1;
       }
 
       var tile = state.tiles[ty * WW.GRID_W + wx];
@@ -332,7 +341,7 @@
         type: 'PROJECTILE',
         x1: atk.x, y1: atk.y,
         x2: wx, y2: ty,
-        duration: 480
+        duration: 520
       });
 
       var dmg = 0;
@@ -371,8 +380,7 @@
             coord: WW.tileCoordLabel(wx, ty)
           }, 'alert');
 
-          // If melee land capturer destroyed garrison on a building/capital, capture if moving into it or building weak
-          if (defBldg && WW.UNITS[atk.type].canCapture && dist === 1) {
+          if (defBldg && WW.UNITS[atk.type].canCapture && gridD === 1) {
             atk.x = wx;
             atk.y = ty;
             atk.moveLeft = 0;
@@ -387,9 +395,10 @@
             }
           }
         } else {
-          // Counter-fire if defender in range & domain can retaliate
           var defRange = getEffectiveRange(state, defUnit);
-          if (dist <= defRange && duDef.atk > 0) {
+          var defDist = defRange <= 1 ? WW.gridDist(wx, ty, atk.x, atk.y) : WW.euclidDist(wx, ty, atk.x, atk.y);
+          var defMax = defRange <= 1 ? 1 : (defRange + 0.35);
+          if (defDist <= defMax && duDef.atk > 0) {
             var aDom = WW.UNITS[atk.type].domain;
             var counterDmg = Math.round(WW.Combat.computeDamage(state, defUnit, WW.UNITS[atk.type].def, aDom, 1.0, 0.55));
             atk.hp -= counterDmg;
@@ -415,7 +424,7 @@
           targetDestroyed = true;
           if (defBldg.isCapital) {
             defBldg.hp = 20;
-            if (WW.UNITS[atk.type].canCapture && dist <= 1) {
+            if (WW.UNITS[atk.type].canCapture && gridD === 1) {
               WW.Diplomacy.annexCountry(state, atk.owner, defBldg.owner);
             }
           } else {
@@ -470,17 +479,17 @@
       }
       if (idx === -1) return { ok: false };
       var wx = WW.wrapX(tx);
-      var dist = WW.gridDist(carrier.x, carrier.y, wx, ty);
+      var dist = WW.euclidDist(carrier.x, carrier.y, wx, ty);
       var af = carrier.embarkedAircraft[idx];
       var def = WW.UNITS[af.type];
-      var maxRange = def.move + (WW.Economy.hasTech(state, nationId, 'AERODYNAMICS') ? 2 : 0);
-      if (dist > maxRange || dist === 0) return { ok: false, reason: 'OUT_OF_RANGE' };
+      var maxRange = def.move + (WW.Economy.hasTech(state, nationId, 'AERODYNAMICS') ? 4 : 0);
+      if (dist > maxRange + 0.35 || (wx === carrier.x && ty === carrier.y)) return { ok: false, reason: 'OUT_OF_RANGE' };
       if (WW.State.getUnitAt(state, wx, ty)) return { ok: false, reason: 'OCCUPIED' };
 
       carrier.embarkedAircraft.splice(idx, 1);
       var spawned = WW.State.createUnit(state, af.type, nationId, wx, ty);
       spawned.hp = af.hp;
-      spawned.moveLeft = Math.max(0, maxRange - dist);
+      spawned.moveLeft = Math.max(0, Math.round(maxRange - dist));
       state.dirty.units = true;
       return { ok: true, unit: spawned };
     },
@@ -513,7 +522,7 @@
         var u = state.units[uKeys[i]];
         if (u.owner !== nationId || u.id === trp.id) continue;
         if (u.type !== 'INFANTRY' && u.type !== 'ARTILLERY') continue;
-        if (WW.gridDist(trp.x, trp.y, u.x, u.y) <= 1) {
+        if (WW.gridDist(trp.x, trp.y, u.x, u.y) <= 2) {
           best = u;
           break;
         }
@@ -529,7 +538,7 @@
       var trp = state.units[transportId];
       if (!trp || trp.owner !== nationId || !trp.cargoUnit) return { ok: false };
       var wx = WW.wrapX(tx);
-      if (WW.gridDist(trp.x, trp.y, wx, ty) > 2) return { ok: false, reason: 'OUT_OF_RANGE' };
+      if (WW.euclidDist(trp.x, trp.y, wx, ty) > 4.35) return { ok: false, reason: 'OUT_OF_RANGE' };
       var tile = state.tiles[ty * WW.GRID_W + wx];
       if (!tile.isLand || WW.State.getUnitAt(state, wx, ty)) return { ok: false, reason: 'INVALID_DROP' };
 
@@ -567,8 +576,8 @@
       var def = WW.UNITS[u.type];
       if (!def.canCarryCruise || u.cruiseCooldown > 0) return { ok: false };
       var wx = WW.wrapX(tx);
-      var dist = WW.gridDist(u.x, u.y, wx, ty);
-      if (dist > (def.cruiseRange || 6)) return { ok: false, reason: 'OUT_OF_RANGE' };
+      var dist = WW.euclidDist(u.x, u.y, wx, ty);
+      if (dist > (def.cruiseRange || 18) + 0.35) return { ok: false, reason: 'OUT_OF_RANGE' };
 
       var c = state.countries[nationId];
       if (c.money < 180) return { ok: false, reason: 'NO_FUNDS' };
@@ -595,7 +604,7 @@
       }
 
       pushEffect(state, { type: 'MISSILE_ARC', x1: u.x, y1: u.y, x2: wx, y2: ty, isNuke: false, duration: 750 });
-      pushEffect(state, { type: 'EXPLOSION', x: wx, y: ty, radius: 1.5, duration: 600 });
+      pushEffect(state, { type: 'EXPLOSION', x: wx, y: ty, radius: 1.8, duration: 650 });
       WW.State.addLog(state, 'log_cruise_launch', {
         nat: WW.NATIONS[nationId].tag,
         coord: WW.tileCoordLabel(wx, ty),
@@ -634,14 +643,19 @@
       var src = sourceKind === 'BUILDING' ? state.buildings[sourceId] : state.units[sourceId];
       if (!src || src.owner !== nationId || src.nukes <= 0) return { ok: false, reason: 'NO_WARHEAD' };
 
-      var maxRange = 8;
+      var maxRange = 20;
+      var hasICBM = WW.Economy.hasTech(state, nationId, 'ICBM_GUIDANCE');
       if (sourceKind === 'BUILDING') {
-        maxRange = WW.Economy.hasTech(state, nationId, 'ICBM_GUIDANCE') ? 999 : WW.BUILDINGS.NUCLEAR_SILO.nukeRange;
+        maxRange = hasICBM ? 999 : WW.BUILDINGS.NUCLEAR_SILO.nukeRange;
       } else {
-        maxRange = WW.UNITS[src.type].nukeRange || 6;
+        maxRange = WW.UNITS[src.type].nukeRange || 12;
+        if (hasICBM && src.type === 'SUBMARINE') maxRange = 62;
+        if (hasICBM && src.type === 'MOBILE_MISSILE') maxRange = 54;
       }
 
-      if (WW.gridDist(src.x, src.y, wx, ty) > maxRange) return { ok: false, reason: 'OUT_OF_RANGE' };
+      if (maxRange < 900 && WW.euclidDist(src.x, src.y, wx, ty) > maxRange + 0.35) {
+        return { ok: false, reason: 'OUT_OF_RANGE' };
+      }
 
       src.nukes -= 1;
       if (sourceKind === 'UNIT' && WW.UNITS[src.type].stealth) src.revealedTurns = 2;
@@ -649,15 +663,15 @@
       var c = state.countries[nationId];
       c.stats.nukesLaunched += 1;
 
-      // Radius 2 nuclear blast wave!
-      for (var dy = -2; dy <= 2; dy++) {
+      // Radius 3 tactical nuclear blast wave on 224x112 world
+      for (var dy = -3; dy <= 3; dy++) {
         var ny = ty + dy;
         if (!WW.inBoundsY(ny)) continue;
-        for (var dx = -2; dx <= 2; dx++) {
-          var r = Math.abs(dx) + Math.abs(dy);
-          if (r > 2) continue;
+        for (var dx = -3; dx <= 3; dx++) {
+          var r = Math.hypot(dx, dy);
+          if (r > 3.1) continue;
           var nx = WW.wrapX(wx + dx);
-          var dmg = r === 0 ? 220 : (r === 1 ? 130 : 70);
+          var dmg = r < 0.8 ? 220 : (r < 1.8 ? 140 : 80);
 
           var u = WW.State.getUnitAt(state, nx, ny);
           if (u) {
@@ -673,7 +687,7 @@
             b.hp -= dmg;
             if (b.type === 'CITY') {
               b.population = Math.max(20, Math.round(b.population * 0.5));
-              if (b.level > 1 && r === 0) b.level -= 1;
+              if (b.level > 1 && r < 0.8) b.level -= 1;
               if (b.hp <= 0) b.hp = 20;
             } else if (b.hp <= 0) {
               delete state.buildings[b.id];
@@ -682,8 +696,8 @@
         }
       }
 
-      pushEffect(state, { type: 'MISSILE_ARC', x1: src.x, y1: src.y, x2: wx, y2: ty, isNuke: true, duration: 1100 });
-      pushEffect(state, { type: 'NUKE_MUSHROOM', x: wx, y: ty, radius: 2.8, duration: 2200 });
+      pushEffect(state, { type: 'MISSILE_ARC', x1: src.x, y1: src.y, x2: wx, y2: ty, isNuke: true, duration: 1200 });
+      pushEffect(state, { type: 'NUKE_MUSHROOM', x: wx, y: ty, radius: 3.4, duration: 2400 });
 
       WW.State.addLog(state, 'log_nuke_launch', {
         nat: WW.NATIONS[nationId].tag,
@@ -693,6 +707,65 @@
       state.dirty.buildings = true;
       state.dirty.units = true;
       return { ok: true };
+    },
+
+    getRangeProfiles: function (state, unit, building) {
+      var rings = [];
+      var kmPerTile = WW.KM_PER_TILE || 180;
+      if (unit) {
+        var def = WW.UNITS[unit.type];
+        var effR = getEffectiveRange(state, unit);
+        var hasICBM = WW.Economy.hasTech(state, unit.owner, 'ICBM_GUIDANCE');
+        if (def.atk > 0) {
+          var lbl = unit.type === 'MOBILE_MISSILE'
+            ? 'range_ballistic'
+            : (unit.type === 'ARTILLERY' ? 'range_artillery' : 'range_attack');
+          rings.push({
+            kind: 'ATTACK',
+            radius: effR + (effR <= 1 ? 0.35 : 0.0),
+            km: effR * kmPerTile,
+            locked: false,
+            global: false,
+            labelKey: lbl
+          });
+        }
+        if (def.canCarryCruise) {
+          var crR = def.cruiseRange || 18;
+          rings.push({
+            kind: 'CRUISE',
+            radius: crR,
+            km: crR * kmPerTile,
+            locked: !WW.Economy.hasTech(state, unit.owner, 'CRUISE_MISSILES'),
+            global: false,
+            labelKey: 'range_cruise'
+          });
+        }
+        if (def.canCarryNuke) {
+          var nR = def.nukeRange || 8;
+          if (hasICBM && unit.type === 'SUBMARINE') nR = 62;
+          if (hasICBM && unit.type === 'MOBILE_MISSILE') nR = 54;
+          rings.push({
+            kind: 'NUKE',
+            radius: nR,
+            km: nR * kmPerTile,
+            locked: !WW.Economy.hasTech(state, unit.owner, 'NUCLEAR_WEAPONS'),
+            global: false,
+            labelKey: 'range_nuclear'
+          });
+        }
+      } else if (building && building.type === 'NUCLEAR_SILO') {
+        var isGlobal = WW.Economy.hasTech(state, building.owner, 'ICBM_GUIDANCE');
+        var siloR = isGlobal ? 112 : WW.BUILDINGS.NUCLEAR_SILO.nukeRange;
+        rings.push({
+          kind: 'NUKE',
+          radius: siloR,
+          km: siloR * kmPerTile,
+          locked: !WW.Economy.hasTech(state, building.owner, 'NUCLEAR_WEAPONS'),
+          global: isGlobal,
+          labelKey: isGlobal ? 'range_icbm_global' : 'range_nuclear'
+        });
+      }
+      return rings;
     }
   };
 })(window.WW = window.WW || {});

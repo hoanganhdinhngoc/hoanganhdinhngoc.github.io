@@ -1,6 +1,25 @@
 (function (WW) {
   'use strict';
 
+  var bboxesReady = false;
+
+  function ensureBBoxes() {
+    if (bboxesReady) return;
+    var polys = WW.WORLD_POLYGONS || [];
+    for (var i = 0; i < polys.length; i++) {
+      var pts = polys[i].poly;
+      var minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+      for (var j = 0; j < pts.length; j++) {
+        if (pts[j][0] < minLon) minLon = pts[j][0];
+        if (pts[j][0] > maxLon) maxLon = pts[j][0];
+        if (pts[j][1] < minLat) minLat = pts[j][1];
+        if (pts[j][1] > maxLat) maxLat = pts[j][1];
+      }
+      polys[i]._bbox = [minLon, maxLon, minLat, maxLat];
+    }
+    bboxesReady = true;
+  }
+
   function pointInPoly(lon, lat, poly) {
     var inside = false;
     for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -21,6 +40,51 @@
     return false;
   }
 
+  function sampleLonLatOwnerBiome(lon, lat) {
+    ensureBBoxes();
+    var owner = null;
+    var biome = WW.TERRAIN.OCEAN;
+    var polys = WW.WORLD_POLYGONS;
+    for (var p = 0; p < polys.length; p++) {
+      var layer = polys[p];
+      var bb = layer._bbox;
+      if (lon < bb[0] || lon > bb[1] || lat < bb[2] || lat > bb[3]) continue;
+      if (pointInPoly(lon, lat, layer.poly)) {
+        owner = layer.owner;
+        biome = layer.biome;
+      }
+    }
+    return { owner: owner, biome: biome };
+  }
+
+  function organicRegionPick(baseCountry, lon, lat) {
+    var regMap = WW.COUNTRY_REGIONS || {};
+    var list = regMap[baseCountry];
+    if (!list || list.length === 0) {
+      var nat = WW.NATIONS[baseCountry];
+      return {
+        id: baseCountry + '_MAIN',
+        name: nat ? nat.capital.name : baseCountry
+      };
+    }
+    // Gentle deterministic geographic warp so internal territory borders curve naturally
+    var wLon = lon + Math.sin(lat * 0.42 + lon * 0.17) * 1.15;
+    var wLat = lat + Math.cos(lon * 0.31 - lat * 0.21) * 0.95;
+    var best = list[0];
+    var bestDist = Infinity;
+    for (var k = 0; k < list.length; k++) {
+      var reg = list[k];
+      var dlon = wLon - reg.lon;
+      var dlat = (wLat - reg.lat) * 1.32;
+      var d2 = dlon * dlon + dlat * dlat;
+      if (d2 < bestDist) {
+        bestDist = d2;
+        best = reg;
+      }
+    }
+    return best;
+  }
+
   WW.MapGenerator = {
     generateTiles: function () {
       var W = WW.GRID_W;
@@ -30,16 +94,9 @@
       for (var y = 0; y < H; y++) {
         for (var x = 0; x < W; x++) {
           var ll = WW.gridToLonLat(x, y);
-          var owner = null;
-          var biome = WW.TERRAIN.OCEAN;
-
-          for (var p = 0; p < WW.WORLD_POLYGONS.length; p++) {
-            var layer = WW.WORLD_POLYGONS[p];
-            if (pointInPoly(ll.lon, ll.lat, layer.poly)) {
-              owner = layer.owner;
-              biome = layer.biome;
-            }
-          }
+          var hit = sampleLonLatOwnerBiome(ll.lon, ll.lat);
+          var owner = hit.owner;
+          var biome = hit.biome;
 
           if (owner) {
             if (inAnyBox(ll.lon, ll.lat, WW.MOUNTAIN_ZONES)) {
@@ -54,7 +111,7 @@
             y: y,
             coord: WW.tileCoordLabel(x, y),
             terrain: biome,
-            elevation: 0.0, // Clean flat black map floor; borders & 3D units carry full visual depth
+            elevation: 0.0,
             isLand: !!owner,
             isCoastal: false,
             owner: owner,
@@ -76,7 +133,7 @@
 
         if (capTile.owner !== nid) {
           var found = null;
-          for (var r = 1; r <= 3 && !found; r++) {
+          for (var r = 1; r <= 4 && !found; r++) {
             for (var dy = -r; dy <= r && !found; dy++) {
               for (var dx = -r; dx <= r && !found; dx++) {
                 var ny = cap.y + dy;
@@ -112,7 +169,6 @@
     assignRegions: function (tiles) {
       var W = WW.GRID_W;
       var H = WW.GRID_H;
-      var regMap = WW.COUNTRY_REGIONS || {};
 
       for (var y = 0; y < H; y++) {
         for (var x = 0; x < W; x++) {
@@ -124,30 +180,85 @@
             continue;
           }
           var baseCountry = t.originalCountry || t.owner;
-          var list = regMap[baseCountry];
-          if (!list || list.length === 0) {
-            t.regionId = baseCountry + '_MAIN';
-            var nat = WW.NATIONS[baseCountry];
-            t.regionName = nat ? nat.capital.name : baseCountry;
-            continue;
-          }
           var ll = WW.gridToLonLat(x, y);
-          var best = list[0];
-          var bestDist = Infinity;
-          for (var k = 0; k < list.length; k++) {
-            var reg = list[k];
-            var dlon = ll.lon - reg.lon;
-            var dlat = (ll.lat - reg.lat) * 1.35;
-            var d2 = dlon * dlon + dlat * dlat;
-            if (d2 < bestDist) {
-              bestDist = d2;
-              best = reg;
-            }
-          }
-          t.regionId = best.id;
-          t.regionName = best.name;
+          var reg = organicRegionPick(baseCountry, ll.lon, ll.lat);
+          t.regionId = reg.id;
+          t.regionName = reg.name;
         }
       }
+    },
+
+    // 2x Super-Sampled Continuous Border Field (448x224) synchronized with live tile ownership
+    buildBorderField: function (state) {
+      var W = WW.GRID_W;
+      var H = WW.GRID_H;
+      var subW = W * 2;
+      var subH = H * 2;
+      var total = subW * subH;
+      var owners = new Array(total);
+      var regions = new Array(total);
+      var isLand = new Uint8Array(total);
+      var b = WW.MAP_BOUNDS;
+      var tiles = state.tiles;
+
+      // Track annexation ownership per original country if country lost all original tiles
+      var annexFallback = {};
+      var cKeys = Object.keys(state.countries || {});
+      for (var ci = 0; ci < cKeys.length; ci++) {
+        var cid = cKeys[ci];
+        var cObj = state.countries[cid];
+        if (cObj && !cObj.alive && cObj.capitalCoord) {
+          var capT = tiles[cObj.capitalCoord.y * W + cObj.capitalCoord.x];
+          if (capT && capT.owner) annexFallback[cid] = capT.owner;
+        }
+      }
+
+      for (var sy = 0; sy < subH; sy++) {
+        var lat = b.latMax - ((sy + 0.5) / subH) * (b.latMax - b.latMin);
+        var ty = sy >> 1;
+        for (var sx = 0; sx < subW; sx++) {
+          var lon = b.lonMin + ((sx + 0.5) / subW) * (b.lonMax - b.lonMin);
+          var tx = sx >> 1;
+          var parentTile = tiles[ty * W + tx];
+
+          var hit = sampleLonLatOwnerBiome(lon, lat);
+          var origCountry = hit.owner;
+          var liveOwner = null;
+
+          if (origCountry) {
+            if (parentTile && parentTile.isLand && parentTile.originalCountry === origCountry) {
+              liveOwner = parentTile.owner;
+            } else if (annexFallback[origCountry]) {
+              liveOwner = annexFallback[origCountry];
+            } else {
+              liveOwner = origCountry;
+            }
+          } else if (parentTile && parentTile.isLand && parentTile.isCapital) {
+            // Guaranteed capital fallback tile if polygon missed tiny island
+            origCountry = parentTile.originalCountry || parentTile.owner;
+            liveOwner = parentTile.owner;
+          }
+
+          var idx = sy * subW + sx;
+          if (liveOwner) {
+            isLand[idx] = 1;
+            owners[idx] = liveOwner;
+            regions[idx] = organicRegionPick(origCountry || liveOwner, lon, lat).id;
+          } else {
+            isLand[idx] = 0;
+            owners[idx] = null;
+            regions[idx] = null;
+          }
+        }
+      }
+
+      return {
+        subW: subW,
+        subH: subH,
+        owners: owners,
+        regions: regions,
+        isLand: isLand
+      };
     },
 
     computeRegionCenters: function (tiles) {
@@ -168,7 +279,6 @@
           };
           buckets[t.regionId] = b;
         }
-        // Unwrap relative to refX so Pacific-spanning regions average properly
         var relX = b.refX + WW.wrappedSignedDx(b.refX, t.x);
         b.sumX += relX + 0.5;
         b.sumY += t.y + 0.5;

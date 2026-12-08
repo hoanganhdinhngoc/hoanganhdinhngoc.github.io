@@ -210,16 +210,16 @@
         if (techId === 'ARMORED_BLITZ' && u.type === 'TANK') {
           u.maxHp = Math.round(u.maxHp * 1.25);
           u.hp = Math.min(u.maxHp, u.hp + 30);
-          u.maxMove += 1;
-          u.moveLeft += 1;
+          u.maxMove += 2;
+          u.moveLeft += 2;
         }
         if (techId === 'AERODYNAMICS' && def.domain === WW.DOMAIN.AIR) {
-          u.maxMove += 2;
-          u.moveLeft += 2;
+          u.maxMove += 3;
+          u.moveLeft += 3;
         }
         if (techId === 'AIRBORNE_DOCTRINE' && u.type === 'TRANSPORT_PLANE') {
-          u.maxMove += 2;
-          u.moveLeft += 2;
+          u.maxMove += 3;
+          u.moveLeft += 3;
         }
       }
 

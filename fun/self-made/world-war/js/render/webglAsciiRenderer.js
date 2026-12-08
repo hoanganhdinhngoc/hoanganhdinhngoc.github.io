@@ -2,9 +2,10 @@
   'use strict';
 
   var CELL_PRESETS = {
-    FINE:     [6, 10],
-    STANDARD: [8, 13],
-    COARSE:   [10, 16]
+    ULTRA:    [4, 6],
+    FINE:     [5, 8],
+    STANDARD: [6, 10],
+    COARSE:   [8, 12]
   };
 
   var VS_SCENE = [
@@ -15,6 +16,8 @@
     'uniform mat4 uModel;',
     'uniform mat4 uView;',
     'uniform mat4 uProj;',
+    'uniform float uDepthNear;',
+    'uniform float uDepthSpan;',
     'varying vec3 vWorldNorm;',
     'varying vec3 vViewNorm;',
     'varying float vViewDepth;',
@@ -26,7 +29,7 @@
     '  gl_Position = uProj * viewPos;',
     '  vWorldNorm = normalize((uModel * vec4(aNorm, 0.0)).xyz);',
     '  vViewNorm = normalize((uView * vec4(vWorldNorm, 0.0)).xyz);',
-    '  vViewDepth = clamp(-viewPos.z / 120.0, 0.0, 1.0);',
+    '  vViewDepth = clamp((-viewPos.z - uDepthNear) / max(uDepthSpan, 1.0), 0.0, 0.999);',
     '  vBank = aBank;',
     '  vAccent = aAccent;',
     '}'
@@ -34,6 +37,9 @@
 
   var FS_LIT = [
     'precision mediump float;',
+    'uniform float uObjectId;',
+    'uniform float uColorClass;',
+    'uniform float uEntityFlag;',
     'varying vec3 vWorldNorm;',
     'varying vec3 vViewNorm;',
     'varying float vBank;',
@@ -47,8 +53,10 @@
     '  float diffFill = max(dot(wn, fillSun), 0.0) * 0.35;',
     '  float hemi = 0.5 + 0.5 * wn.y;',
     '  float rim = pow(1.0 - clamp(abs(vn.z), 0.0, 1.0), 2.0) * 0.28;',
-    '  float lum = clamp(0.14 + diffKey * 0.60 + diffFill + hemi * 0.16 + rim + vAccent * 0.12, 0.08, 1.0);',
-    '  gl_FragColor = vec4(lum, vBank, vAccent, 1.0);',
+    '  float fxBoost = (vBank > 0.72) ? 0.14 : 0.0;',
+    '  float lum = clamp(0.18 + diffKey * 0.56 + diffFill + hemi * 0.16 + rim + vAccent * 0.10 + fxBoost, 0.12, 1.0);',
+    '  float bankCode = (vBank > 0.72) ? 0.86 : uColorClass;',
+    '  gl_FragColor = vec4(lum, bankCode, uEntityFlag, uObjectId);',
     '}'
   ].join('\n');
 
@@ -71,7 +79,7 @@
     '}'
   ].join('\n');
 
-  // Dual-FBO Normal+Depth Directional-Edge 3D ASCII Compositor
+  // High-Res Dual-FBO Directional-Edge 3D ASCII Compositor with Object-ID Occlusion Separation
   var FS_ASCII = [
     'precision mediump float;',
     'uniform sampler2D uLit;',
@@ -80,91 +88,165 @@
     'uniform vec2 uResolution;',
     'uniform vec2 uCellSize;',
     'uniform float uAccentMode;',
+    'uniform float uTime;',
     'varying vec2 vUv;',
-    '',
-    'float normScalar(vec4 nc) {',
-    '  return dot(nc.rgb, vec3(0.30, 0.50, 0.20)) + nc.a * 4.5;',
-    '}',
     '',
     'void main() {',
     '  vec2 pixel = gl_FragCoord.xy;',
     '  vec2 cellIdx = floor(pixel / uCellSize);',
     '  vec2 cellLocal = fract(pixel / uCellSize);',
     '  vec2 centerUV = clamp(((cellIdx + 0.5) * uCellSize) / uResolution, 0.001, 0.999);',
-    '',
-    '  vec2 subOff = (uCellSize * 0.28) / uResolution;',
+    '  vec2 bestUV = centerUV;',
     '  vec4 litC = texture2D(uLit, centerUV);',
-    '  if (litC.a < 0.05) {',
-    '    vec4 s1 = texture2D(uLit, clamp(centerUV + vec2(subOff.x, 0.0), 0.001, 0.999));',
-    '    vec4 s2 = texture2D(uLit, clamp(centerUV - vec2(subOff.x, 0.0), 0.001, 0.999));',
-    '    vec4 s3 = texture2D(uLit, clamp(centerUV + vec2(0.0, subOff.y), 0.001, 0.999));',
-    '    vec4 s4 = texture2D(uLit, clamp(centerUV - vec2(0.0, subOff.y), 0.001, 0.999));',
-    '    if (s1.a > litC.a) litC = s1;',
-    '    if (s2.a > litC.a) litC = s2;',
-    '    if (s3.a > litC.a) litC = s3;',
-    '    if (s4.a > litC.a) litC = s4;',
-    '    if (litC.a < 0.05) {',
+    '  vec4 normC = texture2D(uNorm, centerUV);',
+    '',
+    '  if (litC.a < 0.02) {',
+    '    vec2 subOff = (uCellSize * 0.30) / uResolution;',
+    '    vec2 sUV;',
+    '    vec4 s;',
+    '    sUV = clamp(centerUV + vec2(subOff.x, 0.0), 0.001, 0.999); s = texture2D(uLit, sUV); if (s.a >= 0.02) { litC = s; bestUV = sUV; }',
+    '    if (litC.a < 0.02) { sUV = clamp(centerUV - vec2(subOff.x, 0.0), 0.001, 0.999); s = texture2D(uLit, sUV); if (s.a >= 0.02) { litC = s; bestUV = sUV; } }',
+    '    if (litC.a < 0.02) { sUV = clamp(centerUV + vec2(0.0, subOff.y), 0.001, 0.999); s = texture2D(uLit, sUV); if (s.a >= 0.02) { litC = s; bestUV = sUV; } }',
+    '    if (litC.a < 0.02) { sUV = clamp(centerUV - vec2(0.0, subOff.y), 0.001, 0.999); s = texture2D(uLit, sUV); if (s.a >= 0.02) { litC = s; bestUV = sUV; } }',
+    '    if (litC.a >= 0.02) {',
+    '      normC = texture2D(uNorm, bestUV);',
+    '    } else {',
+    '      vec2 halo = (uCellSize * 0.65) / uResolution;',
+    '      float nearObj = max(',
+    '        max(texture2D(uLit, clamp(centerUV + vec2(halo.x, 0.0), 0.001, 0.999)).a,',
+    '            texture2D(uLit, clamp(centerUV - vec2(halo.x, 0.0), 0.001, 0.999)).a),',
+    '        max(texture2D(uLit, clamp(centerUV + vec2(0.0, halo.y), 0.001, 0.999)).a,',
+    '            texture2D(uLit, clamp(centerUV - vec2(0.0, halo.y), 0.001, 0.999)).a)',
+    '      );',
+    '      if (nearObj >= 0.02) {',
+    '        gl_FragColor = vec4(0.0, 0.0, 0.0, 0.92);',
+    '        return;',
+    '      }',
     '      discard;',
     '    }',
     '  }',
     '',
     '  float lum = litC.r;',
     '  float bank = litC.g;',
-    '  float accent = litC.b;',
+    '  float entFlag = litC.b;',
+    '  float objId = litC.a;',
+    '  float depthC = normC.a;',
     '',
-    '  vec2 stepUV = (uCellSize * 0.95) / uResolution;',
-    '  vec4 nL = texture2D(uNorm, clamp(centerUV - vec2(stepUV.x, 0.0), 0.001, 0.999));',
-    '  vec4 nR = texture2D(uNorm, clamp(centerUV + vec2(stepUV.x, 0.0), 0.001, 0.999));',
-    '  vec4 nU = texture2D(uNorm, clamp(centerUV + vec2(0.0, stepUV.y), 0.001, 0.999));',
-    '  vec4 nD = texture2D(uNorm, clamp(centerUV - vec2(0.0, stepUV.y), 0.001, 0.999));',
+    '  vec2 stepX = vec2(uCellSize.x / uResolution.x, 0.0);',
+    '  vec2 stepY = vec2(0.0, uCellSize.y / uResolution.y);',
+    '  vec2 uvL = clamp(bestUV - stepX, 0.001, 0.999);',
+    '  vec2 uvR = clamp(bestUV + stepX, 0.001, 0.999);',
+    '  vec2 uvU = clamp(bestUV + stepY, 0.001, 0.999);',
+    '  vec2 uvD = clamp(bestUV - stepY, 0.001, 0.999);',
     '',
-    '  float gx = normScalar(nR) - normScalar(nL);',
-    '  float gy = normScalar(nU) - normScalar(nD);',
-    '  float gradMag = sqrt(gx * gx + gy * gy);',
-    '  float normBreak = length(nR.rgb - nL.rgb) + length(nU.rgb - nD.rgb);',
-    '  float edgeTotal = max(gradMag, normBreak * 1.15);',
+    '  vec4 litL = texture2D(uLit, uvL); vec4 normL = texture2D(uNorm, uvL);',
+    '  vec4 litR = texture2D(uLit, uvR); vec4 normR = texture2D(uNorm, uvR);',
+    '  vec4 litU = texture2D(uLit, uvU); vec4 normU = texture2D(uNorm, uvU);',
+    '  vec4 litD = texture2D(uLit, uvD); vec4 normD = texture2D(uNorm, uvD);',
+    '',
+    '  bool diffL = litL.a < 0.02 || abs(litL.a - objId) > 0.0028;',
+    '  bool diffR = litR.a < 0.02 || abs(litR.a - objId) > 0.0028;',
+    '  bool diffU = litU.a < 0.02 || abs(litU.a - objId) > 0.0028;',
+    '  bool diffD = litD.a < 0.02 || abs(litD.a - objId) > 0.0028;',
+    '',
+    '  // Crisp 1-cell black separation cut on background models where a closer foreground object overlaps',
+    '  bool frontL = (litL.a >= 0.02 && diffL && (normL.a + 0.0025 < depthC));',
+    '  bool frontR = (litR.a >= 0.02 && diffR && (normR.a + 0.0025 < depthC));',
+    '  bool frontU = (litU.a >= 0.02 && diffU && (normU.a + 0.0025 < depthC));',
+    '  bool frontD = (litD.a >= 0.02 && diffD && (normD.a + 0.0025 < depthC));',
+    '  if (frontL || frontR || frontU || frontD) {',
+    '    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);',
+    '    return;',
+    '  }',
     '',
     '  float row = 0.0;',
     '  float col = floor(clamp(lum, 0.0, 0.999) * 16.0);',
-    '  if (bank > 0.72) {',
-    '    row = 3.0;', // FX / Waterline / Nuclear
-    '  } else if (bank > 0.32) {',
-    '    row = 2.0;', // Architectural Buildings
+    '  if (bank > 0.78) {',
+    '    row = 3.0;',
+    '  } else if (bank > 0.64 && bank < 0.78) {',
+    '    row = 2.0;',
     '  } else {',
-    '    row = 0.0;', // Sculptural Military Units
+    '    row = 0.0;',
     '  }',
     '',
-    '  float brightness = clamp(lum * 0.95 + accent * 0.14, 0.18, 1.0);',
-    '  if (edgeTotal > 0.36 && bank < 0.75) {',
-    '    row = 1.0;', // Directional Sharp Edge Bank: - = | I / \\ + X',
-    '    float ax = abs(gx);',
-    '    float ay = abs(gy);',
-    '    if (ay > ax * 2.1) {',
-    '      col = 0.0;', // - horizontal edge
-    '    } else if (ax > ay * 2.1) {',
-    '      col = 2.0;', // | vertical edge
-    '    } else if (gx * gy > 0.0) {',
-    '      col = 5.0;', // \\ diagonal edge
+    '  float extL = diffL ? 1.0 : 0.0;',
+    '  float extR = diffR ? 1.0 : 0.0;',
+    '  float extU = diffU ? 1.0 : 0.0;',
+    '  float extD = diffD ? 1.0 : 0.0;',
+    '  float isOuterEdge = extL + extR + extU + extD;',
+    '',
+    '  float sameBreak = 0.0;',
+    '  vec2 intGrad = vec2(0.0);',
+    '  if (!diffL && !diffR) { float gd = length(normR.rgb - normL.rgb) + abs(normR.a - normL.a) * 4.5; sameBreak = max(sameBreak, gd); intGrad.x = abs(normR.a - normL.a) + length(normR.rgb - normL.rgb); }',
+    '  if (!diffU && !diffD) { float gd2 = length(normU.rgb - normD.rgb) + abs(normU.a - normD.a) * 4.5; sameBreak = max(sameBreak, gd2); intGrad.y = abs(normU.a - normD.a) + length(normU.rgb - normD.rgb); }',
+    '',
+    '  float brightness = clamp(lum * 0.94 + 0.08, 0.22, 1.0);',
+    '  if (isOuterEdge > 0.5) {',
+    '    float ex = extR + extL;',
+    '    float ey = extU + extD;',
+    '    row = 1.0;',
+    '    if (ey > ex * 1.45) {',
+    '      col = 0.0;', // - horizontal silhouette boundary
+    '    } else if (ex > ey * 1.45) {',
+    '      col = 2.0;', // | vertical silhouette boundary
+    '    } else if ((extU > 0.5 && extL > 0.5) || (extD > 0.5 && extR > 0.5)) {',
+    '      col = 4.0;', // / diagonal corner edge
     '    } else {',
-    '      col = 4.0;', // / diagonal edge
+    '      col = 5.0;', // \ diagonal corner edge
     '    }',
-    '    brightness = clamp(0.84 + edgeTotal * 0.25, 0.85, 1.0);',
+    '    brightness = 0.98;',
+    '  } else if (sameBreak > 0.44 && bank < 0.78) {',
+    '    row = 1.0;',
+    '    if (intGrad.y > intGrad.x * 1.45) {',
+    '      col = 0.0;',
+    '    } else if (intGrad.x > intGrad.y * 1.45) {',
+    '      col = 2.0;',
+    '    } else {',
+    '      col = 4.0;',
+    '    }',
+    '    brightness = clamp(0.84 + sameBreak * 0.22, 0.85, 1.0);',
     '  }',
     '',
-    '  float atlasU = (col + cellLocal.x) / 16.0;',
-    '  float atlasV = (row + (1.0 - cellLocal.y)) / 4.0;',
+    '  vec2 safeLocal = clamp(cellLocal, 0.04, 0.96);',
+    '  float atlasU = (col + safeLocal.x) / 16.0;',
+    '  float atlasV = (row + (1.0 - safeLocal.y)) / 4.0;',
     '  float glyph = texture2D(uAtlas, vec2(atlasU, atlasV)).r;',
     '  float outLum = glyph * brightness;',
     '  vec3 color = vec3(outLum);',
     '',
     '  if (uAccentMode > 0.5) {',
-    '    if (bank > 0.72) {',
-    '      color = vec3(outLum * 1.05, outLum * 0.78, outLum * 0.36);',
-    '    } else if (accent > 0.88) {',
-    '      color = vec3(outLum * 0.86, outLum * 0.95, outLum * 1.05);',
+    '    vec3 tint = vec3(0.90, 0.93, 0.92);',
+    '    if (bank < 0.14) {',
+    '      tint = vec3(0.76, 0.88, 0.78);', // Land infantry/tanks: muted sage-silver
+    '    } else if (bank < 0.27) {',
+    '      tint = vec3(0.92, 0.82, 0.64);', // Artillery & Mobile Missile: muted sand-amber
+    '    } else if (bank < 0.40) {',
+    '      tint = vec3(0.68, 0.82, 0.95);', // Surface Navy: pale steel-ice blue
+    '    } else if (bank < 0.52) {',
+    '      tint = vec3(0.58, 0.85, 0.82);', // Submarine: pale cyan-teal
+    '    } else if (bank < 0.64) {',
+    '      tint = vec3(0.80, 0.84, 0.96);', // Aircraft: pale periwinkle-silver
+    '    } else if (bank < 0.78) {',
+    '      tint = vec3(0.92, 0.91, 0.86);', // Buildings & Cities: warm ivory
+    '    } else {',
+    '      tint = vec3(0.96, 0.72, 0.54);', // Nuclear / FX / Warheads: muted coral-amber
     '    }',
+    '    if (entFlag > 0.66 && entFlag < 0.84) {',
+    '      tint = mix(tint, vec3(0.96, 0.56, 0.52), 0.55);', // At-war enemy gentle coral tint
+    '    } else if (entFlag > 0.28 && entFlag < 0.44) {',
+    '      tint = mix(tint, vec3(0.66, 0.88, 0.98), 0.28);', // Allied tint
+    '    }',
+    '    if (entFlag > 0.86) {',
+    '      float selPulse = 0.88 + 0.12 * sin(uTime * 5.2);',
+    '      tint = mix(tint, vec3(0.56, 1.0, 0.90), 0.72) * selPulse;', // Selected bright cyan-mint highlight
+    '    }',
+    '    color = tint * outLum;',
+    '  } else if (entFlag > 0.86) {',
+    '    float mPulse = 0.90 + 0.10 * sin(uTime * 5.2);',
+    '    color = vec3(min(1.0, outLum * 1.18 * mPulse));',
     '  }',
-    '  gl_FragColor = vec4(color, 1.0);', // Solid black backing inside 3D silhouette
+    '',
+    '  gl_FragColor = vec4(color, 1.0);',
     '}'
   ].join('\n');
 
@@ -214,31 +296,42 @@
     return prog;
   }
 
+  // Tightly packed 1024x512 Mipmapped Atlas (64x128 per glyph) so ASCII characters fill ~92-95% of cell area with zero gutters
   function createGlyphAtlasTexture(gl) {
     var canvas = document.createElement('canvas');
-    canvas.width = 1024; // 16 cols * 64px (crisp high-res strokes!)
-    canvas.height = 256; // 4 rows * 64px
+    canvas.width = 1024;
+    canvas.height = 512;
     var ctx = canvas.getContext('2d');
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     var banks = [
-      '  .,:;~-+=>sZH#0@', // Bank 0: Sculptural Military Vehicles & Soldiers
-      '-=|I/\\+X~_^v<>*#', // Bank 1: Directional Sharp Silhouette Edges
-      ' .,:;|/I[H]NM#0O@', // Bank 2: Architectural 3D Buildings
-      ' .:+*xX#%0O@&$#@'   // Bank 3: Waterline Ripples, Missiles, Nuclear & FX
+      ' .,:-=+*oOHM#0@WN',
+      '-=|I/\\+X~_^v<>*#',
+      ' .,:;|/I[H]NM#0O@',
+      ' .:+*xX#%0O@&$#@'
     ];
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 48px "JetBrains Mono", "Fira Code", "Consolas", "Courier New", monospace';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.font = '900 106px "JetBrains Mono", "Fira Code", "Consolas", "Courier New", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     for (var row = 0; row < 4; row++) {
       var chars = banks[row];
+      ctx.lineWidth = (row === 1) ? 4.0 : 2.0;
       for (var col = 0; col < 16; col++) {
         var ch = chars.charAt(col) || ' ';
-        ctx.fillText(ch, col * 64 + 32, row * 64 + 34);
+        if (ch === ' ') continue;
+        var cx = col * 64 + 32;
+        var cy = row * 128 + 66;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(row === 1 ? 1.05 : 1.14, 1.0);
+        ctx.fillText(ch, 0, 0);
+        ctx.strokeText(ch, 0, 0);
+        ctx.restore();
       }
     }
 
@@ -248,7 +341,8 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     return tex;
   }
@@ -259,8 +353,8 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
     var rb = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
@@ -288,20 +382,39 @@
     return d;
   }
 
+  function getUnitColorClass(type) {
+    if (type === 'INFANTRY' || type === 'TANK') return 0.08;
+    if (type === 'ARTILLERY' || type === 'MOBILE_MISSILE') return 0.20;
+    if (type === 'DESTROYER' || type === 'CRUISER' || type === 'BATTLESHIP' || type === 'CARRIER') return 0.34;
+    if (type === 'SUBMARINE') return 0.46;
+    return 0.58; // AIR
+  }
+
+  function getEntityFlag(state, ownerId, isSelected) {
+    if (isSelected) return 0.95;
+    if (!state || !ownerId) return 0.15;
+    var pId = state.playerNationId;
+    if (ownerId === pId) return 0.55;
+    if (WW.Diplomacy.isAtWar(state, pId, ownerId)) return 0.75;
+    if (WW.Diplomacy.isAllied(state, pId, ownerId)) return 0.35;
+    return 0.15;
+  }
+
   WW.WebGLAsciiRenderer = function (canvas) {
     this.canvas = canvas;
     this.gl = null;
     this.fallback2d = false;
-    this.density = 'STANDARD';
-    this.accentMode = false;
-    this.showGrid = false; // Clean pure black map by default; borders & regions stand out clearly
+    this.density = 'FINE';
+    this.accentMode = true; // Tactical Muted Color profile by default (toggleable to Mono)
+    this.showGrid = false;
+    this.dpr = 1;
     this.startTime = performance.now();
     this.lastAnimTime = performance.now();
 
     this.camera = {
-      targetX: 28,
-      targetZ: 18,
-      distance: 24,
+      targetX: 56,
+      targetZ: 36,
+      distance: 36,
       yaw: 0.0,
       pitch: 0.68,
       goalX: null,
@@ -309,10 +422,10 @@
       goalDistance: null
     };
 
-    this.unitVisuals = {}; // Per-unit smooth position, 360 heading & path animation
+    this.unitVisuals = {};
     this.spin360UnitId = null;
 
-    this.modelCache = {}; // Reusable GPU buffers per unitType & buildingKey
+    this.modelCache = {};
     this.lineBuffers = {
       nationalBorders: { buf: null, count: 0 },
       regionBorders: { buf: null, count: 0 },
@@ -356,7 +469,6 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
 
-    // Pre-build reusable sculptural unit & building GPU meshes
     this.buildReusableModelCache();
     this.uploadLines('grid', WW.MeshLibrary.buildGridLines());
 
@@ -407,8 +519,11 @@
   };
 
   WW.WebGLAsciiRenderer.prototype.resize = function (w, h) {
-    var width = Math.max(320, Math.floor(w));
-    var height = Math.max(240, Math.floor(h));
+    this.cssWidth = Math.max(320, Math.floor(w));
+    this.cssHeight = Math.max(240, Math.floor(h));
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2.0);
+    var width = Math.floor(this.cssWidth * this.dpr);
+    var height = Math.floor(this.cssHeight * this.dpr);
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -492,25 +607,23 @@
 
   WW.WebGLAsciiRenderer.prototype.updateAnimations = function (state, dt) {
     var cam = this.camera;
-    // Smooth eased camera glide when focusOnTile(x, y, dist) is invoked
     var lerpFactor = Math.min(1, dt * 8.0);
     if (cam.goalX !== null) {
       var dxCam = WW.wrappedSignedDx(cam.targetX, cam.goalX);
       cam.targetX = WW.wrapX(cam.targetX + dxCam * lerpFactor);
-      if (Math.abs(dxCam) < 0.03) { cam.targetX = cam.goalX; cam.goalX = null; }
+      if (Math.abs(dxCam) < 0.04) { cam.targetX = cam.goalX; cam.goalX = null; }
     }
     if (cam.goalZ !== null) {
       var dzCam = cam.goalZ - cam.targetZ;
       cam.targetZ += dzCam * lerpFactor;
-      if (Math.abs(dzCam) < 0.03) { cam.targetZ = cam.goalZ; cam.goalZ = null; }
+      if (Math.abs(dzCam) < 0.04) { cam.targetZ = cam.goalZ; cam.goalZ = null; }
     }
     if (cam.goalDistance !== null) {
       var dd = cam.goalDistance - cam.distance;
       cam.distance += dd * lerpFactor;
-      if (Math.abs(dd) < 0.05) { cam.distance = cam.goalDistance; cam.goalDistance = null; }
+      if (Math.abs(dd) < 0.06) { cam.distance = cam.goalDistance; cam.goalDistance = null; }
     }
 
-    // Sync & advance per-unit visual positions + 360-degree smooth rotations
     var uKeys = Object.keys(state.units);
     var activeSet = {};
     for (var i = 0; i < uKeys.length; i++) {
@@ -524,7 +637,7 @@
       }
 
       if (vis.pathQueue && vis.pathQueue.length >= 2) {
-        var speed = 4.5; // tiles/sec along waypoint arrow
+        var speed = 7.5; // fast, smooth tiles/sec along waypoint arrow
         vis.segT += dt * speed;
         while (vis.segT >= 1.0 && vis.pathIdx < vis.pathQueue.length - 1) {
           vis.segT -= 1.0;
@@ -558,7 +671,6 @@
       }
     }
 
-    // Prune dead units from unitVisuals
     var visKeys = Object.keys(this.unitVisuals);
     for (var j = 0; j < visKeys.length; j++) {
       if (!activeSet[visKeys[j]]) delete this.unitVisuals[visKeys[j]];
@@ -575,14 +687,14 @@
       state.dirty.terrain = false;
     }
     if (state.dirty.borders) {
-      this.uploadLines('nationalBorders', WW.MeshLibrary.buildNationalBorderLines(state));
-      this.uploadLines('regionBorders', WW.MeshLibrary.buildRegionBorderLines(state));
+      var borders = WW.MeshLibrary.buildSmoothBorderBuffers(state);
+      this.uploadLines('nationalBorders', borders.national);
+      this.uploadLines('regionBorders', borders.region);
       state.dirty.borders = false;
     }
     state.dirty.buildings = false;
     state.dirty.units = false;
 
-    // Include active animated unit path inside ground motion lines if a unit is currently marching
     var ctx = Object.assign({}, uiContext || {});
     if (ctx.selectedUnitId && this.unitVisuals[ctx.selectedUnitId] && this.unitVisuals[ctx.selectedUnitId].pathQueue) {
       ctx.activeMotionPath = this.unitVisuals[ctx.selectedUnitId].pathQueue;
@@ -596,8 +708,8 @@
   WW.WebGLAsciiRenderer.prototype.computeCameraMatrices = function () {
     var cam = this.camera;
     var M = WW.Math3D;
-    var aspect = (this.width || 1280) / (this.height || 720);
-    var proj = M.mat4Perspective(42 * Math.PI / 180, aspect, 0.25, 280.0);
+    var aspect = (this.cssWidth || 1280) / (this.cssHeight || 720);
+    var proj = M.mat4Perspective(42 * Math.PI / 180, aspect, 0.25, 480.0);
 
     var horiz = Math.cos(cam.pitch) * cam.distance;
     var eyeY = Math.sin(cam.pitch) * cam.distance;
@@ -613,11 +725,20 @@
     return vp;
   };
 
-  WW.WebGLAsciiRenderer.prototype.drawModelInstance = function (gl, prog, item, modelMat, viewMat, projMat) {
+  WW.WebGLAsciiRenderer.prototype.drawModelInstance = function (gl, prog, item, modelMat, viewMat, projMat, depthNear, depthSpan, objId, colorClass, entityFlag) {
     if (!item || !item.buf || item.count === 0) return;
     gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'uModel'), false, modelMat);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'uView'), false, viewMat);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'uProj'), false, projMat);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uDepthNear'), depthNear);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uDepthSpan'), depthSpan);
+
+    var uObjLoc = gl.getUniformLocation(prog, 'uObjectId');
+    if (uObjLoc) {
+      gl.uniform1f(uObjLoc, objId);
+      gl.uniform1f(gl.getUniformLocation(prog, 'uColorClass'), colorClass);
+      gl.uniform1f(gl.getUniformLocation(prog, 'uEntityFlag'), entityFlag);
+    }
 
     gl.bindBuffer(gl.ARRAY_BUFFER, item.buf);
     var stride = 32;
@@ -643,16 +764,20 @@
     gl.drawArrays(gl.TRIANGLES, 0, item.count);
   };
 
-  WW.WebGLAsciiRenderer.prototype.renderScenePass = function (gl, prog, state, offsets, viewMat, projMat, timeSec) {
+  WW.WebGLAsciiRenderer.prototype.renderScenePass = function (gl, prog, state, uiContext, offsets, viewMat, projMat, timeSec) {
     gl.useProgram(prog);
     var M = WW.Math3D;
     var camDist = this.camera.distance;
-    // Scale slightly when viewed from globe orbit so units remain crisp silhouettes, 1:1 close-up
-    var dynScale = Math.max(0.95, Math.min(1.65, 1.0 + (camDist - 18.0) * 0.02));
+    var dynScale = Math.max(1.0, Math.min(2.35, 1.0 + (camDist - 14.0) * 0.015));
+    var depthNear = Math.max(0.3, camDist * 0.22);
+    var depthSpan = Math.max(8.0, camDist * 1.85);
     var pId = state.playerNationId;
+    var ctx = uiContext || {};
+    var selTile = ctx.selectedTile;
 
     var bKeys = Object.keys(state.buildings);
     var uKeys = Object.keys(state.units);
+    var slotCounter = 0;
 
     for (var o = 0; o < offsets.length; o++) {
       var offX = offsets[o];
@@ -663,17 +788,27 @@
         var key = b.isCapital ? 'BLDG_CAPITAL' : (b.type === 'CITY' ? ('BLDG_CITY_' + (b.level || 1)) : ('BLDG_' + b.type));
         var bItem = this.modelCache[key];
         if (!bItem) continue;
+        slotCounter++;
+        var bObjId = ((slotCounter % 244) + 10) / 255.0;
+        var isBldgSelected = !!(selTile && !ctx.selectedUnitId && selTile.x === b.x && selTile.y === b.y);
+        var bFlag = getEntityFlag(state, b.owner, isBldgSelected);
+        var bColor = b.type === 'NUCLEAR_SILO' ? 0.84 : 0.70;
         var bYaw = b.type === 'TECH_CENTER' ? timeSec * 0.45 : 0.0;
         var mMat = M.mat4FromTransform(b.x + 0.5 + offX, 0.0, b.y + 0.5, bYaw, 0.0, dynScale);
-        this.drawModelInstance(gl, prog, bItem, mMat, viewMat, projMat);
+        this.drawModelInstance(gl, prog, bItem, mMat, viewMat, projMat, depthNear, depthSpan, bObjId, bColor, bFlag);
       }
 
-      // Draw Military Units with smooth 360° heading & live class idle motion
+      // Draw Military Units with smooth 360 heading & unique Object-IDs
       for (var j = 0; j < uKeys.length; j++) {
         var u = state.units[uKeys[j]];
         if (WW.UNITS[u.type].stealth && !WW.Combat.isSubmarineVisibleTo(state, u, pId)) continue;
         var uItem = this.modelCache['UNIT_' + u.type];
         if (!uItem) continue;
+        slotCounter++;
+        var uObjId = ((slotCounter % 244) + 10) / 255.0;
+        var isUnitSelected = ctx.selectedUnitId === u.id;
+        var uFlag = getEntityFlag(state, u.owner, isUnitSelected);
+        var uColor = getUnitColorClass(u.type);
 
         var vis = this.unitVisuals[u.id];
         var ux = (vis ? vis.x : u.x) + 0.5 + offX;
@@ -681,7 +816,7 @@
         var uyaw = vis ? vis.yaw : (u.heading || 0);
 
         var hasBldg = !!WW.State.getBuildingAt(state, Math.round((vis ? vis.x : u.x)), Math.round((vis ? vis.z : u.y)));
-        if (hasBldg) { ux += 0.22; uz += 0.22; }
+        if (hasBldg) { ux += 0.24; uz += 0.24; }
 
         var bobY = 0.0;
         var roll = 0.0;
@@ -695,13 +830,14 @@
         }
 
         var uMat = M.mat4FromTransform(ux, bobY, uz, uyaw, roll, dynScale);
-        this.drawModelInstance(gl, prog, uItem, uMat, viewMat, projMat);
+        this.drawModelInstance(gl, prog, uItem, uMat, viewMat, projMat, depthNear, depthSpan, uObjId, uColor, uFlag);
       }
 
-      // Draw Active Explosion / Nuclear Mushroom Cloud Effects
+      // Draw Active Explosion / Nuclear Effects
       if (this.effectsBuf.count > 0) {
+        slotCounter++;
         var effMat = M.mat4FromTransform(offX, 0.0, 0.0, 0.0, 0.0, 1.0);
-        this.drawModelInstance(gl, prog, this.effectsBuf, effMat, viewMat, projMat);
+        this.drawModelInstance(gl, prog, this.effectsBuf, effMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 244) + 10) / 255.0, 0.84, 0.90);
       }
     }
   };
@@ -740,24 +876,24 @@
     var vp = this.computeCameraMatrices();
 
     var offsets = [0];
-    if (this.camera.targetX < 38) offsets.push(-WW.GRID_W);
-    if (this.camera.targetX > WW.GRID_W - 38) offsets.push(WW.GRID_W);
+    if (this.camera.targetX < 75) offsets.push(-WW.GRID_W);
+    if (this.camera.targetX > WW.GRID_W - 75) offsets.push(WW.GRID_W);
 
-    // === PASS 1A: Studio Lit FBO ===
+    // === PASS 1A: Studio Lit + Object-ID FBO ===
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.litFBO.fbo);
     gl.viewport(0, 0, this.width, this.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
-    this.renderScenePass(gl, this.litProg, state, offsets, this.lastView, this.lastProj, timeSec);
+    this.renderScenePass(gl, this.litProg, state, uiContext, offsets, this.lastView, this.lastProj, timeSec);
 
-    // === PASS 1B: View-Normal + Linear Depth FBO ===
+    // === PASS 1B: View-Normal + Tight Linear Depth FBO ===
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.normFBO.fbo);
     gl.viewport(0, 0, this.width, this.height);
     gl.clearColor(0.5, 0.5, 1.0, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this.renderScenePass(gl, this.normProg, state, offsets, this.lastView, this.lastProj, timeSec);
+    this.renderScenePass(gl, this.normProg, state, uiContext, offsets, this.lastView, this.lastProj, timeSec);
 
     // === PASS 2 & 3: Screen Composition ===
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -768,7 +904,7 @@
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-    // Layer A: Clean Ground Map Vectors (Grid, Mountains, Dashed Region Borders, Solid National Borders, Motion Arrows)
+    // Layer A: Smooth Chaikin Borders, Dashed Regions, Mountains, Range Rings & Motion Arrows
     gl.useProgram(this.lineProg);
     for (var o1 = 0; o1 < offsets.length; o1++) {
       var mvp1 = offsets[o1] === 0 ? vp : WW.Math3D.mat4Translate(vp, offsets[o1], 0, 0);
@@ -779,7 +915,7 @@
       this.drawLineSlot(gl, this.lineProg, 'groundMotion', mvp1);
     }
 
-    // Layer B: Dual-FBO Directional-Edge 3D ASCII Models Pass
+    // Layer B: Tightly Packed Directional-Edge 3D ASCII Models Pass
     gl.useProgram(this.asciiProg);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.litFBO.tex);
@@ -793,10 +929,11 @@
     gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
     gl.uniform1i(gl.getUniformLocation(this.asciiProg, 'uAtlas'), 2);
 
-    var cell = CELL_PRESETS[this.density] || CELL_PRESETS.STANDARD;
+    var cell = CELL_PRESETS[this.density] || CELL_PRESETS.FINE;
     gl.uniform2f(gl.getUniformLocation(this.asciiProg, 'uResolution'), this.width, this.height);
-    gl.uniform2f(gl.getUniformLocation(this.asciiProg, 'uCellSize'), cell[0], cell[1]);
+    gl.uniform2f(gl.getUniformLocation(this.asciiProg, 'uCellSize'), cell[0] * this.dpr, cell[1] * this.dpr);
     gl.uniform1f(gl.getUniformLocation(this.asciiProg, 'uAccentMode'), this.accentMode ? 1.0 : 0.0);
+    gl.uniform1f(gl.getUniformLocation(this.asciiProg, 'uTime'), timeSec);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
     var aQuad = gl.getAttribLocation(this.asciiProg, 'aQuad');
@@ -804,7 +941,7 @@
     gl.vertexAttribPointer(aQuad, 2, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-    // Layer C: Sky Target Crosshairs & High-Altitude Ballistic Missile Arcs
+    // Layer C: Sky Target Crosshairs & High-Altitude Ballistic / Hover Preview Arcs
     gl.useProgram(this.lineProg);
     for (var o2 = 0; o2 < offsets.length; o2++) {
       var mvp2 = offsets[o2] === 0 ? vp : WW.Math3D.mat4Translate(vp, offsets[o2], 0, 0);
@@ -824,7 +961,6 @@
     var ray = WW.Math3D.unprojectRay(ndcX, ndcY, this.lastInvVP);
     if (!ray || Math.abs(ray.dir[1]) < 1e-4) return null;
 
-    // 1. Check airborne Air units (y ~ 0.85) first for effortless clicking
     var tAir = (0.85 - ray.origin[1]) / ray.dir[1];
     if (tAir > 0) {
       var ax = WW.wrapX(Math.floor(ray.origin[0] + ray.dir[0] * tAir));
@@ -835,7 +971,6 @@
       }
     }
 
-    // 2. Check elevated Building/Capital towers (y ~ 0.65)
     var tBldg = (0.65 - ray.origin[1]) / ray.dir[1];
     if (tBldg > 0) {
       var bx = WW.wrapX(Math.floor(ray.origin[0] + ray.dir[0] * tBldg));
@@ -845,7 +980,6 @@
       }
     }
 
-    // 3. Intersect clean flat ground plane y = 0.0
     var tGround = (0.0 - ray.origin[1]) / ray.dir[1];
     if (tGround > 0) {
       var gx = WW.wrapX(Math.floor(ray.origin[0] + ray.dir[0] * tGround));
@@ -859,12 +993,13 @@
 
   WW.WebGLAsciiRenderer.prototype.renderFallback2D = function (state, uiContext) {
     var ctx = this.ctx2d;
-    var w = this.width, h = this.height;
+    var w = this.cssWidth || this.width, h = this.cssHeight || this.height;
+    ctx.setTransform(this.dpr || 1, 0, 0, this.dpr || 1, 0, 0);
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, w, h);
     this.computeCameraMatrices();
 
-    var scale = Math.max(8, Math.min(48, (h * 0.72) / (this.camera.distance * 0.65)));
+    var scale = Math.max(6, Math.min(48, (h * 0.72) / (this.camera.distance * 0.65)));
     var cx = w * 0.5, cy = h * 0.5;
     ctx.font = 'bold ' + Math.round(scale * 0.6) + 'px monospace';
     ctx.textAlign = 'center';
@@ -893,9 +1028,10 @@
 
   WW.WebGLAsciiRenderer.prototype.screenToTileFallback2D = function (clientX, clientY, state) {
     var rect = this.canvas.getBoundingClientRect();
-    var scale = Math.max(8, Math.min(48, (this.height * 0.72) / (this.camera.distance * 0.65)));
-    var gx = WW.wrapX(Math.floor(this.camera.targetX + ((clientX - rect.left) - this.width * 0.5) / scale));
-    var gy = Math.floor(this.camera.targetZ + ((clientY - rect.top) - this.height * 0.5) / scale);
+    var w = this.cssWidth || this.width, h = this.cssHeight || this.height;
+    var scale = Math.max(6, Math.min(48, (h * 0.72) / (this.camera.distance * 0.65)));
+    var gx = WW.wrapX(Math.floor(this.camera.targetX + ((clientX - rect.left) - w * 0.5) / scale));
+    var gy = Math.floor(this.camera.targetZ + ((clientY - rect.top) - h * 0.5) / scale);
     if (!WW.inBoundsY(gy)) return null;
     return state.tiles[gy * WW.GRID_W + gx];
   };
@@ -911,6 +1047,7 @@
     this.autoSpin = true;
     this.unitType = 'TANK';
     this.modelItem = null;
+    this.startTime = performance.now();
     this.init();
   };
 
@@ -964,12 +1101,15 @@
     var M = WW.Math3D;
     var isAir = WW.UNITS[this.unitType] && WW.UNITS[this.unitType].domain === WW.DOMAIN.AIR &&
       !(WW.GLBLoader && WW.GLBLoader.customModels[this.unitType]);
-    var centerY = isAir ? 1.08 : 0.32;
+    var centerY = isAir ? 1.08 : 0.34;
     var proj = M.mat4Perspective(38 * Math.PI / 180, w / h, 0.1, 40.0);
     var horiz = Math.cos(this.pitch) * this.distance;
     var eyeY = Math.sin(this.pitch) * this.distance + centerY;
     var view = M.mat4LookAt([Math.sin(this.yaw) * horiz, eyeY, Math.cos(this.yaw) * horiz], [0, centerY, 0], [0, 1, 0]);
-    var model = M.mat4FromTransform(0, 0, 0, 0, 0, 1.35);
+    var model = M.mat4FromTransform(0, 0, 0, 0, 0, 1.38);
+    var colorClass = getUnitColorClass(this.unitType);
+    var depthNear = 0.5;
+    var depthSpan = 6.0;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.litFBO.fbo);
     gl.viewport(0, 0, w, h);
@@ -978,14 +1118,14 @@
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.useProgram(this.litProg);
-    WW.WebGLAsciiRenderer.prototype.drawModelInstance.call(this, gl, this.litProg, this.modelItem, model, view, proj);
+    WW.WebGLAsciiRenderer.prototype.drawModelInstance.call(this, gl, this.litProg, this.modelItem, model, view, proj, depthNear, depthSpan, 0.5, colorClass, 0.55);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.normFBO.fbo);
     gl.viewport(0, 0, w, h);
     gl.clearColor(0.5, 0.5, 1.0, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.normProg);
-    WW.WebGLAsciiRenderer.prototype.drawModelInstance.call(this, gl, this.normProg, this.modelItem, model, view, proj);
+    WW.WebGLAsciiRenderer.prototype.drawModelInstance.call(this, gl, this.normProg, this.modelItem, model, view, proj, depthNear, depthSpan, 0.5, colorClass, 0.55);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
@@ -1004,10 +1144,11 @@
     gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
     gl.uniform1i(gl.getUniformLocation(this.asciiProg, 'uAtlas'), 2);
 
-    var cell = CELL_PRESETS[this.mainRenderer ? this.mainRenderer.density : 'FINE'] || [6, 10];
+    var cell = CELL_PRESETS[this.mainRenderer ? this.mainRenderer.density : 'FINE'] || [5, 8];
     gl.uniform2f(gl.getUniformLocation(this.asciiProg, 'uResolution'), w, h);
     gl.uniform2f(gl.getUniformLocation(this.asciiProg, 'uCellSize'), cell[0], cell[1]);
-    gl.uniform1f(gl.getUniformLocation(this.asciiProg, 'uAccentMode'), (this.mainRenderer && this.mainRenderer.accentMode) ? 1.0 : 0.0);
+    gl.uniform1f(gl.getUniformLocation(this.asciiProg, 'uAccentMode'), (this.mainRenderer && !this.mainRenderer.accentMode) ? 0.0 : 1.0);
+    gl.uniform1f(gl.getUniformLocation(this.asciiProg, 'uTime'), (performance.now() - this.startTime) * 0.001);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
     var aQuad = gl.getAttribLocation(this.asciiProg, 'aQuad');

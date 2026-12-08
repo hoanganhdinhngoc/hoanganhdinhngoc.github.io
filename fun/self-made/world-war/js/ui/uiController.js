@@ -243,10 +243,10 @@
   WW.UIController.prototype.resetCameraToCapital = function () {
     if (!this.state) return;
     var p = this.state.countries[this.state.playerNationId];
-    var cap = p ? p.capitalCoord : { x: 28, y: 20 };
+    var cap = p ? p.capitalCoord : { x: 56, y: 40 };
     this.renderer.camera.yaw = 0.0;
     this.renderer.camera.pitch = 0.68;
-    this.renderer.focusOnTile(cap.x, cap.y, 24, true);
+    this.renderer.focusOnTile(cap.x, cap.y, 36, true);
   };
 
   WW.UIController.prototype.zoomToSelected3D = function () {
@@ -261,7 +261,7 @@
     if (tx !== null) {
       WW.Audio.playSelect();
       if (this.renderer.camera.pitch > 0.72) this.renderer.camera.pitch = 0.56;
-      this.renderer.focusOnTile(tx, ty, 4.2, false);
+      this.renderer.focusOnTile(tx, ty, 4.5, false);
     }
   };
 
@@ -288,7 +288,7 @@
   };
 
   WW.UIController.prototype.cycleAsciiDensity = function () {
-    var order = ['STANDARD', 'FINE', 'COARSE'];
+    var order = ['ULTRA', 'FINE', 'STANDARD', 'COARSE'];
     var idx = (order.indexOf(this.renderer.density) + 1) % order.length;
     this.renderer.density = order[idx];
     WW.Audio.playClick();
@@ -309,13 +309,59 @@
     var activeReach = (this.actionMode && this.actionMode.kind === 'MOVE')
       ? this.actionMode.reachableMap
       : this.previewReachable;
+
+    var selU = (this.state && this.selectedUnitId) ? this.state.units[this.selectedUnitId] : null;
+    var selBldg = (this.state && !selU && this.selectedTile)
+      ? WW.State.getBuildingAt(this.state, this.selectedTile.x, this.selectedTile.y)
+      : null;
+
+    var rangeRings = (this.state && (selU || selBldg))
+      ? WW.Combat.getRangeProfiles(this.state, selU, selBldg)
+      : [];
+
+    var autoAttackTargets = null;
+    if (this.state && selU && selU.owner === this.state.playerNationId && !this.actionMode && !selU.hasAttacked) {
+      autoAttackTargets = WW.Combat.getAttackableTargets(this.state, selU).map(function (tgt) {
+        return { x: tgt.x, y: tgt.y };
+      });
+    }
+
+    var hoverAttackArc = null;
+    if (this.state && this.hoveredTile) {
+      var h = this.hoveredTile;
+      if (this.actionMode && (this.actionMode.kind === 'CRUISE' || this.actionMode.kind === 'NUKE')) {
+        var mode = this.actionMode;
+        var sx = mode.sx !== undefined ? mode.sx : (selU ? selU.x : h.x);
+        var sy = mode.sy !== undefined ? mode.sy : (selU ? selU.y : h.y);
+        var rng = mode.range || 18;
+        if (rng >= 900 || WW.euclidDist(sx, sy, h.x, h.y) <= rng + 0.35) {
+          hoverAttackArc = { x1: sx, y1: sy, x2: h.x, y2: h.y, isCruise: mode.kind === 'CRUISE', isNuke: mode.kind === 'NUKE' };
+        }
+      } else if (selU && selU.owner === this.state.playerNationId) {
+        var checkTgts = (this.actionMode && this.actionMode.kind === 'ATTACK')
+          ? this.actionMode.targetCoords
+          : autoAttackTargets;
+        if (checkTgts) {
+          for (var i = 0; i < checkTgts.length; i++) {
+            if (checkTgts[i].x === h.x && checkTgts[i].y === h.y) {
+              hoverAttackArc = { x1: selU.x, y1: selU.y, x2: h.x, y2: h.y, isAttack: true };
+              break;
+            }
+          }
+        }
+      }
+    }
+
     return {
       selectedTile: this.selectedTile,
       selectedUnitId: this.selectedUnitId,
       hoveredTile: this.hoveredTile,
       reachableMap: activeReach,
-      previewPath: this.previewPath,
+      previewPath: hoverAttackArc ? [] : this.previewPath,
       targetCoords: this.actionMode ? this.actionMode.targetCoords : null,
+      rangeRings: rangeRings,
+      autoAttackTargets: autoAttackTargets,
+      hoverAttackArc: hoverAttackArc,
       spin360: !!(this.selectedUnitId && this.renderer.spin360UnitId === this.selectedUnitId)
     };
   };
@@ -425,6 +471,23 @@
       this.previewPath = [];
       return;
     }
+
+    if (this.actionMode && (this.actionMode.kind === 'CRUISE' || this.actionMode.kind === 'NUKE' || this.actionMode.kind === 'ATTACK')) {
+      this.previewPath = [];
+      return;
+    }
+
+    // If hovering a valid hostile target in attack range, show attack arc rather than move arrow
+    if (!this.actionMode && !u.hasAttacked) {
+      var tgts = WW.Combat.getAttackableTargets(this.state, u);
+      for (var ti = 0; ti < tgts.length; ti++) {
+        if (tgts[ti].x === tile.x && tgts[ti].y === tile.y) {
+          this.previewPath = [];
+          return;
+        }
+      }
+    }
+
     var reachMap = (this.actionMode && this.actionMode.kind === 'MOVE')
       ? this.actionMode.reachableMap
       : (!this.actionMode ? this.previewReachable : null);
@@ -469,19 +532,35 @@
     return false;
   };
 
-  WW.UIController.prototype.onTileRightClicked = function (tile) {
-    if (!this.state || !tile || !this.selectedUnitId) return;
-    var key = tile.y * WW.GRID_W + tile.x;
-    if (this.previewReachable && this.previewReachable[key]) {
-      this.executeUnitMove(this.selectedUnitId, tile);
+  WW.UIController.prototype.executeUnitAttack = function (unitId, tile) {
+    var resAtk = WW.ActionDispatcher.dispatch(this.state, {
+      type: 'ATTACK',
+      unitId: unitId,
+      tx: tile.x,
+      ty: tile.y
+    });
+    if (resAtk.ok) {
+      WW.Audio.playUnitFire(resAtk.attackerType);
+      if (resAtk.targetDestroyed) {
+        setTimeout(function () { WW.Audio.playUnitKill(resAtk.targetDomain); }, 180);
+      }
+      if (resAtk.attackerDestroyed) {
+        setTimeout(function () { WW.Audio.playUnitLost(resAtk.attackerDomain); }, 300);
+        if (this.selectedUnitId === unitId) this.selectedUnitId = null;
+      }
+      this.clearActionMode();
+      this.refreshAllHUD();
+      return true;
     }
+    return false;
   };
 
-  WW.UIController.prototype.onTileClicked = function (tile) {
+  // RIGHT CLICK = Order Move, Attack, Airdrop, Cruise Missile, or Nuclear Strike
+  WW.UIController.prototype.onTileRightClicked = function (tile) {
     if (!this.state || !tile) return;
     var st = this.state;
 
-    // 1. Handle active targeting mode first!
+    // 1. Active explicit action mode
     if (this.actionMode) {
       var mode = this.actionMode;
       if (mode.kind === 'MOVE') {
@@ -490,24 +569,7 @@
           if (this.executeUnitMove(mode.unitId, tile)) return;
         }
       } else if (mode.kind === 'ATTACK') {
-        var resAtk = WW.ActionDispatcher.dispatch(st, {
-          type: 'ATTACK',
-          unitId: mode.unitId,
-          tx: tile.x,
-          ty: tile.y
-        });
-        if (resAtk.ok) {
-          WW.Audio.playUnitFire(resAtk.attackerType);
-          if (resAtk.targetDestroyed) {
-            setTimeout(function () { WW.Audio.playUnitKill(resAtk.targetDomain); }, 180);
-          }
-          if (resAtk.attackerDestroyed) {
-            setTimeout(function () { WW.Audio.playUnitLost(resAtk.attackerDomain); }, 300);
-          }
-          this.clearActionMode();
-          this.refreshAllHUD();
-          return;
-        }
+        if (this.executeUnitAttack(mode.unitId, tile)) return;
       } else if (mode.kind === 'AIRDROP') {
         var resDrop = WW.ActionDispatcher.dispatch(st, {
           type: 'AIRDROP',
@@ -567,19 +629,42 @@
         }
       }
       this.clearActionMode();
+      return;
     }
 
-    // 2. Direct click-to-move along hovered motion path arrow if clicking an open reachable tile!
-    var clickedOcc = WW.State.getUnitAt(st, tile.x, tile.y);
-    var tileKey = tile.y * WW.GRID_W + tile.x;
-    if (!clickedOcc && this.selectedUnitId && this.previewReachable && this.previewReachable[tileKey]) {
-      if (this.executeUnitMove(this.selectedUnitId, tile)) return;
+    // 2. Direct contextual Right-Click Attack or Move for selected friendly unit
+    if (!this.selectedUnitId) return;
+    var selU = st.units[this.selectedUnitId];
+    if (!selU || selU.owner !== st.playerNationId) return;
+
+    if (!selU.hasAttacked) {
+      var tgts = WW.Combat.getAttackableTargets(st, selU);
+      for (var i = 0; i < tgts.length; i++) {
+        if (tgts[i].x === tile.x && tgts[i].y === tile.y) {
+          if (this.executeUnitAttack(selU.id, tile)) return;
+        }
+      }
     }
 
-    // 3. Standard Tile & Unit Selection
+    var rKey = tile.y * WW.GRID_W + tile.x;
+    if (this.previewReachable && this.previewReachable[rKey]) {
+      this.executeUnitMove(this.selectedUnitId, tile);
+    }
+  };
+
+  // LEFT CLICK = Strictly Select Units, Buildings, or Tiles ONLY
+  WW.UIController.prototype.onTileClicked = function (tile) {
+    if (!this.state || !tile) return;
+    var st = this.state;
+
+    if (this.actionMode) {
+      this.clearActionMode();
+    }
+
     WW.Audio.playSelect();
     this.selectedTile = tile;
     this.previewPath = [];
+    var clickedOcc = WW.State.getUnitAt(st, tile.x, tile.y);
     if (clickedOcc && (!WW.UNITS[clickedOcc.type].stealth || WW.Combat.isSubmarineVisibleTo(st, clickedOcc, st.playerNationId))) {
       this.selectedUnitId = clickedOcc.id;
     } else {
@@ -807,9 +892,9 @@
           drpBtn.addEventListener('click', function () {
             WW.Audio.playSelect();
             var dropZones = [];
-            for (var dy = -2; dy <= 2; dy++) {
-              for (var dx = -2; dx <= 2; dx++) {
-                if (Math.abs(dx) + Math.abs(dy) > 2) continue;
+            for (var dy = -4; dy <= 4; dy++) {
+              for (var dx = -4; dx <= 4; dx++) {
+                if (Math.hypot(dx, dy) > 4.35) continue;
                 var ny = unit.y + dy;
                 if (!WW.inBoundsY(ny)) continue;
                 var nx = WW.wrapX(unit.x + dx);
@@ -837,6 +922,9 @@
           self.setActionMode({
             kind: 'CRUISE',
             unitId: unit.id,
+            sx: unit.x,
+            sy: unit.y,
+            range: uDefObj.cruiseRange || 18,
             targetCoords: []
           }, t('action_mode_cruise'));
         });
@@ -858,7 +946,11 @@
           lnUBtn.textContent = t('btn_launch_nuke');
           lnUBtn.addEventListener('click', function () {
             WW.Audio.playSelect();
-            self.enterNukeTargeting('UNIT', unit.id, unit.x, unit.y, uDefObj.nukeRange || 6);
+            var hasICBM = WW.Economy.hasTech(st, pId, 'ICBM_GUIDANCE');
+            var nRng = uDefObj.nukeRange || 12;
+            if (hasICBM && unit.type === 'SUBMARINE') nRng = 62;
+            if (hasICBM && unit.type === 'MOBILE_MISSILE') nRng = 54;
+            self.enterNukeTargeting('UNIT', unit.id, unit.x, unit.y, nRng);
           });
           ua.appendChild(lnUBtn);
         }
@@ -1177,7 +1269,7 @@
       ascSec.innerHTML = '<div class="section-label">' + t('settings_ascii_density') + '</div>';
       var aRow = document.createElement('div');
       aRow.className = 'option-pills';
-      ['FINE', 'STANDARD', 'COARSE'].forEach(function (d) {
+      ['ULTRA', 'FINE', 'STANDARD', 'COARSE'].forEach(function (d) {
         var btn = document.createElement('button');
         btn.textContent = t('ascii_' + d);
         if (self.renderer.density === d) btn.classList.add('active');

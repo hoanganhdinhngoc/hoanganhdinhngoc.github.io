@@ -140,6 +140,13 @@
           noiseBurst(0.24, 0.065, 360, 'lowpass');
           tone(520, 0.04, 'square', 0.03, 380, 0.24);
           break;
+        case 'MOBILE_MISSILE':
+          // Heavy 8x8 diesel TEL truck rumble + hydraulic stabilizer hiss
+          tone(54, 0.44, 'sawtooth', 0.075, 42);
+          noiseBurst(0.28, 0.08, 480, 'lowpass');
+          noiseBurst(0.14, 0.07, 1750, 'bandpass', 0.26);
+          tone(340, 0.12, 'triangle', 0.035, 220, 0.28);
+          break;
         case 'FIGHTER':
         case 'BOMBER':
         case 'TRANSPORT_PLANE':
@@ -220,6 +227,13 @@
           tone(920, 0.30, 'sine', 0.045, 220);
           noiseBurst(0.32, 0.19, 640, 'lowpass', 0.26);
           noiseBurst(0.35, 0.17, 520, 'lowpass', 0.38);
+          break;
+        case 'MOBILE_MISSILE':
+          // Ballistic missile booster ignition roar + distant warhead boom
+          noiseBurst(0.48, 0.16, 1650, 'bandpass', 0.0);
+          tone(190, 0.45, 'sawtooth', 0.065, 520, 0.02);
+          noiseBurst(0.42, 0.22, 620, 'lowpass', 0.42);
+          tone(95, 0.36, 'sawtooth', 0.10, 26, 0.42);
           break;
         case 'CRUISE_MISSILE':
           // Rocket ignition roar + precision impact

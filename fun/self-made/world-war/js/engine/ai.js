@@ -73,8 +73,8 @@
       // Ensure at least 1 Tech Center when affordable
       if (WW.State.countCountryTechCenters(state, nationId) === 0 && c.money >= 900) {
         var cap = c.capitalCoord;
-        for (var dy = -2; dy <= 2; dy++) {
-          for (var dx = -2; dx <= 2; dx++) {
+        for (var dy = -4; dy <= 4; dy++) {
+          for (var dx = -4; dx <= 4; dx++) {
             var ny = cap.y + dy;
             if (!WW.inBoundsY(ny)) continue;
             var nx = WW.wrapX(cap.x + dx);
@@ -100,8 +100,8 @@
       // Hard+ builds Nuclear Silo & arms warheads once unlocked
       if (dp.nukeAllowed && WW.Economy.hasTech(state, nationId, 'NUCLEAR_WEAPONS') && c.money >= 1700) {
         var cap2 = c.capitalCoord;
-        for (var dy2 = -2; dy2 <= 2; dy2++) {
-          for (var dx2 = -2; dx2 <= 2; dx2++) {
+        for (var dy2 = -4; dy2 <= 4; dy2++) {
+          for (var dx2 = -4; dx2 <= 4; dx2++) {
             var ny2 = cap2.y + dy2;
             if (!WW.inBoundsY(ny2)) continue;
             var nx2 = WW.wrapX(cap2.x + dx2);
@@ -118,14 +118,14 @@
       var c = state.countries[nationId];
       if (c.money < 200) return;
 
-      // Equip Carriers with Fighters if deck has space
+      // Equip Carriers with Fighters & arm Subs/TELs with nukes on Hard+
       var uKeys = Object.keys(state.units);
       for (var u = 0; u < uKeys.length; u++) {
         var unit = state.units[uKeys[u]];
         if (unit.owner === nationId && unit.type === 'CARRIER' && unit.embarkedAircraft.length < unit.aircraftCapacity && c.money >= 600) {
           WW.Combat.equipCarrierAircraft(state, nationId, unit.id, 'FIGHTER');
         }
-        if (dp.nukeAllowed && unit.owner === nationId && unit.type === 'SUBMARINE' && unit.nukes === 0 && WW.Economy.hasTech(state, nationId, 'NUCLEAR_WEAPONS') && c.money >= 900) {
+        if (dp.nukeAllowed && unit.owner === nationId && (unit.type === 'SUBMARINE' || unit.type === 'MOBILE_MISSILE') && unit.nukes === 0 && WW.Economy.hasTech(state, nationId, 'NUCLEAR_WEAPONS') && c.money >= 900) {
           WW.Combat.armNuclearWarhead(state, nationId, 'UNIT', unit.id);
         }
       }
@@ -136,7 +136,8 @@
         var b = state.buildings[bKeys[i]];
         if (b.owner !== nationId || b.recruitedThisTurn) continue;
         if (b.type === 'BARRACKS') {
-          var landPick = c.money > 600 ? 'TANK' : (c.money > 400 ? 'ARTILLERY' : 'INFANTRY');
+          var landPick = c.money > 820 && state.rng.next() < 0.45 ? 'MOBILE_MISSILE'
+            : (c.money > 600 ? 'TANK' : (c.money > 400 ? 'ARTILLERY' : 'INFANTRY'));
           if (WW.Economy.recruitUnit(state, nationId, b.id, landPick).ok) builtCount++;
         } else if (b.type === 'HARBOR' && c.money > 550) {
           var seaChoices = ['DESTROYER', 'SUBMARINE', 'CRUISER', 'BATTLESHIP'];
@@ -153,13 +154,13 @@
       var best = null;
       var bestDist = 9999;
 
-      // Priority 1: Enemy Major Power Capital (if Land capturer) or enemy units
+      // Priority 1: Enemy units
       var uKeys = Object.keys(state.units);
       for (var i = 0; i < uKeys.length; i++) {
         var u = state.units[uKeys[i]];
         if (u.owner === nationId) continue;
         var enemyMajor = state.countries[u.owner];
-        if (!enemyMajor || !enemyMajor.playable) continue; // Prefer warring majors over unprovoked neutrals first
+        if (!enemyMajor || !enemyMajor.playable) continue;
         if (!WW.Diplomacy.isAtWar(state, nationId, u.owner)) continue;
         if (WW.UNITS[u.type].stealth && !WW.Combat.isSubmarineVisibleTo(state, u, nationId)) continue;
         var d = WW.gridDist(x, y, u.x, u.y);
@@ -184,7 +185,7 @@
       }
       if (best) return best;
 
-      // Priority 3: Opportunistic nearby Neutral Capital if land army idle on Hard+
+      // Priority 3: Opportunistic nearby Neutral Capital
       if (domain === WW.DOMAIN.LAND) {
         var cKeys = Object.keys(state.countries);
         for (var n = 0; n < cKeys.length; n++) {
@@ -192,7 +193,7 @@
           var nc = state.countries[cid];
           if (!nc.alive || nc.playable) continue;
           var d3 = WW.gridDist(x, y, nc.capitalCoord.x, nc.capitalCoord.y);
-          if (d3 < 10 && d3 < bestDist) {
+          if (d3 < 20 && d3 < bestDist) {
             bestDist = d3;
             best = { x: nc.capitalCoord.x, y: nc.capitalCoord.y };
           }
@@ -202,7 +203,6 @@
     },
 
     handleForces: function (state, nationId, dp) {
-      // Launch Carrier fighters if enemy nearby
       var uKeys = Object.keys(state.units);
       for (var k = 0; k < uKeys.length; k++) {
         var unit = state.units[uKeys[k]];
@@ -210,7 +210,7 @@
 
         if (unit.type === 'CARRIER' && unit.embarkedAircraft.length > 0) {
           var targetNear = WW.AI.findNearestHostileTarget(state, nationId, unit.x, unit.y, WW.DOMAIN.AIR);
-          if (targetNear && WW.gridDist(unit.x, unit.y, targetNear.x, targetNear.y) <= 8) {
+          if (targetNear && WW.euclidDist(unit.x, unit.y, targetNear.x, targetNear.y) <= 16) {
             var af = unit.embarkedAircraft[0];
             var launchDx = Math.sign(WW.wrappedSignedDx(unit.x, targetNear.x));
             var launchDy = Math.sign(targetNear.y - unit.y);
@@ -222,10 +222,11 @@
           }
         }
 
-        // Nuclear strike on Hard+ if armed submarine/silo finds enemy capital/cluster
+        // Nuclear strike on Hard+ if armed submarine/TEL/bomber finds enemy capital/cluster
         if (dp.nukeAllowed && unit.nukes > 0) {
           var nukeTarget = WW.AI.findNearestHostileTarget(state, nationId, unit.x, unit.y, WW.DOMAIN.AIR);
-          if (nukeTarget && WW.gridDist(unit.x, unit.y, nukeTarget.x, nukeTarget.y) <= (WW.UNITS[unit.type].nukeRange || 6)) {
+          var nRng = WW.UNITS[unit.type].nukeRange || 12;
+          if (nukeTarget && WW.euclidDist(unit.x, unit.y, nukeTarget.x, nukeTarget.y) <= nRng) {
             WW.Combat.launchNuclearStrike(state, nationId, 'UNIT', unit.id, nukeTarget.x, nukeTarget.y);
             continue;
           }

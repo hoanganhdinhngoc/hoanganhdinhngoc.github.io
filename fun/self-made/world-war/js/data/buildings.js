@@ -27,7 +27,7 @@
       requiresCoastal: false,
       requiresTech: null,
       baseIncome: 0,
-      recruits: ['INFANTRY', 'ARTILLERY', 'TANK']
+      recruits: ['INFANTRY', 'ARTILLERY', 'TANK', 'MOBILE_MISSILE']
     },
     HARBOR: {
       id: 'HARBOR',
@@ -72,7 +72,7 @@
       requiresTech: 'NUCLEAR_WEAPONS',
       baseIncome: 0,
       nukeCapacity: 2,
-      nukeRange: 14,
+      nukeRange: 48,
       recruits: []
     }
   };

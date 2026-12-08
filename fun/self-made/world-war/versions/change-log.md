@@ -6,6 +6,24 @@
 
 ---
 
+## [v0.3.0-hi-res-tactical-world] — 2026-12-08
+
+- **Folder lưu trữ phiên bản:** [`v0.3.0-hi-res-tactical-world/`](./v0.3.0-hi-res-tactical-world/CHANGELOG.md)
+- **Mở chạy bản snapshot:** [v0.3.0-hi-res-tactical-world/index.html](./v0.3.0-hi-res-tactical-world/index.html)
+- **Ghi chú phát hành chi tiết:** [v0.3.0-hi-res-tactical-world/CHANGELOG.md](./v0.3.0-hi-res-tactical-world/CHANGELOG.md)
+
+### Tóm tắt Thay đổi & File Mới
+- **Đồ họa 3D ASCII Khít nét, Tách lớp Tiền/Hậu cảnh (`uObjectId`) & Màu chiến thuật nhẹ**:
+  - [webglAsciiRenderer.js](./v0.3.0-hi-res-tactical-world/js/render/webglAsciiRenderer.js) — Nâng atlas ký tự mipmap `1024×512`, thêm mức mật độ `ULTRA [4,6]` / `FINE [5,8]` / `STANDARD [6,10]` / `COARSE [8,12]` + scale HiDPI; cài đặt Dual-FBO lấy mẫu `gl.NEAREST` theo từng `uObjectId` tạo rãnh `#000000` tách biệt dứt khoát vật thể trước/sau và bổ sung bảng màu chiến thuật dịu (`accentMode`).
+  - [meshLibrary.js](./v0.3.0-hi-res-tactical-world/js/render/meshLibrary.js) — Tinh chỉnh 12 mô hình đơn vị & 6 công trình chi tiết cao (gồm `MOBILE_MISSILE` `TEL` `552 tris`, `TANK` `568 tris`, `BATTLESHIP` `412 tris`, v.v.), khung/vòng highlight cyan khi chọn và vòng tầm bắn tròn mượt.
+- **Bản đồ `224×112` & Biên giới Đường cong Chaikin Siêu mịn**:
+  - [constants.js](./v0.3.0-hi-res-tactical-world/js/core/constants.js), [worldMapData.js](./v0.3.0-hi-res-tactical-world/js/data/worldMapData.js), [mapGenerator.js](./v0.3.0-hi-res-tactical-world/js/engine/mapGenerator.js) — Nhân đôi thế giới lên `224×112` (`25,088` ô, `180 km/ô`), tăng chi tiết bờ biển, mở rộng các region quốc gia (`USA: 10`, `RUS: 9`, `CHN: 8`, v.v.) và sinh trường sở hữu `448×224` làm mượt biên giới quốc gia/vùng qua 3 lượt **Chaikin** neo tại các điểm ngã ba.
+- **Chuột Trái = Select ONLY / Chuột Phải = Move/Attack, Đơn vị `MOBILE_MISSILE` & Vòng tầm bắn KM**:
+  - [inputController.js](./v0.3.0-hi-res-tactical-world/js/ui/inputController.js), [uiController.js](./v0.3.0-hi-res-tactical-world/js/ui/uiController.js), [hudCanvasOverlay.js](./v0.3.0-hi-res-tactical-world/js/render/hudCanvasOverlay.js) — Chuột trái chỉ chọn đối tượng; chuột phải thực thi di chuyển/tấn công/phóng tên lửa kèm mũi tên đường đi và nhãn KM trên vòng tầm bắn (`ATTACK`, `CRUISE`, `NUKE`).
+  - [units.js](./v0.3.0-hi-res-tactical-world/js/data/units.js), [buildings.js](./v0.3.0-hi-res-tactical-world/js/data/buildings.js), [audio.js](./v0.3.0-hi-res-tactical-world/js/core/audio.js), [combat.js](./v0.3.0-hi-res-tactical-world/js/engine/combat.js), [state.js](./v0.3.0-hi-res-tactical-world/js/engine/state.js), [ai.js](./v0.3.0-hi-res-tactical-world/js/engine/ai.js), [economy.js](./v0.3.0-hi-res-tactical-world/js/engine/economy.js), [i18n.js](./v0.3.0-hi-res-tactical-world/js/core/i18n.js), [index.html](./v0.3.0-hi-res-tactical-world/index.html) — Bổ sung `MOBILE_MISSILE` (`TEL`), tầm bắn tròn Euclid, lưu nén `ww_autosave_v3` và đồng bộ `260` khóa i18n (`EN / 简体中文 / VI`), cập nhật [20261208 General Plan.md](../20261208%20General%20Plan.md).
+
+---
+
 ## [v0.2.0-tactical-3d-ascii] — 2026-12-08
 
 - **Folder lưu trữ phiên bản:** [`v0.2.0-tactical-3d-ascii/`](./v0.2.0-tactical-3d-ascii/CHANGELOG.md)

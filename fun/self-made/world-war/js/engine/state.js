@@ -1,7 +1,7 @@
 (function (WW) {
   'use strict';
 
-  var SAVE_KEY = 'ww_autosave_v1';
+  var SAVE_KEY = 'ww_autosave_v3';
 
   function nextId(state, prefix) {
     state.nextEntityId = (state.nextEntityId || 100) + 1;
@@ -84,7 +84,7 @@
   function findNearbyOpenTileForUnit(state, cx, cy, isSea, preferSpaced) {
     var best = null;
     var bestScore = 9999;
-    for (var r = (preferSpaced ? 1 : 0); r <= 7; r++) {
+    for (var r = (preferSpaced ? 2 : 0); r <= 14; r++) {
       for (var dy = -r; dy <= r; dy++) {
         for (var dx = -r; dx <= r; dx++) {
           var ny = cy + dy;
@@ -95,13 +95,13 @@
           if (!isSea && !t.isLand) continue;
           if (getUnitAt(state, nx, ny)) continue;
           var hasBldg = !!getBuildingAt(state, nx, ny);
-          var score = WW.gridDist(cx, cy, nx, ny) + (preferSpaced && hasBldg ? 3 : 0);
+          var score = WW.gridDist(cx, cy, nx, ny) + (preferSpaced && hasBldg ? 4 : 0);
           if (preferSpaced) {
             var uKeys = Object.keys(state.units);
             for (var k = 0; k < uKeys.length; k++) {
               var ou = state.units[uKeys[k]];
-              if (WW.gridDist(nx, ny, ou.x, ou.y) <= 1) {
-                score += 2.2;
+              if (WW.gridDist(nx, ny, ou.x, ou.y) <= 2) {
+                score += 3.5;
                 break;
               }
             }
@@ -112,7 +112,7 @@
           }
         }
       }
-      if (best && (!preferSpaced || bestScore < r + 2.5)) return best;
+      if (best && (!preferSpaced || bestScore < r + 2.8)) return best;
     }
     return best;
   }
@@ -155,17 +155,17 @@
     if (country && country.techs) {
       if (type === 'TANK' && country.techs.indexOf('ARMORED_BLITZ') !== -1) {
         maxHp = Math.round(maxHp * 1.25);
-        move += 1;
+        move += 2;
       }
       if (def.domain === WW.DOMAIN.SEA && country.techs.indexOf('SUPER_CARRIERS') !== -1) {
         maxHp = Math.round(maxHp * 1.15);
         if (type === 'CARRIER') cap += 2;
       }
       if (def.domain === WW.DOMAIN.AIR && country.techs.indexOf('AERODYNAMICS') !== -1) {
-        move += 2;
+        move += 3;
       }
       if (type === 'TRANSPORT_PLANE' && country.techs.indexOf('AIRBORNE_DOCTRINE') !== -1) {
-        move += 2;
+        move += 3;
       }
     }
 
@@ -286,21 +286,21 @@
             }
           }
 
-          // Barracks + Airbase
-          var brkTile = findOpenOwnedLandNear(state, nid, capTile.x, capTile.y, false);
+          // Barracks + Airbase cleanly spaced
+          var brkTile = findOpenOwnedLandNear(state, nid, capTile.x + 2, capTile.y + 1, false);
           if (brkTile) createBuilding(state, 'BARRACKS', nid, brkTile.x, brkTile.y, WW.i18n.t('bldg_BARRACKS'), false, 1);
 
-          var airTile = findOpenOwnedLandNear(state, nid, capTile.x + 1, capTile.y, false);
+          var airTile = findOpenOwnedLandNear(state, nid, capTile.x - 2, capTile.y - 1, false);
           if (airTile) createBuilding(state, 'AIRBASE', nid, airTile.x, airTile.y, WW.i18n.t('bldg_AIRBASE'), false, 1);
 
-          // Coastal Harbor (if none exists, carve a coastal tile near capital/country)
+          // Coastal Harbor
           var hrbTile = findCoastalOwnedNear(state, nid, capTile.x, capTile.y);
           if (hrbTile && !getBuildingAt(state, hrbTile.x, hrbTile.y)) {
             createBuilding(state, 'HARBOR', nid, hrbTile.x, hrbTile.y, WW.i18n.t('bldg_HARBOR'), false, 1);
           }
 
-          // Starting Land & Air units (cleanly spaced so models stand out individually)
-          var landSpawns = ['INFANTRY', 'INFANTRY', 'TANK', 'ARTILLERY', 'FIGHTER', 'TRANSPORT_PLANE'];
+          // Starting Land & Air units (spaced apart so 3D models never crowd or clip)
+          var landSpawns = ['INFANTRY', 'INFANTRY', 'TANK', 'ARTILLERY', 'MOBILE_MISSILE', 'FIGHTER', 'TRANSPORT_PLANE'];
           for (var u = 0; u < landSpawns.length; u++) {
             var spTile = findNearbyOpenTileForUnit(state, capTile.x, capTile.y, false, true);
             if (spTile) createUnit(state, landSpawns[u], nid, spTile.x, spTile.y);
@@ -427,11 +427,7 @@
 
     saveToStorage: function (state) {
       try {
-        var clone = Object.assign({}, state);
-        clone.rngSeed = state.rng ? state.rng.getSeed() : state.seed;
-        delete clone.rng;
-        delete clone.activeEffects;
-        localStorage.setItem(SAVE_KEY, JSON.stringify(clone));
+        localStorage.setItem(SAVE_KEY, WW.State.exportJSON(state, true));
         return true;
       } catch (e) {
         return false;
@@ -456,16 +452,57 @@
       }
     },
 
-    exportJSON: function (state) {
+    exportJSON: function (state, compactFormat) {
       var clone = Object.assign({}, state);
       clone.rngSeed = state.rng ? state.rng.getSeed() : state.seed;
       delete clone.rng;
       delete clone.activeEffects;
-      return JSON.stringify(clone, null, 2);
+
+      var overrides = [];
+      for (var i = 0; i < state.tiles.length; i++) {
+        var t = state.tiles[i];
+        if (t.owner !== t.originalCountry || (t.isLand && !t.originalCountry) || t.isCapital) {
+          overrides.push({
+            idx: i,
+            owner: t.owner,
+            isLand: t.isLand,
+            isCapital: t.isCapital,
+            originalCountry: t.originalCountry
+          });
+        }
+      }
+      clone.compactTiles = true;
+      clone.gridW = WW.GRID_W;
+      clone.gridH = WW.GRID_H;
+      clone.ownerOverrides = overrides;
+      delete clone.tiles;
+
+      return compactFormat ? JSON.stringify(clone) : JSON.stringify(clone, null, 2);
     },
 
     hydrate: function (parsed) {
-      if (!parsed || !parsed.tiles || !parsed.countries) return null;
+      if (!parsed || !parsed.countries) return null;
+      if (parsed.compactTiles) {
+        if (parsed.gridW !== WW.GRID_W || parsed.gridH !== WW.GRID_H) return null;
+        var fresh = WW.MapGenerator.generateTiles();
+        for (var c = 0; c < fresh.length; c++) fresh[c].isCapital = false;
+        var ovs = parsed.ownerOverrides || [];
+        for (var i = 0; i < ovs.length; i++) {
+          var ov = ovs[i];
+          var tile = fresh[ov.idx];
+          if (!tile) continue;
+          tile.owner = ov.owner;
+          tile.isLand = !!ov.isLand;
+          tile.isCapital = !!ov.isCapital;
+          if (ov.originalCountry !== undefined) tile.originalCountry = ov.originalCountry;
+        }
+        WW.MapGenerator.updateCoastalFlags(fresh);
+        WW.MapGenerator.assignRegions(fresh);
+        parsed.tiles = fresh;
+        delete parsed.ownerOverrides;
+      }
+      if (!parsed.tiles || parsed.tiles.length !== WW.GRID_W * WW.GRID_H) return null;
+
       parsed.rng = WW.RNG.create(parsed.rngSeed || parsed.seed || 19200101);
       parsed.activeEffects = [];
       parsed.dirty = { terrain: true, borders: true, buildings: true, units: true };
