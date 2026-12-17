@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BLIND BEARING // 3D ASCII Naval Tactical Strategy</title>
+  <meta name="description" content="BLIND BEARING — Hardcore turn-based 3D ASCII naval deduction strategy with directional radar, EMCON clues, procedural islands, and semantic zoom.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <!-- LAYER 1: 3D ASCII WebGL World & LAYER 2: Crisp Rulers + HTML Semantic Nameplates -->
+  <div id="viewport-wrap">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
+    <div id="nameplate-layer"></div>
+  </div>
+
+  <!-- Combat Information Center (CIC) Terminal Overlay -->
+  <div id="game-hud">
+    <header id="top-bar" class="hud-panel">
+      <div class="top-left">
+        <span class="brand-title">BLIND BEARING</span>
+        <span class="badge-tag">M1 // 3D OCEAN</span>
+        <span class="seed-pill" id="hud-seed-val">SEED: BB-7K4M9Q</span>
+        <button id="btn-new-map">NEW MAP [N]</button>
+        <span class="zoom-pill" id="hud-zoom-tier">ZOOM: TACTICAL MID</span>
+      </div>
+      <div class="top-center">
+        <span id="hud-hover-coord">-- // OPEN SEA</span>
+      </div>
+      <div class="top-right">
+        <div id="hud-lang-bar"></div>
+        <button id="btn-arch">ARCH / SPEC</button>
+        <button id="btn-help">HELP [?]</button>
+        <button id="btn-end-turn" class="btn-primary">END TURN [SPACE]</button>
+      </div>
+    </header>
+
+    <aside id="inspector-panel" class="hud-panel">
+      <div class="panel-head">
+        <span id="lbl-fleet-title">TASK FORCE ALPHA (6 SHIPS)</span>
+      </div>
+      <div id="fleet-roster-strip"></div>
+
+      <div class="panel-head" style="margin-top:8px;">
+        <span id="lbl-inspector-title">TACTICAL INSPECTOR</span>
+        <span id="inspector-coord">--</span>
+      </div>
+      <div id="inspector-body"></div>
+    </aside>
+
+    <aside id="right-hud">
+      <div id="wire-panel" class="hud-panel">
+        <div class="panel-head">
+          <span id="lbl-log-title">CIC SENSOR &amp; NAV WIRE</span>
+        </div>
+        <div id="wire-list"></div>
+      </div>
+
+      <div id="view-controls" class="hud-panel">
+        <button id="btn-toggle-grid">GRID [G]: OFF</button>
+        <button id="btn-cycle-ascii">ASCII: FINE</button>
+        <button id="btn-toggle-palette">PALETTE: TACTICAL</button>
+        <button id="btn-toggle-weather">WEATHER: ON</button>
+        <button id="btn-toggle-sfx">SFX: ON</button>
+        <button id="btn-island-cam">ISLAND CAM</button>
+        <button id="btn-reset-cam">FLEET CAM [R]</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Info / Architecture / Controls Modal -->
+  <div id="modal-backdrop" class="hidden">
+    <div id="modal-box" class="hud-panel">
+      <div id="modal-header">
+        <span id="modal-title">MODAL</span>
+        <button id="btn-modal-close">CLOSE [ESC]</button>
+      </div>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <!-- Core -->
+  <script src="./js/core/constants.js"></script>
+  <script src="./js/core/i18n.js"></script>
+  <script src="./js/core/audio.js"></script>
+
+  <!-- Data -->
+  <script src="./js/data/ships.js"></script>
+
+  <!-- Engine -->
+  <script src="./js/engine/mapGenerator.js"></script>
+  <script src="./js/engine/sandboxState.js"></script>
+
+  <!-- 3D ASCII Render + Layer 2 Semantic UI -->
+  <script src="./js/render/math3d.js"></script>
+  <script src="./js/render/glbLoader.js"></script>
+  <script src="./js/render/meshLibrary.js"></script>
+  <script src="./js/render/webglAsciiRenderer.js"></script>
+  <script src="./js/render/hudOverlay.js"></script>
+
+  <!-- UI & Entry -->
+  <script src="./js/ui/inputController.js"></script>
+  <script src="./js/ui/uiController.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>
