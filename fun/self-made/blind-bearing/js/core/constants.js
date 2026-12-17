@@ -1,18 +1,30 @@
 (function (BB) {
   'use strict';
 
-  BB.VERSION = '0.1.0-milestone1-3d-ocean';
-  BB.MAP_SIZE = 100;
-  BB.UNIT_METERS = 500; // 100 units = 50 km theater
-  BB.LOS_BLOCK_HEIGHT = 0.40; // Terrain elevation >= 0.40 blocks direct fire & radar beams
+  BB.VERSION = '0.2.0-milestone2-tactical-combat';
+  BB.MAP_SIZE = 160;          // 160x160 tactical theater (80 km x 80 km)
+  BB.UNIT_METERS = 500;       // 500 m per unit
+  BB.LOS_BLOCK_HEIGHT = 0.38; // Terrain elevation >= 0.38 blocks direct cannon & radar LoS
+  BB.CLIFF_SLOPE = 0.16;      // Elevation gradient threshold for rocky cliff escarpments
 
   BB.ZOOM = {
-    MIN: 2.6,
-    MAX: 155.0,
-    CLOSE_MAX: 14.0,
-    STRATEGIC_START: 42.0,
-    STRATEGIC_FULL: 58.0,
-    PROP_CULL: 46.0
+    MIN: 3.4,
+    MAX: 220.0,
+    CLOSE_MAX: 18.0,
+    STRATEGIC_START: 54.0,
+    STRATEGIC_FULL: 76.0,
+    PROP_CULL: 62.0
+  };
+
+  BB.ZONES = {
+    BLUE: { minZ: 128, maxZ: 154 },
+    RED:  { minZ: 6,   maxZ: 32 }
+  };
+
+  BB.SATELLITE = {
+    RADIUS: 16,
+    MAX_CHARGES: 3,
+    COOLDOWN: 3
   };
 
   BB.WEATHER = {
@@ -20,8 +32,6 @@
     FOG: 'FOG',
     STORM: 'STORM'
   };
-
-  BB.SECTIONS = ['BOW', 'MIDSHIP', 'STERN'];
 
   BB.clamp = function (v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -52,7 +62,6 @@
     return (rad * 180) / Math.PI;
   };
 
-  // Heading in canvas world (+X = East = 090 deg, -Z = North = 000 deg)
   BB.headingToBearingDeg = function (yawRad) {
     var deg = Math.round(90 + (yawRad * 180) / Math.PI) % 360;
     if (deg < 0) deg += 360;
@@ -64,7 +73,7 @@
     return String(d).padStart(3, '0') + '°';
   };
 
-  // Battleship Coordinate Labels: A..CV (0..99) + 01..100
+  // Column labels for 0..159 -> A..Z, AA..FD
   BB.colToLetters = function (col) {
     var c = Math.max(0, Math.min(BB.MAP_SIZE - 1, Math.floor(col)));
     if (c < 26) return String.fromCharCode(65 + c);
@@ -91,9 +100,8 @@
     return (km >= 10 ? km.toFixed(0) : km.toFixed(1)) + ' KM';
   };
 
-  // Deterministic Mulberry32 PRNG keyed by arbitrary seed string
   BB.hashSeed = function (str) {
-    var s = String(str || 'BB-7K4M9Q');
+    var s = String(str || 'BB-9X2M7K');
     var h = 2166136261 >>> 0;
     for (var i = 0; i < s.length; i++) {
       h ^= s.charCodeAt(i);

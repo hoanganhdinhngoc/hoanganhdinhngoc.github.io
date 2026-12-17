@@ -7,10 +7,29 @@
     this.ui = ui;
     this.keys = {};
     this.draggingLeft = false;
-    this.draggingRight = false;
+    this.draggingMiddle = false;
     this.dragMoved = 0;
     this.lastMouse = { x: 0, y: 0 };
+    this.mouseX = -1;
+    this.mouseY = -1;
+    this.pointerInside = false;
+    this.edgeRotateEnabled = true;
+    this.edgeGlowL = document.getElementById('edge-glow-left');
+    this.edgeGlowR = document.getElementById('edge-glow-right');
+    this.installOperaHistoryGuard();
     this.bindEvents();
+  };
+
+  // Prevent Opera Left-Drag / Horizontal Swipe from navigating Back/Forward off the battlefield
+  BB.InputController.prototype.installOperaHistoryGuard = function () {
+    try {
+      if (window.history && window.history.pushState) {
+        window.history.pushState({ bbGuard: true }, '');
+        window.addEventListener('popstate', function () {
+          window.history.pushState({ bbGuard: true }, '');
+        });
+      }
+    } catch (e) { /* ignore on restricted file:// histories */ }
   };
 
   BB.InputController.prototype.bindEvents = function () {
@@ -24,36 +43,21 @@
       self.keys[k] = true;
 
       if (e.key === 'Escape') {
-        if (self.ui.isModalOpen()) {
-          self.ui.closeModal();
-        } else {
-          self.ui.clearSelection();
-        }
+        if (self.ui.isMenuOpen()) self.ui.closeMenu();
+        else self.ui.clearSelection();
         return;
       }
 
-      if (self.ui.isModalOpen()) return;
+      if (self.ui.isMenuOpen() || self.ui.isBlockingModalOpen()) return;
 
-      if (e.code === 'Space') {
-        e.preventDefault();
-        self.ui.onEndTurnReset();
-      } else if (k === 'z') {
-        self.ui.onZoomCloseUp();
-      } else if (k === 'x') {
-        self.ui.onZoomStrategic();
-      } else if (k === 'v') {
-        self.ui.onToggleSpin360();
-      } else if (k === 'g') {
-        self.ui.onToggleGrid();
-      } else if (k === 'r') {
-        self.ui.onResetFleetCam();
-      } else if (k === 'n') {
-        self.ui.onNewSeedMap();
-      } else if (e.key === '?') {
-        self.ui.openModal('HELP');
-      } else if (k >= '1' && k <= '6') {
-        self.ui.selectShipByIndex(parseInt(k, 10) - 1);
-      }
+      if (e.code === 'Space') { e.preventDefault(); self.ui.onEndTurn(); }
+      else if (k === 'z') self.ui.onZoomCloseUp();
+      else if (k === 'x') self.ui.onZoomStrategic();
+      else if (k === 'v') self.ui.onToggleSpin360();
+      else if (k === 'g') self.ui.onToggleGrid();
+      else if (k === 'r') self.ui.onResetFleetCam();
+      else if (k === 'n') self.ui.onNewSeedMap();
+      else if (k >= '1' && k <= '6') self.ui.selectShipByIndex(parseInt(k, 10) - 1);
     });
 
     window.addEventListener('keyup', function (e) {
@@ -63,26 +67,58 @@
     window.addEventListener('blur', function () {
       self.keys = {};
       self.draggingLeft = false;
-      self.draggingRight = false;
+      self.draggingMiddle = false;
+      self.pointerInside = false;
     });
 
+    // Block context menu & mouse gesture interference on Opera completely
     this.canvas.addEventListener('contextmenu', function (e) {
       e.preventDefault();
+      e.stopPropagation();
     });
+    this.canvas.addEventListener('auxclick', function (e) {
+      e.preventDefault();
+    });
+    this.canvas.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    this.canvas.addEventListener('selectstart', function (e) { e.preventDefault(); });
+
+    this.canvas.addEventListener('mouseenter', function () { self.pointerInside = true; });
+    this.canvas.addEventListener('mouseleave', function () { self.pointerInside = false; });
 
     this.canvas.addEventListener('mousedown', function (e) {
+      // Lock Left-Drag / Middle-Drag browser gestures (Opera autoscroll & swipe-back!)
+      e.preventDefault();
       self.lastMouse.x = e.clientX;
       self.lastMouse.y = e.clientY;
+      self.mouseX = e.clientX;
+      self.mouseY = e.clientY;
       self.dragMoved = 0;
-      if (e.button === 2) self.draggingRight = true;
-      else if (e.button === 0) self.draggingLeft = true;
+
+      // RIGHT-CLICK = ACTION ONLY (Attack / Satellite / Radar / Move / Deploy), fired IMMEDIATELY on mousedown
+      // Zero camera rotation on right-click so Opera never gets stuck rotating!
+      if (e.button === 2) {
+        if (!self.ui.isMenuOpen() && !self.ui.isBlockingModalOpen()) {
+          var rHit = self.renderer.screenToWorld(e.clientX, e.clientY, self.ui.getRenderState());
+          if (rHit) self.ui.onRightClick(rHit);
+        }
+        return;
+      }
+
+      if (e.button === 1) {
+        self.draggingMiddle = true;
+      } else if (e.button === 0) {
+        self.draggingLeft = true;
+      }
     });
 
     window.addEventListener('mousemove', function (e) {
-      if (!self.draggingLeft && !self.draggingRight) {
-        if (!self.ui.isModalOpen()) {
-          var hit = self.renderer.screenToWorld(e.clientX, e.clientY, self.ui.state);
-          self.ui.onHoverWorld(hit, e.shiftKey);
+      self.mouseX = e.clientX;
+      self.mouseY = e.clientY;
+
+      if (!self.draggingLeft && !self.draggingMiddle) {
+        if (!self.ui.isMenuOpen() && !self.ui.isBlockingModalOpen()) {
+          var hit = self.renderer.screenToWorld(e.clientX, e.clientY, self.ui.getRenderState());
+          self.ui.onHoverWorld(hit);
         }
         return;
       }
@@ -94,19 +130,18 @@
       self.lastMouse.y = e.clientY;
 
       var cam = self.renderer.camera;
-      if (self.draggingRight) {
+      if (self.draggingMiddle) {
         self.renderer.spin360ShipId = null;
         cam.goalPitch = null;
         cam.goalYaw = null;
-        cam.yaw -= dx * 0.0065;
-        cam.pitch = BB.clamp(cam.pitch + dy * 0.005, 0.20, 1.48);
+        cam.yaw -= dx * 0.0075;
+        cam.pitch = BB.clamp(cam.pitch + dy * 0.0055, 0.20, 1.48);
       } else if (self.draggingLeft && self.dragMoved > 6) {
         self.renderer.spin360ShipId = null;
         cam.goalX = null;
         cam.goalZ = null;
-        var panSpeed = cam.distance * 0.0020;
-        var cos = Math.cos(cam.yaw);
-        var sin = Math.sin(cam.yaw);
+        var panSpeed = cam.distance * 0.0018;
+        var cos = Math.cos(cam.yaw), sin = Math.sin(cam.yaw);
         cam.targetX = BB.clamp(cam.targetX - (dx * cos + dy * sin) * panSpeed, 0.5, BB.MAP_SIZE - 0.5);
         cam.targetZ = BB.clamp(cam.targetZ - (-dx * sin + dy * cos) * panSpeed, 0.5, BB.MAP_SIZE - 0.5);
       }
@@ -114,19 +149,20 @@
 
     window.addEventListener('mouseup', function (e) {
       if (e.button === 0 && self.draggingLeft && self.dragMoved < 6) {
-        var hitL = self.renderer.screenToWorld(e.clientX, e.clientY, self.ui.state);
-        if (hitL) self.ui.onLeftClick(hitL);
-      } else if (e.button === 2 && self.draggingRight && self.dragMoved < 6) {
-        var hitR = self.renderer.screenToWorld(e.clientX, e.clientY, self.ui.state);
-        if (hitR) self.ui.onRightClick(hitR, e.shiftKey);
+        if (!self.ui.isMenuOpen() && !self.ui.isBlockingModalOpen()) {
+          var hitL = self.renderer.screenToWorld(e.clientX, e.clientY, self.ui.getRenderState());
+          if (hitL) self.ui.onLeftClick(hitL);
+        }
       }
-      self.draggingLeft = false;
-      self.draggingRight = false;
+      if (e.button === 0) self.draggingLeft = false;
+      if (e.button === 1) self.draggingMiddle = false;
     });
 
     this.canvas.addEventListener('wheel', function (e) {
-      if (self.ui.isModalOpen()) return;
+      // Also suppress horizontal wheel deltaX inside canvas so touchpad/tilt wheel never triggers Opera Back!
       e.preventDefault();
+      if (self.ui.isMenuOpen() || self.ui.isBlockingModalOpen()) return;
+      if (Math.abs(e.deltaY) < 0.01) return;
       var cam = self.renderer.camera;
       cam.goalDistance = null;
       var factor = e.deltaY > 0 ? 1.13 : 0.88;
@@ -135,9 +171,14 @@
   };
 
   BB.InputController.prototype.update = function (dt) {
-    if (this.ui.isModalOpen()) return;
+    if (this.ui.isMenuOpen() || this.ui.isBlockingModalOpen()) {
+      if (this.edgeGlowL) this.edgeGlowL.style.opacity = '0';
+      if (this.edgeGlowR) this.edgeGlowR.style.opacity = '0';
+      return;
+    }
+
     var cam = this.renderer.camera;
-    var panRate = Math.max(3.5, cam.distance * 0.85) * dt;
+    var panRate = Math.max(4.5, cam.distance * 0.82) * dt;
 
     var moveForward = 0, moveRight = 0;
     if (this.keys['w'] || this.keys['arrowup']) moveForward += 1;
@@ -149,12 +190,9 @@
       this.renderer.spin360ShipId = null;
       cam.goalX = null;
       cam.goalZ = null;
-      var cos = Math.cos(cam.yaw);
-      var sin = Math.sin(cam.yaw);
-      var vx = moveRight * cos - moveForward * sin;
-      var vz = -moveRight * sin - moveForward * cos;
-      cam.targetX = BB.clamp(cam.targetX + vx * panRate, 0.5, BB.MAP_SIZE - 0.5);
-      cam.targetZ = BB.clamp(cam.targetZ + vz * panRate, 0.5, BB.MAP_SIZE - 0.5);
+      var cos = Math.cos(cam.yaw), sin = Math.sin(cam.yaw);
+      cam.targetX = BB.clamp(cam.targetX + (moveRight * cos - moveForward * sin) * panRate, 0.5, BB.MAP_SIZE - 0.5);
+      cam.targetZ = BB.clamp(cam.targetZ + (-moveRight * sin - moveForward * cos) * panRate, 0.5, BB.MAP_SIZE - 0.5);
     }
 
     if (this.keys['q']) {
@@ -167,5 +205,24 @@
       cam.goalYaw = null;
       cam.yaw -= 1.45 * dt;
     }
+
+    // Total War Style Screen-Edge Left / Right Camera Rotation (outside top bar)
+    var rotL = false, rotR = false;
+    if (this.edgeRotateEnabled && this.pointerInside && !this.draggingLeft && !this.draggingMiddle && this.mouseY > 38) {
+      var w = window.innerWidth;
+      if (this.mouseX >= 0 && this.mouseX <= 16) {
+        this.renderer.spin360ShipId = null;
+        cam.goalYaw = null;
+        cam.yaw += 1.35 * dt;
+        rotL = true;
+      } else if (this.mouseX >= w - 16) {
+        this.renderer.spin360ShipId = null;
+        cam.goalYaw = null;
+        cam.yaw -= 1.35 * dt;
+        rotR = true;
+      }
+    }
+    if (this.edgeGlowL) this.edgeGlowL.style.opacity = rotL ? '1' : '0';
+    if (this.edgeGlowR) this.edgeGlowR.style.opacity = rotR ? '1' : '0';
   };
 })(window.BB = window.BB || {});

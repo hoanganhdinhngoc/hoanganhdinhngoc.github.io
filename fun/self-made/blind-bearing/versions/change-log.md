@@ -6,6 +6,20 @@
 
 ---
 
+## [v0.2.0-milestone2-tactical-combat] — 2026-12-17
+
+- **Folder snapshot:** [`v0.2.0-milestone2-tactical-combat/`](./v0.2.0-milestone2-tactical-combat/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.2.0-milestone2-tactical-combat/index.html](./v0.2.0-milestone2-tactical-combat/index.html)
+- **Ghi chú chi tiết:** [v0.2.0-milestone2-tactical-combat/CHANGELOG.md](./v0.2.0-milestone2-tactical-combat/CHANGELOG.md)
+
+### Tóm tắt Milestone 2 + Cải tổ UX Milestone 1
+- **Cải tổ UI Tối giản & Khóa An toàn Opera ([style.css](./v0.2.0-milestone2-tactical-combat/css/style.css), [inputController.js](./v0.2.0-milestone2-tactical-combat/js/ui/inputController.js), [hudOverlay.js](./v0.2.0-milestone2-tactical-combat/js/render/hudOverlay.js))**: Top bar `34px` + khay đáy gọn gàng để thông thoáng 100% thước tọa độ `A..FD` và `01..160`; gom tùy chọn vào `CIC COMMAND MENU` 4 tab; **Chuột phải = 100% Hành động (Bắn/Vệ tinh/Radar/Chạy)**, **Giữa chuột / Rê mép Trái-Phải kiểu Total War / Q,E** để xoay camera, khóa vuốt Back/Forward trên Opera.
+- **Chiến trường `160×160`, Đảo Vách đá & Rừng dày ([mapGenerator.js](./v0.2.0-milestone2-tactical-combat/js/engine/mapGenerator.js), [meshLibrary.js](./v0.2.0-milestone2-tactical-combat/js/render/meshLibrary.js))**: Bờ biển Chaikin `320×320`, `15+` quần đảo vách đá + `>1.900` cây đa dạng + công trình thưa chi tiết cao (**bỏ xe cộ di chuyển**), chiến hạm lớn hơn rõ nét và **tháp pháo xoay vật lý bám theo con trỏ chuột**.
+- **Đa khoang (`2–6` khoang), Sương mù Chiến tranh thật & Thủy lôi Ngầm ([ships.js](./v0.2.0-milestone2-tactical-combat/js/data/ships.js), [sensors.js](./v0.2.0-milestone2-tactical-combat/js/engine/sensors.js), [combat.js](./v0.2.0-milestone2-tactical-combat/js/engine/combat.js), [battleState.js](./v0.2.0-milestone2-tactical-combat/js/engine/battleState.js))**: `CV=6, BB=5, CA=4, DD=3, SS=3, FSG=2` khoang + sát thương lan/dư (1 phát tên lửa hạ tàu `2` khoang); Fleet Builder + Triển khai bí mật; Vệ tinh quét `SAT (3)`, Aegis chặn tên lửa/máy bay, Thủy lôi ngầm `SEA_MINE`, LKP Ghost, ESM/Incoming Missile Bearing; Bot M2 công bằng không đọc ẩn bản đồ + Chế độ Hotseat 2 người chơi.
+- **Thư mục Asset Ngoài ([assets/audio/README.md](./v0.2.0-milestone2-tactical-combat/assets/audio/README.md), [assets/models/README.md](./v0.2.0-milestone2-tactical-combat/assets/models/README.md), [assetManifest.js](./v0.2.0-milestone2-tactical-combat/js/data/assetManifest.js))**: Tạo sẵn thư mục chứa BGM/SFX và `.glb` rời để người dùng thay thế trực tiếp sau này.
+
+---
+
 ## [v0.1.0-milestone1-3d-ocean] — 2026-12-17
 
 - **Folder snapshot:** [`v0.1.0-milestone1-3d-ocean/`](./v0.1.0-milestone1-3d-ocean/CHANGELOG.md)

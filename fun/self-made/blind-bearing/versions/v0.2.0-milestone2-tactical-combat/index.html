@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>BLIND BEARING — Tactical Naval ASCII Warfare</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div id="viewport-wrap">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
+    <div id="nameplate-layer"></div>
+    <div id="edge-glow-left" aria-hidden="true"></div>
+    <div id="edge-glow-right" aria-hidden="true"></div>
+  </div>
+
+  <!-- Minimalist 34px War-Room Top Bar (leaves top y=36..50 & left x=4..30 coordinate rulers 100% clear) -->
+  <header id="top-bar">
+    <div class="tb-left">
+      <span class="tb-brand">BLIND BEARING</span>
+      <span id="hud-phase-pill" class="tb-pill">PREP</span>
+      <span id="hud-zoom-pill" class="tb-pill tb-dim">TACTICAL</span>
+    </div>
+    <div class="tb-center">
+      <span id="hud-coord-readout">--</span>
+    </div>
+    <div class="tb-right">
+      <button id="btn-sat-hud" class="tb-btn">SAT (3)</button>
+      <button id="btn-log-toggle" class="tb-btn">LOG</button>
+      <button id="btn-menu" class="tb-btn">MENU</button>
+      <button id="btn-end-turn" class="tb-btn tb-primary">END TURN</button>
+    </div>
+  </header>
+
+  <div id="deploy-banner" class="hidden"></div>
+
+  <aside id="log-drawer" class="hidden">
+    <div id="wire-list"></div>
+  </aside>
+
+  <!-- Minimalist Centered Bottom Tactical Dock -->
+  <footer id="bottom-dock" class="hidden">
+    <div id="dock-fleet-strip"></div>
+    <div id="dock-command-bar"></div>
+  </footer>
+
+  <!-- Fleet Builder Modal -->
+  <div id="fleet-builder-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell fb-shell">
+      <div id="fleet-builder-content"></div>
+    </div>
+  </div>
+
+  <!-- Handoff / Victory Modal -->
+  <div id="handoff-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell ho-shell">
+      <div id="handoff-content"></div>
+    </div>
+  </div>
+
+  <!-- Categorized Settings & Help Menu Modal -->
+  <div id="menu-backdrop" class="modal-backdrop hidden">
+    <div id="menu-box" class="modal-shell menu-shell">
+      <div class="menu-head">
+        <span id="menu-title">SYSTEM MENU</span>
+        <button id="btn-menu-close" class="tb-btn">CLOSE</button>
+      </div>
+      <div id="menu-tabs"></div>
+      <div id="menu-body"></div>
+    </div>
+  </div>
+
+  <!-- Core & Asset Manifest -->
+  <script src="./js/core/constants.js"></script>
+  <script src="./js/data/assetManifest.js"></script>
+  <script src="./js/core/i18n.js"></script>
+  <script src="./js/core/audio.js"></script>
+
+  <!-- Catalog & Simulation Engine -->
+  <script src="./js/data/ships.js"></script>
+  <script src="./js/engine/mapGenerator.js"></script>
+  <script src="./js/engine/sensors.js"></script>
+  <script src="./js/engine/combat.js"></script>
+  <script src="./js/engine/battleState.js"></script>
+
+  <!-- Dual-Layer 3D ASCII Renderer & Crisp Overlay -->
+  <script src="./js/render/math3d.js"></script>
+  <script src="./js/render/glbLoader.js"></script>
+  <script src="./js/render/meshLibrary.js"></script>
+  <script src="./js/render/webglAsciiRenderer.js"></script>
+  <script src="./js/render/hudOverlay.js"></script>
+
+  <!-- Controls & Application Entry -->
+  <script src="./js/ui/inputController.js"></script>
+  <script src="./js/ui/uiController.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>

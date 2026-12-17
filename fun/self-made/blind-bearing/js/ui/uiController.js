@@ -3,182 +3,188 @@
 
   BB.UIController = function (renderer) {
     this.renderer = renderer;
+    this.input = null;
     this.state = null;
+    this.sanitizedView = null;
     this.selectedShipId = null;
+    this.commandMode = 'MOVE'; // 'MOVE' | 'ATTACK' | 'RADAR' | 'SATELLITE' | 'DEPLOY'
     this.hoverPos = null;
     this.previewPath = null;
     this.activeRadarCone = null;
     this.lastHoverCellKey = null;
     this.lastZoomTier = null;
-    this.modalMode = null;
+    this.menuOpen = false;
+    this.menuTab = 'GRAPHICS';
+    this.logOpen = false;
     this.wireLogs = [];
     this.cacheDom();
     this.bindEvents();
   };
 
+  BB.UIController.prototype.setInput = function (inp) {
+    this.input = inp;
+  };
+
   BB.UIController.prototype.cacheDom = function () {
     this.dom = {
-      seedBadge: document.getElementById('hud-seed-val'),
-      zoomBadge: document.getElementById('hud-zoom-tier'),
-      coordReadout: document.getElementById('hud-hover-coord'),
-      langBar: document.getElementById('hud-lang-bar'),
-      btnNewMap: document.getElementById('btn-new-map'),
-      btnArch: document.getElementById('btn-arch'),
-      btnHelp: document.getElementById('btn-help'),
+      phasePill: document.getElementById('hud-phase-pill'),
+      zoomPill: document.getElementById('hud-zoom-pill'),
+      coordReadout: document.getElementById('hud-coord-readout'),
+      btnSatHud: document.getElementById('btn-sat-hud'),
+      btnLogToggle: document.getElementById('btn-log-toggle'),
+      btnMenu: document.getElementById('btn-menu'),
       btnEndTurn: document.getElementById('btn-end-turn'),
-      lblFleetTitle: document.getElementById('lbl-fleet-title'),
-      fleetStrip: document.getElementById('fleet-roster-strip'),
-      lblInspectorTitle: document.getElementById('lbl-inspector-title'),
-      inspectorCoord: document.getElementById('inspector-coord'),
-      inspectorBody: document.getElementById('inspector-body'),
-      lblLogTitle: document.getElementById('lbl-log-title'),
+      bottomDock: document.getElementById('bottom-dock'),
+      fleetStrip: document.getElementById('dock-fleet-strip'),
+      commandBar: document.getElementById('dock-command-bar'),
+      deployBanner: document.getElementById('deploy-banner'),
+      logDrawer: document.getElementById('log-drawer'),
       wireList: document.getElementById('wire-list'),
-      btnGrid: document.getElementById('btn-toggle-grid'),
-      btnAscii: document.getElementById('btn-cycle-ascii'),
-      btnPalette: document.getElementById('btn-toggle-palette'),
-      btnWeather: document.getElementById('btn-toggle-weather'),
-      btnSfx: document.getElementById('btn-toggle-sfx'),
-      btnIslandCam: document.getElementById('btn-island-cam'),
-      btnResetCam: document.getElementById('btn-reset-cam'),
-      modalBackdrop: document.getElementById('modal-backdrop'),
-      modalTitle: document.getElementById('modal-title'),
-      modalContent: document.getElementById('modal-content'),
-      btnModalClose: document.getElementById('btn-modal-close')
+      fleetBackdrop: document.getElementById('fleet-builder-backdrop'),
+      fleetContent: document.getElementById('fleet-builder-content'),
+      handoffBackdrop: document.getElementById('handoff-backdrop'),
+      handoffContent: document.getElementById('handoff-content'),
+      menuBackdrop: document.getElementById('menu-backdrop'),
+      menuTabs: document.getElementById('menu-tabs'),
+      menuBody: document.getElementById('menu-body'),
+      btnMenuClose: document.getElementById('btn-menu-close'),
+      menuTitle: document.getElementById('menu-title')
     };
   };
 
   BB.UIController.prototype.bindEvents = function () {
     var self = this;
-    this.dom.btnNewMap.addEventListener('click', function () { self.onNewSeedMap(); });
-    this.dom.btnArch.addEventListener('click', function () { self.openModal('ARCH'); });
-    this.dom.btnHelp.addEventListener('click', function () { self.openModal('HELP'); });
-    this.dom.btnEndTurn.addEventListener('click', function () { self.onEndTurnReset(); });
-    this.dom.btnGrid.addEventListener('click', function () { self.onToggleGrid(); });
-    this.dom.btnAscii.addEventListener('click', function () { self.onCycleAscii(); });
-    this.dom.btnPalette.addEventListener('click', function () { self.onTogglePalette(); });
-    this.dom.btnWeather.addEventListener('click', function () { self.onToggleWeather(); });
-    this.dom.btnSfx.addEventListener('click', function () { self.onToggleSfx(); });
-    this.dom.btnIslandCam.addEventListener('click', function () { self.onFocusLargestIsland(); });
-    this.dom.btnResetCam.addEventListener('click', function () { self.onResetFleetCam(); });
-    this.dom.btnModalClose.addEventListener('click', function () { self.closeModal(); });
-    this.dom.modalBackdrop.addEventListener('click', function (e) {
-      if (e.target === self.dom.modalBackdrop) self.closeModal();
+    this.dom.btnMenu.addEventListener('click', function () { self.openMenu(self.menuTab); });
+    this.dom.btnMenuClose.addEventListener('click', function () { self.closeMenu(); });
+    this.dom.menuBackdrop.addEventListener('click', function (e) {
+      if (e.target === self.dom.menuBackdrop) self.closeMenu();
     });
-    this.renderLangBar();
+    this.dom.btnLogToggle.addEventListener('click', function () {
+      BB.Audio.playClick();
+      self.logOpen = !self.logOpen;
+      self.dom.logDrawer.classList.toggle('hidden', !self.logOpen);
+      self.dom.btnLogToggle.classList.toggle('active', self.logOpen);
+    });
+    this.dom.btnSatHud.addEventListener('click', function () { self.toggleSatelliteMode(); });
+    this.dom.btnEndTurn.addEventListener('click', function () { self.onEndTurn(); });
   };
 
-  BB.UIController.prototype.renderLangBar = function () {
-    var self = this;
-    var langs = [{ code: 'en', label: 'EN' }, { code: 'vi', label: 'VI' }, { code: 'zh-CN', label: '简体' }];
-    var html = '';
-    var cur = BB.i18n.getLang();
-    for (var i = 0; i < langs.length; i++) {
-      html += '<button class="lang-btn ' + (cur === langs[i].code ? 'active' : '') + '" data-lang="' + langs[i].code + '">' + langs[i].label + '</button>';
-    }
-    this.dom.langBar.innerHTML = html;
-    var btns = this.dom.langBar.querySelectorAll('.lang-btn');
-    for (var j = 0; j < btns.length; j++) {
-      btns[j].addEventListener('click', function () {
-        BB.i18n.setLang(this.dataset.lang);
-        BB.Audio.playClick();
-        self.renderLangBar();
-        self.refreshAllUI();
-      });
-    }
-  };
-
-  BB.UIController.prototype.startNewSandbox = function (seedStr, immediateCam) {
-    this.state = BB.SandboxState.createState(seedStr || BB.randomSeedCode());
-    this.selectedShipId = this.state.shipOrder[0]; // Default select BB-01 Dreadnought
-    this.hoverPos = null;
-    this.previewPath = null;
-    this.lastHoverCellKey = null;
-    this.recomputeSelectedCone();
-
-    // Frame central ocean, islands, fog banks, and 6-ship Task Force in crisp Tactical Mid view
-    var bb = this.state.ships[this.selectedShipId];
-    this.renderer.flyTo(bb.x + 4, bb.z - 8, 28.0, 0.72, immediateCam !== false);
+  BB.UIController.prototype.initMatch = function (seedStr, mode, startPhase) {
+    this.state = BB.BattleState.createState(seedStr || BB.randomSeedCode(), mode || 'SKIRMISH', startPhase || 'FLEET_BUILDER');
+    this.logOpen = false;
+    this.dom.logDrawer.classList.add('hidden');
     this.wireLogs = [];
     var st = this.state.map.stats;
     this.pushLog(BB.i18n.t('log_boot', {
       seed: this.state.map.seed,
       islands: st.islands,
-      houses: st.houses,
       trees: st.trees,
-      vehicles: st.vehicles,
-      fog: st.fogZones,
-      storm: st.stormZones
+      houses: st.houses
     }));
+    this.syncSanitizedView();
+    if (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') {
+      var firstId = this.state.shipOrder[this.state.activeSide][0];
+      this.selectedShipId = firstId;
+      this.commandMode = this.state.phase === 'DEPLOY' ? 'DEPLOY' : 'ATTACK';
+      var s0 = this.state.ships[firstId];
+      if (s0) this.renderer.flyTo(s0.x, s0.z - 12, 46.0, 0.76, true, 0.0);
+    } else {
+      this.renderer.flyTo(80, 96, 84.0, 0.92, true, 0.0);
+    }
+    this.recomputeSelectedCone();
     this.refreshAllUI();
   };
 
-  BB.UIController.prototype.pushLog = function (text) {
-    this.wireLogs.unshift('[T' + String(this.state ? this.state.turn : 1).padStart(2, '0') + '] ' + text);
-    if (this.wireLogs.length > 18) this.wireLogs.length = 18;
-    this.renderLogs();
+  BB.UIController.prototype.syncSanitizedView = function () {
+    if (!this.state) return null;
+    var side = this.state.activeSide || 'BLUE';
+    this.sanitizedView = BB.Sensors.sanitizeStateForSide(this.state, side);
+    return this.sanitizedView;
   };
 
-  BB.UIController.prototype.renderLogs = function () {
-    var html = '';
-    for (var i = 0; i < this.wireLogs.length; i++) {
-      html += '<div class="wire-item">' + this.wireLogs[i] + '</div>';
-    }
-    this.dom.wireList.innerHTML = html;
+  BB.UIController.prototype.getRenderState = function () {
+    return this.sanitizedView || this.state;
   };
 
   BB.UIController.prototype.getUiContext = function () {
     return {
       selectedShipId: this.selectedShipId,
+      commandMode: this.commandMode,
       hoverPos: this.hoverPos,
       previewPath: this.previewPath,
       activeRadarCone: this.activeRadarCone
     };
   };
 
+  BB.UIController.prototype.pushLog = function (text) {
+    var tr = this.state ? this.state.turn : 1;
+    this.wireLogs.unshift('[T' + String(tr).padStart(2, '0') + '] ' + text);
+    if (this.wireLogs.length > 24) this.wireLogs.length = 24;
+    var html = '';
+    for (var i = 0; i < this.wireLogs.length; i++) html += '<div class="wire-item">' + this.wireLogs[i] + '</div>';
+    this.dom.wireList.innerHTML = html;
+  };
+
   BB.UIController.prototype.recomputeSelectedCone = function () {
-    if (!this.state || !this.selectedShipId) {
+    var view = this.getRenderState();
+    var s = view && this.selectedShipId && view.ships[this.selectedShipId];
+    if (!s || s.side !== view.viewerSide || (!s.radarActive && this.commandMode !== 'RADAR')) {
       this.activeRadarCone = null;
       return;
     }
-    this.activeRadarCone = BB.SandboxState.computeShipRadarCone(this.state, this.selectedShipId);
+    this.activeRadarCone = BB.BattleState.computeShipRadarCone(this.state, s);
   };
 
   BB.UIController.prototype.selectShip = function (shipId, flyClose) {
-    if (!this.state || !this.state.ships[shipId]) return;
+    var view = this.getRenderState();
+    if (!view || !view.ships[shipId]) return;
+    var ship = view.ships[shipId];
     this.selectedShipId = shipId;
     this.previewPath = null;
     this.lastHoverCellKey = null;
-    this.recomputeSelectedCone();
-    var s = this.state.ships[shipId];
-    var v = BB.getVariant(s.variantId);
-    BB.Audio.playSelect();
-    this.pushLog(BB.i18n.t('log_select', {
-      callsign: s.callsign,
-      variant: BB.i18n.t(v.nameKey),
-      coord: BB.formatCoord(s.x, s.z)
-    }));
-    if (flyClose) {
-      this.renderer.flyToShipCloseUp(s);
-    } else {
-      this.renderer.flyTo(s.x, s.z, Math.min(this.renderer.camera.distance, 30.0), null, false);
+    if (ship.side !== view.viewerSide) {
+      // Clicked enemy contact -> keep friendly active or inspect contact
+      BB.Audio.playClick();
+      this.refreshAllUI();
+      return;
     }
+    BB.Audio.playSelect();
+    if (this.state.phase === 'DEPLOY') this.commandMode = 'DEPLOY';
+    this.recomputeSelectedCone();
+    if (flyClose) this.renderer.flyToShipCloseUp(ship);
+    else this.renderer.flyTo(ship.x, ship.z, Math.min(this.renderer.camera.distance, 48.0), null, false);
     this.refreshAllUI();
   };
 
   BB.UIController.prototype.selectShipByIndex = function (idx) {
-    if (!this.state || idx < 0 || idx >= this.state.shipOrder.length) return;
-    this.selectShip(this.state.shipOrder[idx], false);
+    if (!this.state) return;
+    var order = this.state.shipOrder[this.state.activeSide] || [];
+    if (idx >= 0 && idx < order.length) this.selectShip(order[idx], false);
   };
 
   BB.UIController.prototype.clearSelection = function () {
-    this.selectedShipId = null;
+    if (this.commandMode === 'SATELLITE' || this.commandMode === 'RADAR') {
+      this.commandMode = 'MOVE';
+    } else {
+      this.selectedShipId = null;
+    }
     this.activeRadarCone = null;
     this.previewPath = null;
     this.renderer.spin360ShipId = null;
     this.refreshAllUI();
   };
 
-  BB.UIController.prototype.onHoverWorld = function (hit, shiftKey) {
+  BB.UIController.prototype.toggleSatelliteMode = function () {
+    if (!this.state || this.state.phase !== 'BATTLE') return;
+    var sat = this.state.satellite[this.state.activeSide];
+    if (!sat || sat.charges <= 0 || sat.cooldown > 0) return;
+    BB.Audio.playClick();
+    this.commandMode = (this.commandMode === 'SATELLITE') ? 'MOVE' : 'SATELLITE';
+    this.refreshAllUI();
+  };
+
+  // Continuous hover updates turret aim target so all ship turrets slew slowly to track cursor!
+  BB.UIController.prototype.onHoverWorld = function (hit) {
     this.hoverPos = hit;
     if (!hit || !hit.inBounds) {
       this.dom.coordReadout.textContent = BB.i18n.t('hud_coord_empty');
@@ -188,28 +194,30 @@
     }
 
     var coordStr = BB.formatCoord(hit.x, hit.z);
-    var terrainTxt = BB.i18n.t(hit.isLand ? 'terrain_island' : 'terrain_ocean');
-    var wxTxt = BB.i18n.t('weather_' + hit.weather);
-    var losStr = '';
-    if (this.selectedShipId && this.state.ships[this.selectedShipId]) {
-      var s = this.state.ships[this.selectedShipId];
-      var los = BB.MapGenerator.checkLoS(this.state.map, s.x, s.z, hit.rawX, hit.rawZ, BB.LOS_BLOCK_HEIGHT);
-      losStr = ' // ' + BB.i18n.t(los.clear ? 'lbl_los_clear' : 'lbl_los_blocked');
-    }
-    this.dom.coordReadout.textContent = coordStr + ' // ' + terrainTxt + ' // ' + wxTxt + losStr;
+    var terrainKey = hit.isLand ? (hit.isCliff ? 'terrain_cliff' : 'terrain_island') : 'terrain_ocean';
+    var wxKey = 'weather_' + hit.weather;
+    var losTxt = '';
+    var selShip = this.selectedShipId && this.state.ships[this.selectedShipId];
+    if (selShip && !selShip.sunk && selShip.side === this.state.activeSide) {
+      var los = BB.MapGenerator.checkLoS(this.state.map, selShip.x, selShip.z, hit.rawX, hit.rawZ, BB.LOS_BLOCK_HEIGHT);
+      losTxt = ' // ' + BB.i18n.t(los.clear ? 'lbl_los_clear' : 'lbl_los_blocked');
 
-    var cellKey = (this.selectedShipId || '') + '|' + Math.floor(hit.rawX) + '|' + Math.floor(hit.rawZ) + '|' + (shiftKey ? 1 : 0);
-    if (cellKey === this.lastHoverCellKey) return;
-    this.lastHoverCellKey = cellKey;
-
-    if (!shiftKey && !hit.isLand && !hit.ship && this.selectedShipId && this.state.ships[this.selectedShipId]) {
-      var sel = this.state.ships[this.selectedShipId];
-      if (sel.side === 'PLAYER') {
-        this.previewPath = BB.MapGenerator.findWaterPath(this.state.map, sel.x, sel.z, hit.rawX, hit.rawZ, BB.getEffectiveSpeed(sel) * 2.5);
-        return;
+      // Live Cursor Tracking: point selected ship's turrets toward mouse coordinate continuously!
+      if (this.commandMode === 'ATTACK' || this.commandMode === 'RADAR') {
+        selShip.turretAimTargetYaw = Math.atan2(hit.rawZ - selShip.z, hit.rawX - selShip.x);
       }
     }
-    this.previewPath = null;
+    this.dom.coordReadout.textContent = coordStr + ' · ' + BB.i18n.t(terrainKey) + ' · ' + BB.i18n.t(wxKey) + losTxt;
+
+    var key = (this.selectedShipId || '') + '|' + this.commandMode + '|' + Math.floor(hit.rawX) + '|' + Math.floor(hit.rawZ);
+    if (key === this.lastHoverCellKey) return;
+    this.lastHoverCellKey = key;
+
+    if (this.commandMode === 'MOVE' && selShip && !selShip.sunk && !selShip.hasMoved && !hit.isLand && !hit.ship && this.state.phase === 'BATTLE') {
+      this.previewPath = BB.MapGenerator.findWaterPath(this.state.map, selShip.x, selShip.z, hit.rawX, hit.rawZ, BB.getEffectiveSpeed(selShip));
+    } else {
+      this.previewPath = null;
+    }
   };
 
   BB.UIController.prototype.onLeftClick = function (hit) {
@@ -217,53 +225,160 @@
     if (hit.ship) {
       this.selectShip(hit.ship.id, false);
     } else {
-      // Left-Click on water/land ONLY inspects/selects coordinate, NEVER moves or fires!
       BB.Audio.playClick();
-      this.dom.inspectorCoord.textContent = BB.formatCoord(hit.x, hit.z);
     }
   };
 
-  BB.UIController.prototype.onRightClick = function (hit, shiftKey) {
-    if (!hit || !this.selectedShipId) return;
-    var ship = this.state.ships[this.selectedShipId];
-    if (!ship || ship.side !== 'PLAYER') return;
+  BB.UIController.prototype.onRightClick = function (hit) {
+    if (!hit || !this.state) return;
+    var side = this.state.activeSide;
 
-    if (shiftKey || hit.isLand || hit.ship) {
-      var resAim = BB.SandboxState.aimAt(this.state, ship.id, hit.rawX, hit.rawZ);
-      if (resAim.ok) {
-        BB.Audio.playTurretSlew();
-        this.recomputeSelectedCone();
-        this.pushLog(BB.i18n.t('log_aim', { callsign: ship.callsign, bearing: BB.formatBearing(resAim.bearingDeg) }));
+    // 1. Satellite Recon Mode: Right-Click reveals circular orbital recon area
+    if (this.commandMode === 'SATELLITE' && this.state.phase === 'BATTLE') {
+      var sRes = BB.BattleState.deploySatelliteRecon(this.state, side, hit.rawX, hit.rawZ);
+      if (sRes.ok) {
+        BB.Audio.playSatelliteScan();
+        this.pushLog(BB.i18n.t('log_sat', { coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+        this.commandMode = 'MOVE';
+        this.syncSanitizedView();
         this.refreshAllUI();
       }
       return;
     }
 
-    var res = BB.SandboxState.commandMove(this.state, ship.id, hit.rawX, hit.rawZ);
-    if (res.ok) {
-      BB.Audio.playMoveEngine(ship.classId);
-      this.renderer.startShipMoveAnim(ship.id, res.path);
+    var ship = this.selectedShipId && this.state.ships[this.selectedShipId];
+    if (!ship || ship.sunk || ship.side !== side) return;
+
+    // 2. Secret Deployment placement
+    if (this.state.phase === 'DEPLOY') {
+      var dRes = BB.BattleState.placeShipInDeploy(this.state, ship.id, hit.rawX, hit.rawZ);
+      if (dRes.ok) {
+        BB.Audio.playMoveEngine(ship.classId);
+        this.syncSanitizedView();
+        this.refreshAllUI();
+      }
+      return;
+    }
+
+    if (this.state.phase !== 'BATTLE') return;
+
+    // 3. Directional Radar Sweep Mode
+    if (this.commandMode === 'RADAR') {
+      var rRes = BB.BattleState.activateRadarSweep(this.state, ship.id, hit.rawX, hit.rawZ);
+      if (rRes.ok) {
+        BB.Audio.playRadarSweep(true);
+        this.pushLog(BB.i18n.t('log_radar', { callsign: ship.callsign, brg: BB.formatBearing(rRes.bearingDeg) }));
+        this.syncSanitizedView();
+        this.recomputeSelectedCone();
+        this.commandMode = 'ATTACK';
+        this.refreshAllUI();
+      }
+      return;
+    }
+
+    // 4. Weapon Fire Mode (strict range & LoS enforcement)
+    if (this.commandMode === 'ATTACK') {
+      var wId = ship.selectedWeaponId;
+      var wDef = BB.WEAPONS[wId];
+      var fRes = BB.BattleState.fireWeapon(this.state, ship.id, wId, hit.rawX, hit.rawZ);
+      if (fRes.ok) {
+        if (wDef.isMine) {
+          BB.Audio.playMineDeploy();
+          this.pushLog(BB.i18n.t('log_mine_laid', { callsign: ship.callsign, coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+        } else if (fRes.intercepted) {
+          BB.Audio.playAegisIntercept();
+          this.pushLog(BB.i18n.t('log_intercept', { aegis: fRes.interceptorCallsign, wpn: BB.i18n.t(wDef.nameKey) }));
+        } else {
+          if (wId === 'CARRIER_AIR') BB.Audio.playAirStrike();
+          else if (wDef.tier === BB.WEAPON_TIERS.MAP_WIDE) BB.Audio.playMissileLaunch();
+          else if (wDef.silent) BB.Audio.playTorpedo();
+          else BB.Audio.playCannon();
+
+          if (fRes.reconAdded) this.pushLog(BB.i18n.t('log_fire_air_recon', { coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+          if (fRes.hits.length > 0) {
+            for (var hi = 0; hi < fRes.hits.length; hi++) {
+              var hItem = fRes.hits[hi];
+              if (hItem.sunk) BB.Audio.playSink();
+              else BB.Audio.playExplosion(true);
+              this.pushLog(BB.i18n.t('log_fire_hit', {
+                callsign: ship.callsign,
+                target: hItem.callsign,
+                sec: hItem.sectionId,
+                dmg: hItem.damage,
+                sunk: hItem.sunk ? ' [SUNK!]' : ''
+              }));
+            }
+          } else {
+            this.pushLog(BB.i18n.t('log_fire_miss', { callsign: ship.callsign, coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+          }
+        }
+        this.syncSanitizedView();
+        this.refreshAllUI();
+      }
+      return;
+    }
+
+    // 5. Move Mode (Water A* avoiding islands + Mine triggers!)
+    var mRes = BB.BattleState.moveShip(this.state, ship.id, hit.rawX, hit.rawZ);
+    if (mRes.ok) {
+      this.renderer.startShipMoveAnim(ship.id, mRes.path);
       this.previewPath = null;
+      if (mRes.mineHit) {
+        BB.Audio.playMineBlast();
+        this.pushLog(BB.i18n.t('log_mine_hit', {
+          callsign: ship.callsign,
+          coord: BB.formatCoord(mRes.mineHit.x, mRes.mineHit.z),
+          dmg: mRes.mineHit.damage
+        }));
+      } else {
+        BB.Audio.playMoveEngine(ship.classId);
+        this.pushLog(BB.i18n.t('log_move', { callsign: ship.callsign, coord: BB.formatCoord(ship.x, ship.z), km: BB.formatKm(mRes.dist) }));
+      }
+      this.syncSanitizedView();
       this.recomputeSelectedCone();
-      this.pushLog(BB.i18n.t('log_move', {
-        callsign: ship.callsign,
-        coord: BB.formatCoord(ship.x, ship.z),
-        km: BB.formatKm(res.dist)
-      }));
       this.refreshAllUI();
     }
   };
 
+  BB.UIController.prototype.onEndTurn = function () {
+    if (!this.state) return;
+    BB.Audio.playClick();
+    if (this.state.phase === 'DEPLOY') {
+      var res = BB.BattleState.startBattleFromDeploy(this.state);
+      this.syncSanitizedView();
+      if (res.started) {
+        BB.Audio.setBgmMode('battle');
+        this.commandMode = 'MOVE';
+        var first = this.state.shipOrder.BLUE[0];
+        if (first) this.selectedShipId = first;
+      }
+      this.refreshAllUI();
+      return;
+    }
+
+    if (this.state.phase !== 'BATTLE') return;
+    var turnRes = BB.BattleState.endTurn(this.state);
+    if (turnRes.aiLogs) {
+      for (var i = 0; i < turnRes.aiLogs.length; i++) {
+        var al = turnRes.aiLogs[i];
+        var vObj = Object.assign({}, al.vars || {});
+        if (vObj.wpn) vObj.wpn = BB.i18n.t(vObj.wpn);
+        this.pushLog(BB.i18n.t(al.key, vObj));
+      }
+    }
+    this.syncSanitizedView();
+    var sideShips = BB.BattleState.getSideShips(this.state, this.state.activeSide).filter(function (s) { return !s.sunk; });
+    if (sideShips.length > 0 && (!this.selectedShipId || !this.state.ships[this.selectedShipId] || this.state.ships[this.selectedShipId].sunk || this.state.ships[this.selectedShipId].side !== this.state.activeSide)) {
+      this.selectedShipId = sideShips[0].id;
+    }
+    this.recomputeSelectedCone();
+    this.refreshAllUI();
+  };
+
   BB.UIController.prototype.onZoomCloseUp = function () {
-    if (!this.selectedShipId && this.state.shipOrder.length > 0) {
-      this.selectedShipId = this.state.shipOrder[0];
-      this.recomputeSelectedCone();
-    }
-    var ship = this.state.ships[this.selectedShipId];
-    if (ship) {
-      BB.Audio.playSelect();
-      this.renderer.flyToShipCloseUp(ship);
-    }
+    var view = this.getRenderState();
+    var ship = view && this.selectedShipId && view.ships[this.selectedShipId];
+    if (ship) { BB.Audio.playSelect(); this.renderer.flyToShipCloseUp(ship); }
   };
 
   BB.UIController.prototype.onZoomStrategic = function () {
@@ -273,91 +388,437 @@
   };
 
   BB.UIController.prototype.onToggleSpin360 = function () {
-    if (!this.selectedShipId) return;
-    BB.Audio.playClick();
-    this.renderer.toggleSpin360(this.selectedShipId);
-  };
-
-  BB.UIController.prototype.onFocusLargestIsland = function () {
-    if (!this.state || !this.state.map || this.state.map.islands.length === 0) return;
-    var best = this.state.map.islands[0];
-    for (var i = 1; i < this.state.map.islands.length; i++) {
-      var isl = this.state.map.islands[i];
-      if ((isl.props.vehicles.length > 0 && best.props.vehicles.length === 0) ||
-          (isl.props.vehicles.length === best.props.vehicles.length && isl.cells.length > best.cells.length)) {
-        best = isl;
-      }
-    }
-    var road = best.props.roads && best.props.roads[0];
-    var target = road ? road[Math.floor(road.length * 0.5)] : (best.props.houses[0] || { x: best.cx, z: best.cz });
-    BB.Audio.playSelect();
-    this.renderer.flyTo(target.x, target.z, 5.8, 0.52, false, 0.55);
-  };
-
-  BB.UIController.prototype.onResetFleetCam = function () {
-    BB.Audio.playClick();
-    this.renderer.spin360ShipId = null;
-    this.renderer.flyTo(50, 74, 28.0, 0.72, false, 0.0);
-  };
-
-  BB.UIController.prototype.onNewSeedMap = function () {
-    BB.Audio.playMapGen();
-    this.startNewSandbox(BB.randomSeedCode(), false);
-  };
-
-  BB.UIController.prototype.onEndTurnReset = function () {
-    BB.Audio.playClick();
-    var t = BB.SandboxState.resetTurn(this.state);
-    this.pushLog(BB.i18n.t('log_turn_reset', { turn: t }));
-    this.refreshAllUI();
+    if (this.selectedShipId) { BB.Audio.playClick(); this.renderer.toggleSpin360(this.selectedShipId); }
   };
 
   BB.UIController.prototype.onToggleGrid = function () {
     BB.Audio.playClick();
     this.renderer.showGrid = !this.renderer.showGrid;
-    this.refreshButtonsOnly();
+    if (this.menuOpen) this.renderMenuBody();
   };
 
-  BB.UIController.prototype.onCycleAscii = function () {
+  BB.UIController.prototype.onResetFleetCam = function () {
     BB.Audio.playClick();
-    var idx = BB.DENSITY_ORDER.indexOf(this.renderer.density);
-    this.renderer.density = BB.DENSITY_ORDER[(idx + 1) % BB.DENSITY_ORDER.length];
-    this.refreshButtonsOnly();
+    this.renderer.spin360ShipId = null;
+    var s = this.selectedShipId && this.state.ships[this.selectedShipId];
+    var tx = s ? s.x : 80, tz = s ? s.z - 12 : (this.state.activeSide === 'RED' ? 28 : 128);
+    this.renderer.flyTo(tx, tz, 46.0, 0.76, false, 0.0);
   };
 
-  BB.UIController.prototype.onTogglePalette = function () {
+  BB.UIController.prototype.onNewSeedMap = function () {
+    BB.Audio.playMapGen();
+    this.initMatch(BB.randomSeedCode(), this.state ? this.state.mode : 'SKIRMISH', 'BATTLE');
+  };
+
+  BB.UIController.prototype.isMenuOpen = function () { return this.menuOpen; };
+  BB.UIController.prototype.isBlockingModalOpen = function () {
+    return !this.state || this.state.phase === 'FLEET_BUILDER' || this.state.phase === 'GAME_OVER' || !!this.state.handoffPending;
+  };
+
+  BB.UIController.prototype.openMenu = function (tab) {
+    this.menuOpen = true;
+    this.menuTab = tab || this.menuTab || 'GRAPHICS';
     BB.Audio.playClick();
-    this.renderer.accentMode = !this.renderer.accentMode;
-    this.refreshButtonsOnly();
+    this.dom.menuBackdrop.classList.remove('hidden');
+    this.renderMenuModal();
   };
 
-  BB.UIController.prototype.onToggleWeather = function () {
-    BB.Audio.playClick();
-    this.renderer.showWeather = !this.renderer.showWeather;
-    this.refreshButtonsOnly();
+  BB.UIController.prototype.closeMenu = function () {
+    this.menuOpen = false;
+    this.dom.menuBackdrop.classList.add('hidden');
   };
 
-  BB.UIController.prototype.onToggleSfx = function () {
-    BB.Audio.toggleMute();
-    this.refreshButtonsOnly();
+  BB.UIController.prototype.renderMenuModal = function () {
+    var self = this;
+    this.dom.menuTitle.textContent = BB.i18n.t('menu_title');
+    this.dom.btnMenuClose.textContent = BB.i18n.t('modal_close');
+    var tabs = [
+      { id: 'GRAPHICS', key: 'tab_graphics' },
+      { id: 'AUDIO', key: 'tab_audio' },
+      { id: 'CONTROLS', key: 'tab_controls' },
+      { id: 'MATCH', key: 'tab_match' }
+    ];
+    var tHtml = '';
+    for (var i = 0; i < tabs.length; i++) {
+      tHtml += '<button class="' + (this.menuTab === tabs[i].id ? 'active' : '') + '" data-tab="' + tabs[i].id + '">' + BB.i18n.t(tabs[i].key) + '</button>';
+    }
+    this.dom.menuTabs.innerHTML = tHtml;
+    var btns = this.dom.menuTabs.querySelectorAll('button');
+    for (var b = 0; b < btns.length; b++) {
+      btns[b].addEventListener('click', function () {
+        BB.Audio.playClick();
+        self.menuTab = this.dataset.tab;
+        self.renderMenuModal();
+      });
+    }
+    this.renderMenuBody();
   };
 
-  BB.UIController.prototype.isModalOpen = function () {
-    return !!this.modalMode;
+  BB.UIController.prototype.renderMenuBody = function () {
+    var self = this;
+    var r = this.renderer;
+    var body = this.dom.menuBody;
+
+    if (this.menuTab === 'GRAPHICS') {
+      var clsOpts = '';
+      for (var c = 0; c < BB.CLASS_ORDER.length; c++) {
+        var cid = BB.CLASS_ORDER[c];
+        clsOpts += '<option value="' + cid + '">' + cid + ' — ' + BB.i18n.t(BB.CLASSES[cid].nameKey) + '</option>';
+      }
+      body.innerHTML =
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_display') + '</h4>' +
+        '<div class="menu-grid">' +
+        '<button id="m-btn-ascii">' + BB.i18n.t('btn_ascii_prefix') + r.density + '</button>' +
+        '<button id="m-btn-palette">' + BB.i18n.t(r.accentMode ? 'btn_palette_color' : 'btn_palette_mono') + '</button>' +
+        '<button id="m-btn-grid" class="' + (r.showGrid ? 'active' : '') + '">' + BB.i18n.t(r.showGrid ? 'btn_grid_on' : 'btn_grid_off') + '</button>' +
+        '<button id="m-btn-weather" class="' + (r.showWeather ? 'active' : '') + '">' + BB.i18n.t(r.showWeather ? 'btn_weather_on' : 'btn_weather_off') + '</button>' +
+        '</div></div>' +
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_glb') + '</h4>' +
+        '<p class="menu-hint">' + BB.i18n.t('lbl_glb_hint') + '</p>' +
+        '<div class="menu-row"><select id="m-glb-class">' + clsOpts + '</select><input type="file" id="m-glb-file" accept=".glb"></div></div>';
+
+      document.getElementById('m-btn-ascii').addEventListener('click', function () {
+        var idx = BB.DENSITY_ORDER.indexOf(r.density);
+        r.density = BB.DENSITY_ORDER[(idx + 1) % BB.DENSITY_ORDER.length];
+        BB.Audio.playClick();
+        self.renderMenuBody();
+      });
+      document.getElementById('m-btn-palette').addEventListener('click', function () {
+        r.accentMode = !r.accentMode; BB.Audio.playClick(); self.renderMenuBody();
+      });
+      document.getElementById('m-btn-grid').addEventListener('click', function () {
+        self.onToggleGrid();
+      });
+      document.getElementById('m-btn-weather').addEventListener('click', function () {
+        r.showWeather = !r.showWeather; BB.Audio.playClick(); self.renderMenuBody();
+      });
+      document.getElementById('m-glb-file').addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        var cidSel = document.getElementById('m-glb-class').value;
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var parsed = BB.GLBLoader.parseGLB(reader.result, { targetSize: BB.CLASSES[cidSel].length, matBank: 0.08, accent: 0.92 });
+            r.setCustomShipMesh(cidSel, parsed.vertices);
+            self.pushLog('Loaded custom .glb (' + parsed.triangleCount + ' tris) into class ' + cidSel + '.');
+            self.closeMenu();
+          } catch (err) {
+            self.pushLog('GLB Error: ' + err.message);
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      });
+    } else if (this.menuTab === 'AUDIO') {
+      var volPct = Math.round(BB.Audio.getVolume() * 100);
+      body.innerHTML =
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_audio_ctl') + '</h4>' +
+        '<div class="menu-grid">' +
+        '<button id="m-btn-sfx" class="' + (!BB.Audio.isMuted() ? 'active' : '') + '">' + BB.i18n.t(BB.Audio.isMuted() ? 'btn_sfx_off' : 'btn_sfx_on') + '</button>' +
+        '<button id="m-btn-bgm" class="' + (!BB.Audio.isBgmMuted() ? 'active' : '') + '">' + BB.i18n.t(BB.Audio.isBgmMuted() ? 'btn_bgm_off' : 'btn_bgm_on') + '</button>' +
+        '</div><div class="menu-row" style="margin-top:8px;"><span>' + BB.i18n.t('lbl_vol') + ': ' + volPct + '%</span>' +
+        '<input type="range" id="m-audio-vol" min="0" max="100" value="' + volPct + '"></div>' +
+        '<p class="menu-hint">' + BB.i18n.t('lbl_audio_hint') + '</p></div>';
+
+      document.getElementById('m-btn-sfx').addEventListener('click', function () { BB.Audio.toggleMute(); self.renderMenuBody(); });
+      document.getElementById('m-btn-bgm').addEventListener('click', function () { BB.Audio.toggleBgm(); self.renderMenuBody(); });
+      document.getElementById('m-audio-vol').addEventListener('input', function (e) {
+        BB.Audio.setVolume(parseInt(e.target.value, 10) / 100);
+      });
+    } else if (this.menuTab === 'CONTROLS') {
+      var edgeOn = this.input ? this.input.edgeRotateEnabled : true;
+      var curL = BB.i18n.getLang();
+      body.innerHTML =
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_lang') + '</h4>' +
+        '<div class="menu-grid" style="grid-template-columns:repeat(3,1fr);">' +
+        '<button class="' + (curL === 'en' ? 'active' : '') + '" data-lang="en">ENGLISH</button>' +
+        '<button class="' + (curL === 'vi' ? 'active' : '') + '" data-lang="vi">TIẾNG VIỆT</button>' +
+        '<button class="' + (curL === 'zh-CN' ? 'active' : '') + '" data-lang="zh-CN">简体中文</button>' +
+        '</div></div>' +
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_camera') + '</h4>' +
+        '<button id="m-btn-edge" class="' + (edgeOn ? 'active' : '') + '">' + BB.i18n.t(edgeOn ? 'btn_edge_on' : 'btn_edge_off') + '</button>' +
+        '<div style="margin-top:8px;">' + BB.i18n.t('controls_html') + '</div></div>';
+
+      var lBtns = body.querySelectorAll('[data-lang]');
+      for (var lb = 0; lb < lBtns.length; lb++) {
+        lBtns[lb].addEventListener('click', function () {
+          BB.i18n.setLang(this.dataset.lang); BB.Audio.playClick(); self.renderMenuModal(); self.refreshAllUI();
+        });
+      }
+      document.getElementById('m-btn-edge').addEventListener('click', function () {
+        if (self.input) self.input.edgeRotateEnabled = !self.input.edgeRotateEnabled;
+        BB.Audio.playClick();
+        self.renderMenuBody();
+      });
+    } else {
+      body.innerHTML =
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_match') + '</h4>' +
+        '<div class="menu-grid">' +
+        '<button id="m-btn-fb">' + BB.i18n.t('btn_fleet_builder') + '</button>' +
+        '<button id="m-btn-newmap">' + BB.i18n.t('btn_new_map') + '</button>' +
+        '<button id="m-btn-island">' + BB.i18n.t('btn_island_cam') + '</button>' +
+        '<button id="m-btn-fleetcam">' + BB.i18n.t('btn_reset_cam') + '</button>' +
+        '</div>' +
+        '<p class="menu-hint">MAP SEED: ' + (this.state ? this.state.map.seed : '--') + ' // VERSION: ' + BB.VERSION + '</p></div>';
+
+      document.getElementById('m-btn-fb').addEventListener('click', function () {
+        self.closeMenu(); self.initMatch(BB.randomSeedCode(), self.state ? self.state.mode : 'SKIRMISH', 'FLEET_BUILDER');
+      });
+      document.getElementById('m-btn-newmap').addEventListener('click', function () { self.closeMenu(); self.onNewSeedMap(); });
+      document.getElementById('m-btn-island').addEventListener('click', function () {
+        self.closeMenu();
+        var isls = self.state.map.islands;
+        if (isls.length > 0) {
+          var best = isls[0];
+          for (var ii = 1; ii < isls.length; ii++) if (isls[ii].cells.length > best.cells.length) best = isls[ii];
+          var tgt = best.props.houses[0] || { x: best.cx, z: best.cz };
+          self.renderer.flyTo(tgt.x, tgt.z, 9.5, 0.50, false, 0.55);
+        }
+      });
+      document.getElementById('m-btn-fleetcam').addEventListener('click', function () { self.closeMenu(); self.onResetFleetCam(); });
+    }
   };
 
-  BB.UIController.prototype.openModal = function (mode) {
-    this.modalMode = mode;
-    BB.Audio.playClick();
-    this.dom.modalTitle.textContent = BB.i18n.t(mode === 'ARCH' ? 'modal_arch_title' : 'modal_help_title');
-    this.dom.btnModalClose.textContent = BB.i18n.t('modal_close');
-    this.dom.modalContent.innerHTML = BB.i18n.t(mode === 'ARCH' ? 'arch_html' : 'help_html');
-    this.dom.modalBackdrop.classList.remove('hidden');
+  BB.UIController.prototype.renderFleetBuilder = function () {
+    var self = this;
+    var showFb = this.state && this.state.phase === 'FLEET_BUILDER';
+    this.dom.fleetBackdrop.classList.toggle('hidden', !showFb);
+    if (!showFb) return;
+
+    var draft = this.state.drafts.BLUE;
+    var catalogHtml = '';
+    for (var c = 0; c < BB.CLASS_ORDER.length; c++) {
+      var cls = BB.CLASSES[BB.CLASS_ORDER[c]];
+      var vKeys = Object.keys(cls.variants);
+      for (var vi = 0; vi < vKeys.length; vi++) {
+        var v = cls.variants[vKeys[vi]];
+        catalogHtml += '<button class="fb-card" data-vid="' + v.id + '">' +
+          '<div class="fb-c-top"><span>' + cls.code + ' · ' + BB.i18n.t(v.nameKey) + '</span><span>' + cls.sectionSpecs.length + ' COMP</span></div>' +
+          '<div class="fb-c-role">' + BB.i18n.t(v.roleKey) + '</div></button>';
+      }
+    }
+
+    var rosterHtml = '';
+    for (var r = 0; r < draft.length; r++) {
+      var dv = BB.getVariant(draft[r]);
+      rosterHtml += '<div class="fb-slot"><span>[' + (r + 1) + '] ' + dv.classId + ' · ' + BB.i18n.t(dv.nameKey) + '</span>' +
+        '<button class="fb-rem" data-idx="' + r + '">×</button></div>';
+    }
+
+    this.dom.fleetContent.innerHTML =
+      '<div class="fb-header"><span>' + BB.i18n.t('fb_title') + '</span>' +
+      '<div class="fb-modes">' +
+      '<button id="fb-mode-bot" class="' + (this.state.mode === 'SKIRMISH' ? 'active' : '') + '">' + BB.i18n.t('fb_mode_skirmish') + '</button>' +
+      '<button id="fb-mode-hot" class="' + (this.state.mode === 'HOTSEAT' ? 'active' : '') + '">' + BB.i18n.t('fb_mode_hotseat') + '</button>' +
+      '</div></div>' +
+      '<div class="fb-cols"><div class="fb-catalog">' + catalogHtml + '</div>' +
+      '<div class="fb-side"><div class="fb-count">' + BB.i18n.t('fb_roster_count', { n: draft.length }) + '</div>' +
+      '<div class="fb-roster">' + rosterHtml + '</div>' +
+      '<div class="fb-actions">' +
+      '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
+      '<button id="fb-quick">' + BB.i18n.t('fb_clear_quick') + '</button>' +
+      '<button id="fb-deploy" class="btn-primary">' + BB.i18n.t('fb_deploy_btn') + '</button>' +
+      '</div></div></div>';
+
+    document.getElementById('fb-mode-bot').addEventListener('click', function () {
+      self.state.mode = 'SKIRMISH'; BB.Audio.playClick(); self.renderFleetBuilder();
+    });
+    document.getElementById('fb-mode-hot').addEventListener('click', function () {
+      self.state.mode = 'HOTSEAT'; BB.Audio.playClick(); self.renderFleetBuilder();
+    });
+    var cards = this.dom.fleetContent.querySelectorAll('.fb-card');
+    for (var i = 0; i < cards.length; i++) {
+      cards[i].addEventListener('click', function () {
+        if (BB.BattleState.addToDraft(self.state, 'BLUE', this.dataset.vid)) {
+          BB.Audio.playSelect();
+          self.renderFleetBuilder();
+        }
+      });
+    }
+    var rems = this.dom.fleetContent.querySelectorAll('.fb-rem');
+    for (var j = 0; j < rems.length; j++) {
+      rems[j].addEventListener('click', function () {
+        if (BB.BattleState.removeFromDraft(self.state, 'BLUE', parseInt(this.dataset.idx, 10))) {
+          BB.Audio.playClick();
+          self.renderFleetBuilder();
+        }
+      });
+    }
+    document.getElementById('fb-preset').addEventListener('click', function () {
+      self.state.drafts.BLUE = BB.BattleState.DEFAULT_BLUE_DRAFT.slice();
+      BB.Audio.playClick();
+      self.renderFleetBuilder();
+    });
+    document.getElementById('fb-deploy').addEventListener('click', function () {
+      BB.BattleState.finalizeDraftsAndDeploy(self.state, 'DEPLOY');
+      self.selectedShipId = self.state.shipOrder.BLUE[0];
+      self.commandMode = 'DEPLOY';
+      self.syncSanitizedView();
+      var s0 = self.state.ships[self.selectedShipId];
+      if (s0) self.renderer.flyTo(s0.x, s0.z - 12, 46.0, 0.76, false, 0.0);
+      BB.Audio.playSelect();
+      self.refreshAllUI();
+    });
+    document.getElementById('fb-quick').addEventListener('click', function () {
+      BB.BattleState.finalizeDraftsAndDeploy(self.state, 'BATTLE');
+      BB.Audio.setBgmMode('battle');
+      self.selectedShipId = self.state.shipOrder.BLUE[0];
+      self.commandMode = 'ATTACK';
+      self.syncSanitizedView();
+      var s0 = self.state.ships[self.selectedShipId];
+      if (s0) self.renderer.flyTo(s0.x, s0.z - 12, 46.0, 0.76, false, 0.0);
+      BB.Audio.playSelect();
+      self.refreshAllUI();
+    });
   };
 
-  BB.UIController.prototype.closeModal = function () {
-    this.modalMode = null;
-    this.dom.modalBackdrop.classList.add('hidden');
+  BB.UIController.prototype.renderHandoffOrVictory = function () {
+    var self = this;
+    var show = this.state && (!!this.state.handoffPending || this.state.phase === 'GAME_OVER');
+    this.dom.handoffBackdrop.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    if (this.state.phase === 'GAME_OVER') {
+      this.dom.handoffContent.innerHTML =
+        '<h3>' + BB.i18n.t('win_title') + '</h3>' +
+        '<p>' + BB.i18n.t('win_desc', { winner: this.state.winner }) + '</p>' +
+        '<button id="btn-ho-new" class="btn-primary">' + BB.i18n.t('win_new_match') + '</button>';
+      document.getElementById('btn-ho-new').addEventListener('click', function () {
+        self.initMatch(BB.randomSeedCode(), self.state.mode, 'FLEET_BUILDER');
+      });
+    } else {
+      var side = this.state.handoffPending;
+      this.dom.handoffContent.innerHTML =
+        '<h3>' + BB.i18n.t('handoff_title') + '</h3>' +
+        '<p>' + BB.i18n.t('handoff_desc', { side: side }) + '</p>' +
+        '<button id="btn-ho-ready" class="btn-primary">' + BB.i18n.t('handoff_btn', { side: side }) + '</button>';
+      document.getElementById('btn-ho-ready').addEventListener('click', function () {
+        self.state.handoffPending = null;
+        if (self.state.phase === 'DEPLOY') self.commandMode = 'DEPLOY';
+        var first = BB.BattleState.getSideShips(self.state, side).filter(function (s) { return !s.sunk; })[0];
+        if (first) {
+          self.selectedShipId = first.id;
+          self.renderer.flyTo(first.x, first.z, 46.0, 0.76, true, 0.0);
+        }
+        self.syncSanitizedView();
+        self.recomputeSelectedCone();
+        self.refreshAllUI();
+      });
+    }
+  };
+
+  BB.UIController.prototype.refreshAllUI = function () {
+    if (!this.state) return;
+    var self = this;
+
+    // Top bar compact telemetry
+    if (this.state.phase === 'BATTLE') {
+      this.dom.phasePill.textContent = BB.i18n.t('phase_BATTLE', { turn: this.state.turn, side: this.state.activeSide });
+    } else if (this.state.phase === 'GAME_OVER') {
+      this.dom.phasePill.textContent = BB.i18n.t('phase_GAME_OVER', { winner: this.state.winner });
+    } else {
+      this.dom.phasePill.textContent = BB.i18n.t('phase_' + this.state.phase);
+    }
+
+    var sat = this.state.satellite[this.state.activeSide];
+    this.dom.btnSatHud.textContent = BB.i18n.t('btn_sat_hud', { charges: sat ? sat.charges : 0 });
+    this.dom.btnSatHud.disabled = this.state.phase !== 'BATTLE' || !sat || sat.charges <= 0 || sat.cooldown > 0;
+    this.dom.btnSatHud.classList.toggle('active', this.commandMode === 'SATELLITE');
+    this.dom.btnLogToggle.textContent = BB.i18n.t('btn_log');
+    this.dom.btnMenu.textContent = BB.i18n.t('btn_menu');
+    this.dom.btnEndTurn.textContent = BB.i18n.t(this.state.phase === 'DEPLOY' ? 'btn_launch_battle' : 'btn_end_turn');
+
+    // Secret deployment thin banner
+    var showDeploy = this.state.phase === 'DEPLOY' && !this.state.handoffPending;
+    this.dom.deployBanner.classList.toggle('hidden', !showDeploy);
+    if (showDeploy) this.dom.deployBanner.textContent = BB.i18n.t('deploy_banner', { side: this.state.activeSide });
+
+    // Minimalist Bottom Tactical Dock
+    var showDock = (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') && !this.state.handoffPending;
+    this.dom.bottomDock.classList.toggle('hidden', !showDock);
+    if (showDock) {
+      var myShips = BB.BattleState.getSideShips(this.state, this.state.activeSide);
+      var fHtml = '';
+      for (var i = 0; i < myShips.length; i++) {
+        var s = myShips[i];
+        var tot = BB.getShipTotalHp(s);
+        var cls = 'dock-chip' + (s.id === this.selectedShipId ? ' active' : '') + (s.sunk ? ' sunk' : '');
+        fHtml += '<button class="' + cls + '" data-sid="' + s.id + '">' +
+          '<span>' + s.callsign + '</span>' +
+          '<span class="dc-hp">' + (s.sunk ? 'SUNK' : (tot.intactCount + '/' + tot.totalCount)) + '</span></button>';
+      }
+      this.dom.fleetStrip.innerHTML = fHtml;
+      var fBtns = this.dom.fleetStrip.querySelectorAll('.dock-chip');
+      for (var fb = 0; fb < fBtns.length; fb++) {
+        fBtns[fb].addEventListener('click', function () { self.selectShip(this.dataset.sid, false); });
+      }
+
+      // Command Bar for selected friendly ship
+      var sel = this.selectedShipId && this.state.ships[this.selectedShipId];
+      if (sel && !sel.sunk && sel.side === this.state.activeSide) {
+        var vDef = BB.getVariant(sel.variantId);
+        var cHtml = '';
+        if (this.state.phase === 'BATTLE') {
+          cHtml += '<button id="cmd-move" class="' + (this.commandMode === 'MOVE' ? 'active' : '') + '" ' + (sel.hasMoved ? 'disabled' : '') + '>' + BB.i18n.t('mode_MOVE') + '</button>';
+          for (var wi = 0; wi < vDef.weapons.length; wi++) {
+            var wid = vDef.weapons[wi];
+            var wDef = BB.WEAPONS[wid];
+            var ws = sel.weaponStates[wid];
+            var wLbl = BB.i18n.t(wDef.nameKey) + (ws && ws.ammo >= 0 ? ' [' + ws.ammo + ']' : '');
+            var isArm = this.commandMode === 'ATTACK' && sel.selectedWeaponId === wid;
+            cHtml += '<button class="cmd-wpn ' + (isArm ? 'active' : '') + '" data-wid="' + wid + '" ' + (sel.hasFired || (ws && (ws.ammo === 0 || ws.cooldown > 0)) ? 'disabled' : '') + '>' + wLbl + '</button>';
+          }
+          if (!sel.submerged) {
+            cHtml += '<button id="cmd-radar" class="' + (this.commandMode === 'RADAR' ? 'active' : '') + '" ' + (sel.hasScanned ? 'disabled' : '') + '>' + BB.i18n.t('mode_RADAR') + '</button>';
+          }
+          cHtml += '<button id="cmd-sonar" ' + (sel.hasScanned ? 'disabled' : '') + '>' + BB.i18n.t('act_sonar') + '</button>';
+          cHtml += '<button id="cmd-emcon" class="' + (sel.emconSilent ? 'active' : '') + '">' + BB.i18n.t(sel.emconSilent ? 'act_emcon_on' : 'act_emcon_off') + '</button>';
+          if (BB.CLASSES[sel.classId].canSubmerge) {
+            cHtml += '<button id="cmd-sub" class="' + (sel.submerged ? 'active' : '') + '">' + BB.i18n.t(sel.submerged ? 'act_sub_down' : 'act_sub_up') + '</button>';
+          }
+        }
+        cHtml += '<button id="cmd-z">[Z]</button><button id="cmd-x">[X]</button>';
+        this.dom.commandBar.innerHTML = cHtml;
+
+        var bMv = document.getElementById('cmd-move');
+        if (bMv) bMv.addEventListener('click', function () { BB.Audio.playClick(); self.commandMode = 'MOVE'; self.recomputeSelectedCone(); self.refreshAllUI(); });
+        var wBtns = this.dom.commandBar.querySelectorAll('.cmd-wpn');
+        for (var wb = 0; wb < wBtns.length; wb++) {
+          wBtns[wb].addEventListener('click', function () {
+            BB.Audio.playSelect();
+            BB.BattleState.selectWeapon(self.state, sel.id, this.dataset.wid);
+            self.commandMode = 'ATTACK';
+            self.recomputeSelectedCone();
+            self.refreshAllUI();
+          });
+        }
+        var bRd = document.getElementById('cmd-radar');
+        if (bRd) bRd.addEventListener('click', function () {
+          BB.Audio.playClick(); self.commandMode = 'RADAR'; self.recomputeSelectedCone(); self.refreshAllUI();
+        });
+        var bSn = document.getElementById('cmd-sonar');
+        if (bSn) bSn.addEventListener('click', function () {
+          var sr = BB.BattleState.activateSonarPing(self.state, sel.id);
+          if (sr.ok) { BB.Audio.playSonarPing(); self.pushLog(BB.i18n.t('log_sonar', { callsign: sel.callsign })); self.syncSanitizedView(); self.refreshAllUI(); }
+        });
+        var bEm = document.getElementById('cmd-emcon');
+        if (bEm) bEm.addEventListener('click', function () {
+          BB.BattleState.toggleEmcon(self.state, sel.id); BB.Audio.playClick(); self.syncSanitizedView(); self.recomputeSelectedCone(); self.refreshAllUI();
+        });
+        var bSb = document.getElementById('cmd-sub');
+        if (bSb) bSb.addEventListener('click', function () {
+          BB.BattleState.toggleSubmerge(self.state, sel.id); BB.Audio.playMoveEngine('SS'); self.syncSanitizedView(); self.recomputeSelectedCone(); self.refreshAllUI();
+        });
+        document.getElementById('cmd-z').addEventListener('click', function () { self.onZoomCloseUp(); });
+        document.getElementById('cmd-x').addEventListener('click', function () { self.onZoomStrategic(); });
+      } else {
+        this.dom.commandBar.innerHTML = '';
+      }
+    }
+
+    this.renderFleetBuilder();
+    this.renderHandoffOrVictory();
+    this.tickUpdate();
   };
 
   BB.UIController.prototype.tickUpdate = function () {
@@ -365,180 +826,8 @@
     var tier = this.renderer.getSemanticZoomTier();
     if (tier !== this.lastZoomTier) {
       this.lastZoomTier = tier;
-      var key = tier === 'CLOSEUP' ? 'zoom_closeup' : (tier === 'TACTICAL' ? 'zoom_tactical' : 'zoom_strategic');
-      this.dom.zoomBadge.textContent = BB.i18n.t(key);
+      var k = tier === 'CLOSEUP' ? 'zoom_closeup' : (tier === 'TACTICAL' ? 'zoom_tactical' : 'zoom_strategic');
+      this.dom.zoomPill.textContent = BB.i18n.t(k);
     }
-  };
-
-  BB.UIController.prototype.refreshButtonsOnly = function () {
-    this.dom.btnNewMap.textContent = BB.i18n.t('btn_new_map');
-    this.dom.btnArch.textContent = BB.i18n.t('btn_arch_spec');
-    this.dom.btnHelp.textContent = BB.i18n.t('btn_controls');
-    this.dom.btnEndTurn.textContent = BB.i18n.t('btn_end_turn');
-    this.dom.lblFleetTitle.textContent = BB.i18n.t('panel_fleet');
-    this.dom.lblInspectorTitle.textContent = BB.i18n.t('panel_inspector');
-    this.dom.lblLogTitle.textContent = BB.i18n.t('panel_log');
-    this.dom.btnGrid.textContent = BB.i18n.t(this.renderer.showGrid ? 'btn_grid_on' : 'btn_grid_off');
-    this.dom.btnGrid.classList.toggle('active', this.renderer.showGrid);
-    this.dom.btnAscii.textContent = BB.i18n.t('btn_ascii_prefix') + this.renderer.density;
-    this.dom.btnPalette.textContent = BB.i18n.t(this.renderer.accentMode ? 'btn_palette_color' : 'btn_palette_mono');
-    this.dom.btnWeather.textContent = BB.i18n.t(this.renderer.showWeather ? 'btn_weather_on' : 'btn_weather_off');
-    this.dom.btnWeather.classList.toggle('active', this.renderer.showWeather);
-    this.dom.btnSfx.textContent = BB.i18n.t(BB.Audio.isMuted() ? 'btn_sfx_off' : 'btn_sfx_on');
-    this.dom.btnIslandCam.textContent = BB.i18n.t('btn_island_cam');
-    this.dom.btnResetCam.textContent = BB.i18n.t('btn_reset_cam');
-  };
-
-  BB.UIController.prototype.renderRoster = function () {
-    var self = this;
-    var ships = BB.SandboxState.getPlayerShips(this.state);
-    var html = '';
-    for (var i = 0; i < ships.length; i++) {
-      var s = ships[i];
-      var sel = s.id === this.selectedShipId ? 'active' : '';
-      html += '<button class="roster-chip ' + sel + '" data-sid="' + s.id + '">' +
-        '<span>[' + (i + 1) + '] ' + s.callsign + '</span>' +
-        '<span class="chip-cls">' + s.classId + '</span></button>';
-    }
-    this.dom.fleetStrip.innerHTML = html;
-    var chips = this.dom.fleetStrip.querySelectorAll('.roster-chip');
-    for (var c = 0; c < chips.length; c++) {
-      chips[c].addEventListener('click', function () {
-        self.selectShip(this.dataset.sid, false);
-      });
-    }
-  };
-
-  BB.UIController.prototype.renderInspector = function () {
-    var self = this;
-    if (!this.state || !this.selectedShipId || !this.state.ships[this.selectedShipId]) {
-      this.dom.inspectorCoord.textContent = '--';
-      this.dom.inspectorBody.innerHTML = '<div class="dim-note">Left-Click a ship or press [1]-[6].</div>';
-      return;
-    }
-
-    var s = this.state.ships[this.selectedShipId];
-    var v = BB.getVariant(s.variantId);
-    var spd = BB.getEffectiveSpeed(s);
-    var rdrRange = BB.getEffectiveRadarRange(s);
-    this.dom.inspectorCoord.textContent = BB.formatCoord(s.x, s.z);
-
-    var html = '';
-    html += '<div class="ins-row"><span class="ins-lbl">' + BB.i18n.t('lbl_class_variant') + '</span><span class="ins-val">' + s.callsign + ' · ' + BB.i18n.t(v.nameKey) + '</span></div>';
-    html += '<div class="ins-row"><span class="ins-lbl">' + BB.i18n.t('lbl_heading_speed') + '</span><span class="ins-val">' + BB.formatBearing(BB.headingToBearingDeg(s.heading)) + ' // ' + BB.formatKm(spd) + '</span></div>';
-
-    // Modular Hull Sections (interactive test controls for M1 close-up & nameplate states)
-    html += '<div class="sub-head">' + BB.i18n.t('lbl_hull_sections') + '</div>';
-    html += '<div class="sec-grid">';
-    var secLabels = { BOW: 'sec_bow', MIDSHIP: 'sec_mid', STERN: 'sec_stern' };
-    for (var si = 0; si < BB.SECTIONS.length; si++) {
-      var sk = BB.SECTIONS[si];
-      var sec = s.sections[sk];
-      var stKey = sec.hp <= 0 ? 'sec_state_dest' : (sec.hp < sec.maxHp * 0.65 ? 'sec_state_dmg' : 'sec_state_ok');
-      var stCls = sec.hp <= 0 ? 'st-dest' : (sec.hp < sec.maxHp * 0.65 ? 'st-dmg' : 'st-ok');
-      html += '<button class="sec-btn ' + stCls + '" data-sec="' + sk + '">' +
-        '<div>' + BB.i18n.t(secLabels[sk]) + '</div>' +
-        '<div>' + sec.hp + '/' + sec.maxHp + ' (' + BB.i18n.t(stKey) + ')</div></button>';
-    }
-    html += '</div>';
-
-    // Weapon & Range Ring Selector
-    html += '<div class="sub-head">' + BB.i18n.t('lbl_weapons') + '</div>';
-    html += '<div class="wpn-list">';
-    for (var wi = 0; wi < v.weapons.length; wi++) {
-      var wid = v.weapons[wi];
-      var wDef = BB.WEAPONS[wid];
-      var effR = BB.getEffectiveWeaponRange(s, wid);
-      var rangeLbl = wDef.tier === BB.WEAPON_TIERS.MAP_WIDE ? BB.i18n.t('tier_MAP_WIDE') : BB.formatKm(effR);
-      var isActive = s.selectedWeaponId === wid;
-      html += '<button class="wpn-btn ' + (isActive ? 'active' : '') + '" data-wid="' + wid + '">' +
-        '<span>' + BB.i18n.t(wDef.nameKey) + '</span>' +
-        '<span class="wpn-meta">' + BB.i18n.t('tier_' + wDef.tier) + ' · ' + rangeLbl + '</span></button>';
-    }
-    html += '</div>';
-
-    // Sensors & EMCON
-    if (s.side === 'PLAYER') {
-      html += '<div class="sub-head">' + BB.i18n.t('lbl_sensors_stance') + ' (' + BB.formatKm(rdrRange) + ' / ' + v.radarArcDeg + '°)</div>';
-      html += '<div class="btn-row">';
-      html += '<button id="btn-ins-radar" class="' + (s.radarActive ? 'active' : '') + '">' + BB.i18n.t(s.radarActive ? 'btn_radar_on' : 'btn_radar_off') + '</button>';
-      html += '<button id="btn-ins-emcon" class="' + (s.emconSilent ? 'active' : '') + '">' + BB.i18n.t(s.emconSilent ? 'btn_emcon_on' : 'btn_emcon_off') + '</button>';
-      if (BB.CLASSES[s.classId].canSubmerge) {
-        html += '<button id="btn-ins-sub" class="' + (s.submerged ? 'active' : '') + '">' + BB.i18n.t(s.submerged ? 'btn_sub_down' : 'btn_sub_up') + '</button>';
-      }
-      html += '</div>';
-    }
-
-    // Semantic Zoom Camera Actions
-    html += '<div class="sub-head">' + BB.i18n.t('lbl_camera_actions') + '</div>';
-    html += '<div class="btn-row">';
-    html += '<button id="btn-ins-close">' + BB.i18n.t('btn_zoom_close') + '</button>';
-    html += '<button id="btn-ins-spin">' + BB.i18n.t('btn_spin_360') + '</button>';
-    html += '<button id="btn-ins-strat">' + BB.i18n.t('btn_zoom_strategic') + '</button>';
-    html += '</div>';
-
-    this.dom.inspectorBody.innerHTML = html;
-
-    // Bind dynamic inspector controls
-    var secBtns = this.dom.inspectorBody.querySelectorAll('.sec-btn');
-    for (var b = 0; b < secBtns.length; b++) {
-      secBtns[b].addEventListener('click', function () {
-        var sk2 = this.dataset.sec;
-        var nextSt = BB.SandboxState.cycleSectionDamage(self.state, s.id, sk2);
-        BB.Audio.playDamageAlert(nextSt === 'DEST');
-        self.recomputeSelectedCone();
-        self.pushLog(BB.i18n.t('log_section', { callsign: s.callsign, sec: sk2, state: nextSt }));
-        self.refreshAllUI();
-      });
-    }
-
-    var wpnBtns = this.dom.inspectorBody.querySelectorAll('.wpn-btn');
-    for (var w = 0; w < wpnBtns.length; w++) {
-      wpnBtns[w].addEventListener('click', function () {
-        BB.Audio.playSelect();
-        BB.SandboxState.selectWeapon(self.state, s.id, this.dataset.wid);
-        self.refreshAllUI();
-      });
-    }
-
-    var bRdr = document.getElementById('btn-ins-radar');
-    if (bRdr) bRdr.addEventListener('click', function () {
-      var st = BB.SandboxState.toggleRadar(self.state, s.id);
-      BB.Audio.playRadarSweep(st);
-      self.recomputeSelectedCone();
-      self.pushLog(BB.i18n.t('log_radar', { callsign: s.callsign, state: st ? 'ON' : 'OFF' }));
-      self.refreshAllUI();
-    });
-
-    var bEm = document.getElementById('btn-ins-emcon');
-    if (bEm) bEm.addEventListener('click', function () {
-      var st = BB.SandboxState.toggleEmcon(self.state, s.id);
-      BB.Audio.playSonarPing();
-      self.recomputeSelectedCone();
-      self.pushLog(BB.i18n.t('log_emcon', { callsign: s.callsign, state: st ? 'SILENT' : 'OPEN' }));
-      self.refreshAllUI();
-    });
-
-    var bSub = document.getElementById('btn-ins-sub');
-    if (bSub) bSub.addEventListener('click', function () {
-      var st = BB.SandboxState.toggleSubmerge(self.state, s.id);
-      BB.Audio.playMoveEngine('SS');
-      self.recomputeSelectedCone();
-      self.pushLog(BB.i18n.t('log_sub', { callsign: s.callsign, state: st ? 'SUBMERGED' : 'SURFACED' }));
-      self.refreshAllUI();
-    });
-
-    document.getElementById('btn-ins-close').addEventListener('click', function () { self.onZoomCloseUp(); });
-    document.getElementById('btn-ins-spin').addEventListener('click', function () { self.onToggleSpin360(); });
-    document.getElementById('btn-ins-strat').addEventListener('click', function () { self.onZoomStrategic(); });
-  };
-
-  BB.UIController.prototype.refreshAllUI = function () {
-    if (!this.state) return;
-    this.dom.seedBadge.textContent = BB.i18n.t('seed_label') + ': ' + this.state.map.seed;
-    this.refreshButtonsOnly();
-    this.renderRoster();
-    this.renderInspector();
-    this.tickUpdate();
   };
 })(window.BB = window.BB || {});
