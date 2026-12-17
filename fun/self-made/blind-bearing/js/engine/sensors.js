@@ -6,6 +6,87 @@
   }
 
   BB.Sensors = {
+    isPointObservedBySide: function (state, side, tx, tz, opts) {
+      if (!state || !state.map) return { observed: false };
+      var o = opts || {};
+      var underwater = !!o.underwater;
+      var airborne = !!o.airborne;
+      var intel = state.intel[side];
+
+      // 1. Satellite, Carrier Air Recon & CAP zones (surface & airborne only, never underwater)
+      if (!underwater && intel) {
+        var sat = intel.satelliteZones || [];
+        for (var sz = 0; sz < sat.length; sz++) {
+          var z1 = sat[sz];
+          var wx1 = BB.MapGenerator.getWeatherAt(state.map, tx, tz);
+          var r1 = airborne ? z1.radius * 1.15 : (wx1 === BB.WEATHER.FOG ? z1.radius * 0.65 : z1.radius);
+          if (BB.dist(z1.x, z1.z, tx, tz) <= r1) return { observed: true, by: 'SATELLITE' };
+        }
+        var rec = intel.reconZones || [];
+        for (var rz = 0; rz < rec.length; rz++) {
+          var z2 = rec[rz];
+          var wx2 = BB.MapGenerator.getWeatherAt(state.map, tx, tz);
+          var r2 = airborne ? z2.radius * 1.10 : (wx2 === BB.WEATHER.FOG ? z2.radius * 0.45 : z2.radius);
+          if (BB.dist(z2.x, z2.z, tx, tz) <= r2) return { observed: true, by: 'AIR_RECON' };
+        }
+        var cap = intel.capZones || [];
+        for (var cz = 0; cz < cap.length; cz++) {
+          var z3 = cap[cz];
+          if (BB.dist(z3.x, z3.z, tx, tz) <= z3.radius) return { observed: true, by: 'CAP' };
+        }
+      }
+
+      // 2. Friendly ship sensors (Visual, Directional Radar, Active Sonar)
+      var keys = Object.keys(state.ships);
+      var pWx = BB.MapGenerator.getWeatherAt(state.map, tx, tz);
+      for (var i = 0; i < keys.length; i++) {
+        var fs = state.ships[keys[i]];
+        if (fs.side !== side || fs.sunk) continue;
+        var fVar = BB.getVariant(fs.variantId);
+        var fWx = BB.MapGenerator.getWeatherAt(state.map, fs.x, fs.z);
+        var d = BB.dist(fs.x, fs.z, tx, tz);
+
+        // Visual
+        if (!underwater) {
+          var visR = (fVar.visualRange || 14) * (airborne ? 1.45 : 1.0);
+          if (!airborne && (fWx === BB.WEATHER.FOG || pWx === BB.WEATHER.FOG)) visR *= 0.30;
+          else if (!airborne && (fWx === BB.WEATHER.STORM || pWx === BB.WEATHER.STORM)) visR *= 0.70;
+          if (d <= visR) {
+            if (airborne || BB.MapGenerator.checkLoS(state.map, fs.x, fs.z, tx, tz, BB.LOS_BLOCK_HEIGHT).clear) {
+              return { observed: true, by: 'VISUAL' };
+            }
+          }
+        }
+
+        // Directional Radar Cone (detects surface ships & high-flying missiles/air within cone; high-flying ignores terrain LoS near peaks unless clipped low)
+        if (fs.radarActive && !fs.submerged && !underwater) {
+          var rdrMax = BB.getEffectiveRadarRange(fs);
+          if (fWx === BB.WEATHER.STORM) rdrMax *= 0.78;
+          if (airborne) rdrMax *= 1.15;
+          var halfArc = BB.degToRad((fVar.radarArcDeg || 80) * 0.5);
+          if (d <= rdrMax) {
+            var angTo = Math.atan2(tz - fs.z, tx - fs.x);
+            if (Math.abs(BB.angleDiff(fs.radarYaw, angTo)) <= halfArc) {
+              if (airborne || BB.MapGenerator.checkLoS(state.map, fs.x, fs.z, tx, tz, BB.LOS_BLOCK_HEIGHT).clear) {
+                return { observed: true, by: 'RADAR' };
+              }
+            }
+          }
+        }
+
+        // Active Sonar Ping (detects underwater & surface contacts in ping radius)
+        if (fs.sonarActiveThisTurn) {
+          var sonMax = BB.getEffectiveSonarRange(fs);
+          if (fWx === BB.WEATHER.STORM) sonMax *= 0.85;
+          if (d <= sonMax && BB.MapGenerator.checkLoS(state.map, fs.x, fs.z, tx, tz, 0.25).clear) {
+            return { observed: true, by: 'SONAR' };
+          }
+        }
+      }
+
+      return { observed: false };
+    },
+
     recomputeVisibility: function (state, side) {
       if (!state || !state.map) return;
       var foeSide = otherSide(side);
@@ -22,7 +103,6 @@
         else if (s.side === foeSide) foes.push(s);
       }
 
-      // Check ship sensors: Direct Visual, Directional Radar Cone, Active Sonar
       for (var f = 0; f < friendly.length; f++) {
         var fs = friendly[f];
         var fVar = BB.getVariant(fs.variantId);
@@ -40,7 +120,6 @@
           var d = BB.dist(fs.x, fs.z, es.x, es.z);
           var eWx = BB.MapGenerator.getWeatherAt(state.map, es.x, es.z);
 
-          // 1. Direct Visual Sightline (blocked by islands, drastically reduced by FOG)
           if (!es.submerged) {
             var visRange = fVar.visualRange || 14;
             if (fWx === BB.WEATHER.FOG || eWx === BB.WEATHER.FOG) visRange *= 0.30;
@@ -53,7 +132,6 @@
             }
           }
 
-          // 2. Directional Radar Cone (blocked by islands, ineffective vs submerged Subs)
           if (fs.radarActive && !fs.submerged && !es.submerged) {
             var effRdr = rdrMax * (eVar.signature || 1.0);
             if (d <= effRdr) {
@@ -67,7 +145,6 @@
             }
           }
 
-          // 3. Active Sonar Ping (detects submerged Subs & mines within range when sonar pinged)
           if (fs.sonarActiveThisTurn && d <= sonMax) {
             if (BB.MapGenerator.checkLoS(state.map, fs.x, fs.z, es.x, es.z, 0.25).clear) {
               visShips[es.id] = 'SONAR';
@@ -76,7 +153,6 @@
           }
         }
 
-        // Detect Sea Mines using Sonar or close hull proximity
         for (var m = 0; m < state.mines.length; m++) {
           var mine = state.mines[m];
           if (mine.side === side) {
@@ -92,9 +168,9 @@
         }
       }
 
-      // 4. Active Carrier Aerial Recon & Orbital Satellite Zones
+      // Active Aerial Recon, Orbital Satellite & CAP Fighter Patrol Zones
       var intel = state.intel[side];
-      var zones = (intel.reconZones || []).concat(intel.satelliteZones || []);
+      var zones = (intel.reconZones || []).concat(intel.satelliteZones || []).concat(intel.capZones || []);
       for (var z = 0; z < zones.length; z++) {
         var zn = zones[z];
         for (var e2 = 0; e2 < foes.length; e2++) {
@@ -104,12 +180,12 @@
           var rEff = zn.radius;
           if (eWx2 === BB.WEATHER.FOG) rEff *= (zn.isSatellite ? 0.65 : 0.45);
           if (BB.dist(zn.x, zn.z, es2.x, es2.z) <= rEff) {
-            visShips[es2.id] = zn.isSatellite ? 'SATELLITE' : 'AIR_RECON';
+            visShips[es2.id] = zn.isSatellite ? 'SATELLITE' : (zn.isCap ? 'CAP' : 'AIR_RECON');
           }
         }
       }
 
-      // 5. Update Last Known Position (LKP) Ghosts
+      // Update Last Known Position (LKP) Ghosts
       for (var e3 = 0; e3 < foes.length; e3++) {
         var foe = foes[e3];
         if (visShips[foe.id]) {
@@ -134,14 +210,12 @@
       intel.visibleMineIds = visMines;
     },
 
-    // Emit vague ESM Bearing Line (direction vector only, NEVER exact coordinates!) to opposing listeners
     emitEsmBearing: function (state, emitterShip, kind) {
       if (!state || !emitterShip) return;
       var foeSide = otherSide(emitterShip.side);
       var foeIntel = state.intel[foeSide];
       if (!foeIntel) return;
 
-      // Pick nearest sensor-equipped enemy ship as listener
       var listener = null;
       var bestD = Infinity;
       var shipKeys = Object.keys(state.ships);
@@ -155,7 +229,7 @@
 
       var trueAng = Math.atan2(emitterShip.z - listener.z, emitterShip.x - listener.x);
       var seedHash = BB.hashSeed(state.map.seed + ':' + state.turn + ':' + emitterShip.id + ':' + kind);
-      var jitter = (((seedHash % 1000) / 1000) - 0.5) * BB.degToRad(7.0); // +/- 3.5 deg ESM inaccuracy
+      var jitter = (((seedHash % 1000) / 1000) - 0.5) * BB.degToRad(7.0);
       var estAng = trueAng + jitter;
 
       foeIntel.bearingClues.push({
@@ -170,7 +244,6 @@
       });
     },
 
-    // Incoming cruise missile bearing clue pointing FROM target back toward launch corridor (stealth sub safe)
     emitIncomingMissileBearing: function (state, attackerShip, tx, tz) {
       if (!state || !attackerShip) return;
       var foeSide = otherSide(attackerShip.side);
@@ -199,12 +272,16 @@
       if (!intel) return;
       intel.reconZones = (intel.reconZones || []).filter(function (z) { return state.turn - z.turn < 1; });
       intel.satelliteZones = (intel.satelliteZones || []).filter(function (z) { return state.turn - z.turn < 2; });
+      intel.capZones = (intel.capZones || []).filter(function (z) { return state.turn - z.turn < 2; });
       intel.bearingClues = (intel.bearingClues || []).filter(function (c) { return state.turn - c.turn < 2; });
+      intel.observedTrajectories = (intel.observedTrajectories || []).filter(function (t) { return state.turn - t.turn < 2; });
     },
 
     // Zero-Maphacking: Strictly strips ALL hidden enemy coordinates & mines before passing to AI, Renderer, or Net Client
     sanitizeStateForSide: function (state, side) {
       var intel = state.intel[side];
+      var foeSide = otherSide(side);
+      var foeIntel = state.intel[foeSide];
       var visShips = {};
       var shipKeys = Object.keys(state.ships);
       for (var i = 0; i < shipKeys.length; i++) {
@@ -240,6 +317,26 @@
         }
       }
 
+      // Friendly CAP patrols + any opposing CAP patrol observed inside our sensors (without leaking hidden carrier pos!)
+      var visibleCaps = [];
+      var ownCaps = intel.capZones || [];
+      for (var oc = 0; oc < ownCaps.length; oc++) visibleCaps.push(ownCaps[oc]);
+      var foeCaps = (foeIntel && foeIntel.capZones) || [];
+      for (var fc = 0; fc < foeCaps.length; fc++) {
+        var fCap = foeCaps[fc];
+        if (BB.Sensors.isPointObservedBySide(state, side, fCap.x, fCap.z, { airborne: true }).observed) {
+          visibleCaps.push({
+            id: fCap.id,
+            side: fCap.side,
+            x: fCap.x,
+            z: fCap.z,
+            radius: fCap.radius,
+            turn: fCap.turn,
+            isCap: true
+          });
+        }
+      }
+
       return {
         version: state.version,
         phase: state.phase,
@@ -255,6 +352,8 @@
         bearingClues: intel.bearingClues || [],
         reconZones: intel.reconZones || [],
         satelliteZones: intel.satelliteZones || [],
+        capZones: visibleCaps,
+        observedTrajectories: intel.observedTrajectories || [],
         satellite: state.satellite[side],
         fxEvents: state.fxEvents || [],
         dirty: state.dirty

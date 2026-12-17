@@ -30,7 +30,6 @@
         return overkill;
       }
 
-      // 1. Direct compartment impact + adjacent compartment blast splash
       var overkill = damageSlot(hitIdx, rawDamage);
       var splashDmg = Math.round(rawDamage * sp);
       if (splashDmg > 0) {
@@ -38,7 +37,6 @@
         overkill += Math.round(damageSlot(hitIdx + 1, splashDmg) * 0.5);
       }
 
-      // 2. Overkill cascade so lethal anti-ship missiles/broadsides destroy tiny 2-section vessels cleanly in 1 hit
       var pass = 0;
       while (overkill > 4 && pass < n) {
         pass++;
@@ -113,10 +111,20 @@
 
       attacker.hasFired = true;
       var aimAng = Math.atan2(tz - attacker.z, tx - attacker.x);
-      attacker.turretYaw = aimAng;
-      attacker.turretAimTargetYaw = aimAng;
+      if (wpn.turreted) {
+        attacker.turretYaw = aimAng;
+        attacker.turretAimTargetYaw = aimAng;
+      }
 
       var foeSide = attacker.side === 'BLUE' ? 'RED' : 'BLUE';
+      var projKind = wpn.projectileKind || 'SHELL';
+      var isUnder = projKind === 'TORPEDO' || projKind === 'MINE';
+      var isAir = projKind === 'MISSILE' || projKind === 'AIR_STRIKE' || projKind === 'AIR_CAP';
+      var durationMs = projKind === 'AIR_STRIKE' ? 7600 :
+        (projKind === 'AIR_CAP' ? 3200 :
+        (projKind === 'TORPEDO' ? 3400 :
+        (projKind === 'MISSILE' ? 2800 : 1800)));
+
       var result = {
         ok: true,
         weaponId: weaponId,
@@ -124,11 +132,27 @@
         tz: tz,
         hits: [],
         intercepted: false,
+        dogfight: null,
+        capDeployed: false,
         mineLaid: null,
-        reconAdded: false
+        reconAdded: false,
+        trajectoryMeta: {
+          kind: projKind,
+          weaponId: weaponId,
+          attackerId: attacker.id,
+          carrierHeading: attacker.heading,
+          x1: attacker.x,
+          z1: attacker.z,
+          x2: tx,
+          z2: tz,
+          underwater: isUnder,
+          airborne: isAir,
+          durationMs: durationMs,
+          salvoCount: weaponId === 'HEAVY_BROADSIDE' ? 3 : (weaponId === 'NAVAL_CANNON' ? 2 : 1)
+        }
       };
 
-      // Handle Submarine Covert Sea Mine Deployment
+      // 1. Submarine Covert Sea Mine Deployment
       if (wpn.isMine) {
         var mineId = 'MINE-' + state.nextMineSeq++;
         var mine = {
@@ -146,8 +170,46 @@
         return result;
       }
 
-      // Check Aegis AA / CIWS Shield Interception along flight path (Cruise Missiles & Carrier Air)
+      // 2. Carrier Combat Air Patrol (CAP Fighter Squadron)
+      if (wpn.isCap) {
+        var capZone = {
+          id: 'CAP-' + attacker.id + '-' + state.turn + '-' + state.intel[attacker.side].capZones.length,
+          side: attacker.side,
+          carrierId: attacker.id,
+          x: tx,
+          z: tz,
+          radius: wpn.patrolRadius || 18,
+          turn: state.turn,
+          isCap: true
+        };
+        state.intel[attacker.side].capZones.push(capZone);
+        result.capDeployed = true;
+        result.capZone = capZone;
+        return result;
+      }
+
+      // 3. Carrier Air-to-Air Dogfight vs opposing Fighter CAP
       var aegisDmgMul = 1.0;
+      if (weaponId === 'CARRIER_AIR') {
+        var foeCaps = (state.intel[foeSide] && state.intel[foeSide].capZones) || [];
+        for (var ci = 0; ci < foeCaps.length; ci++) {
+          var fCap = foeCaps[ci];
+          var capSegD = distPointToSeg(fCap.x, fCap.z, attacker.x, attacker.z, tx, tz);
+          if (capSegD <= (fCap.radius || 18) + 4) {
+            aegisDmgMul *= 0.45;
+            result.dogfight = {
+              capX: fCap.x,
+              capZ: fCap.z,
+              interceptorSide: foeSide,
+              carrierId: fCap.carrierId
+            };
+            result.trajectoryMeta.dogfight = result.dogfight;
+            break;
+          }
+        }
+      }
+
+      // 4. Aegis AA / CIWS Interception along flight corridor
       if (wpn.aegisInterceptable) {
         var shipKeys = Object.keys(state.ships);
         for (var a = 0; a < shipKeys.length; a++) {
@@ -161,6 +223,9 @@
               if ((hVal % 100) < 72) {
                 result.intercepted = true;
                 result.interceptorCallsign = aegisShip.callsign;
+                result.trajectoryMeta.intercepted = true;
+                result.trajectoryMeta.interceptX = aegisShip.x;
+                result.trajectoryMeta.interceptZ = aegisShip.z;
                 state.fxEvents.push({
                   kind: 'AEGIS_INTERCEPT',
                   x1: aegisShip.x, z1: aegisShip.z,
@@ -170,23 +235,23 @@
                 return result;
               }
             } else if (weaponId === 'CARRIER_AIR') {
-              aegisDmgMul = 0.45;
+              aegisDmgMul *= 0.45;
               result.interceptorCallsign = aegisShip.callsign;
             }
           }
         }
       }
 
-      // Visual Flight Trail FX
+      // 5. Line FX Event
       state.fxEvents.push({
-        kind: weaponId === 'CARRIER_AIR' ? 'AIR_STRIKE' : (wpn.tier === BB.WEAPON_TIERS.MAP_WIDE ? 'MISSILE' : (wpn.silent ? 'TORPEDO' : 'SHELL')),
+        kind: projKind,
         x1: attacker.x, z1: attacker.z,
         x2: tx, z2: tz,
         color: wpn.color,
         bornAt: Date.now()
       });
 
-      // Carrier Air Strike creates wide circular Aerial Recon Zone for this turn
+      // 6. Carrier Air Strike Recon Reveal
       if (wpn.reconRadius > 0) {
         var vAtt = BB.getVariant(attacker.variantId);
         state.intel[attacker.side].reconZones.push({
@@ -198,12 +263,12 @@
         result.reconAdded = true;
       }
 
-      // Map-wide Cruise Missile emits Incoming Flight Bearing Clue (without revealing Submarine!)
+      // 7. Map-Wide Cruise Missile Incoming Bearing Clue
       if (weaponId === 'CRUISE_MISSILE') {
         BB.Sensors.emitIncomingMissileBearing(state, attacker, tx, tz);
       }
 
-      // Check Impact against Enemy Ships
+      // 8. Impact & Compartment Damage Calculation
       var hitRadius = wpn.overIslands ? 2.6 : 2.1;
       var foeKeys = Object.keys(state.ships);
       for (var e = 0; e < foeKeys.length; e++) {
@@ -213,7 +278,6 @@
 
         var dt = BB.dist(target.x, target.z, tx, tz);
         if (dt <= hitRadius + target.length * 0.45) {
-          // Project impact along target ship's local longitudinal axis (+X bow -> sec 0, -X stern -> sec N-1)
           var relX = (tx - target.x) * Math.cos(target.heading) + (tz - target.z) * Math.sin(target.heading);
           var fracFromBow = BB.clamp(0.5 - (relX / Math.max(1.0, target.length)), 0.0, 0.999);
           var secIdx = Math.floor(fracFromBow * target.sections.length);
@@ -231,7 +295,11 @@
             sunk: outcome.sunk,
             wasDetected: !!state.intel[attacker.side].visibleShipIds[target.id]
           });
-          state.fxEvents.push({ kind: outcome.sunk ? 'SINK_BLAST' : 'HIT_BLAST', x1: target.x, z1: target.z, x2: target.x, z2: target.z, bornAt: Date.now() });
+          state.fxEvents.push({
+            kind: outcome.sunk ? 'SINK_BLAST' : 'HIT_BLAST',
+            x1: target.x, z1: target.z, x2: target.x, z2: target.z,
+            bornAt: Date.now()
+          });
         }
       }
 
@@ -241,7 +309,6 @@
       return result;
     },
 
-    // Check hidden enemy Sea Mines along ship movement path
     checkMineTriggers: function (state, movingShip, path) {
       if (!movingShip || movingShip.sunk || !path || path.length < 2) return null;
       var foeSide = movingShip.side === 'BLUE' ? 'RED' : 'BLUE';
@@ -252,7 +319,6 @@
           var mine = state.mines[m];
           if (mine.side !== foeSide) continue;
           if (distPointToSeg(mine.x, mine.z, a.x, a.z, b.x, b.z) <= mine.triggerRadius) {
-            // Stop ship near mine and detonate on Bow/Forward section!
             movingShip.x = mine.x;
             movingShip.z = mine.z;
             state.mines.splice(m, 1);

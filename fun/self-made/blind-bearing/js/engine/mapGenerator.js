@@ -52,21 +52,13 @@
     return false;
   }
 
-  function carveStraitChannel(heightMap, landMask, islandIdMap, coastField, N, straitX) {
+  function carveStraitChannel(subHeight, N, straitX) {
     var subN = N * 2;
-    for (var z = 28; z <= N - 28; z++) {
-      var cx = Math.round(straitX + Math.sin(z * 0.11) * 3.5);
-      for (var dx = -3; dx <= 3; dx++) {
-        var wx = BB.clamp(cx + dx, 2, N - 3);
-        var idx = z * N + wx;
-        heightMap[idx] = 0.0;
-        landMask[idx] = 0;
-        islandIdMap[idx] = -1;
-        for (var sy = 0; sy < 2; sy++) {
-          for (var sx = 0; sx < 2; sx++) {
-            coastField[(z * 2 + sy) * subN + (wx * 2 + sx)] = 0;
-          }
-        }
+    for (var sz = 52; sz <= subN - 52; sz++) {
+      var cx = Math.round(straitX * 2 + Math.sin(sz * 0.06) * 6.0);
+      for (var dx = -7; dx <= 7; dx++) {
+        var sx = BB.clamp(cx + dx, 2, subN - 3);
+        subHeight[sz * subN + sx] = 0.0;
       }
     }
   }
@@ -83,128 +75,300 @@
     var ang = Math.atan2(lz, lx);
 
     var h = isl.harmonics;
-    var warp = 1.0 + h[2] * Math.cos(2 * ang + h[0]) + h[3] * Math.sin(3 * ang + h[1]) + 0.08 * Math.cos(5 * ang + h[0] * 1.7);
-    var macroN = noise(wx * 0.16 + isl.id * 2.1, wz * 0.16 + isl.id * 1.3);
-    var microN = noise(wx * 0.42 + 7.1, wz * 0.42 + 3.9);
-    var effR = isl.radius * warp * (0.82 + macroN * 0.36 + microN * 0.14);
+    // Gentle smooth organic shoreline harmonics (avoid jagged sawtooth spikes)
+    var warp = 1.0 + h[2] * Math.cos(2 * ang + h[0]) + h[3] * Math.sin(3 * ang + h[1]) + 0.04 * Math.cos(4 * ang + h[0] * 1.4);
+    var macroN = noise(wx * 0.10 + isl.id * 2.1, wz * 0.10 + isl.id * 1.3);
+    var effR = isl.radius * warp * (0.85 + macroN * 0.28);
     if (rDist >= effR) return 0.0;
 
     var norm = 1.0 - rDist / effR;
-    // Dramatic cliff sides facing biased azimuth: steep rise right near edge on seaward cliffs
     var cliffBias = Math.max(0, Math.cos(ang - isl.cliffAngle));
-    var profile = cliffBias > 0.25
-      ? Math.pow(norm, 0.42) // Steep rocky sea cliff
-      : Math.pow(norm, 0.88); // Gentle cove/beach taper
+    var exp = (isl.archetype === 'CLIFF' && cliffBias > 0.22) ? 0.44 : (isl.archetype === 'MOUNTAIN' ? 0.72 : 0.90);
+    var profile = Math.pow(norm, exp);
+    var ridge = Math.abs(noise(wx * 0.18 + isl.id * 4.0, wz * 0.18) - 0.5) * 0.34;
+    if (isl.archetype === 'MOUNTAIN' && norm > 0.55) {
+      profile += Math.pow((norm - 0.55) / 0.45, 1.3) * 0.35;
+    }
+    return Math.min(1.55, profile * isl.peakHeight + ridge * norm);
+  }
 
-    var ridge = Math.abs(noise(wx * 0.28 + isl.id * 4.0, wz * 0.28) - 0.5) * 0.36;
-    return Math.min(1.0, profile * isl.peakHeight + ridge * norm);
+  function makeIslandObj(idx, cx, cz, radius, aspect, rot, rng, opts) {
+    var o = opts || {};
+    var rollArch = rng();
+    var arch = o.archetype || (rollArch > 0.65 ? 'MOUNTAIN' : (rollArch > 0.32 ? 'CLIFF' : 'FOREST'));
+    var peak = o.peakHeight !== undefined ? o.peakHeight : (arch === 'MOUNTAIN' ? (0.98 + rng() * 0.48) : (0.56 + rng() * 0.36));
+    return {
+      id: idx,
+      cx: cx,
+      cz: cz,
+      radius: radius,
+      aspect: aspect,
+      rot: rot,
+      archetype: arch,
+      allowEdgeBleed: !!o.allowEdgeBleed,
+      cliffAngle: rng() * Math.PI * 2,
+      peakHeight: peak,
+      harmonics: [rng() * Math.PI * 2, rng() * Math.PI * 2, 0.12 + rng() * 0.12, 0.07 + rng() * 0.08],
+      name: 'ISLAND ' + String(idx + 1).padStart(2, '0'),
+      cells: [],
+      coastCells: [],
+      cliffCells: [],
+      props: { houses: [], trees: [], roads: [], vehicles: [] },
+      bounds: { minX: BB.MAP_SIZE, minZ: BB.MAP_SIZE, maxX: 0, maxZ: 0 }
+    };
+  }
+
+  function buildPresetIslands(presetId, rng) {
+    var islands = [];
+    function tryPlaceScattered(count, xLo, xHi, zLo, zHi, minR, maxR, pad, forceArch) {
+      var att = 0;
+      while (islands.length < count && att < 420) {
+        att++;
+        var rx = xLo + rng() * (xHi - xLo);
+        var rz = zLo + rng() * (zHi - zLo);
+        var r = minR + rng() * (maxR - minR);
+        var ok = true;
+        for (var k = 0; k < islands.length; k++) {
+          if (BB.dist(rx, rz, islands[k].cx, islands[k].cz) < r + islands[k].radius + pad) {
+            ok = false; break;
+          }
+        }
+        if (ok) islands.push(makeIslandObj(islands.length, rx, rz, r, 0.70 + rng() * 0.58, rng() * Math.PI, rng, { archetype: forceArch }));
+      }
+    }
+
+    switch (presetId) {
+      case 'OPEN_OCEAN':
+        return [];
+
+      case 'TWIN_CORNERS':
+        // Two colossal corner landmasses mostly outside the 160x160 frame so only smooth edge shores show!
+        islands.push(makeIslandObj(0, -10, 18, 48, 0.92, 0.4, rng, { archetype: 'MOUNTAIN', peakHeight: 1.25, allowEdgeBleed: true }));
+        islands.push(makeIslandObj(1, 170, 142, 48, 0.92, 0.4, rng, { archetype: 'CLIFF', peakHeight: 1.15, allowEdgeBleed: true }));
+        return islands;
+
+      case 'COASTAL_SHELF':
+        // Long jagged mainland coast along Western edge, vast ocean East
+        islands.push(makeIslandObj(0, -16, 62, 54, 0.52, 0.08, rng, { archetype: 'MOUNTAIN', peakHeight: 1.30, allowEdgeBleed: true }));
+        islands.push(makeIslandObj(1, -12, 114, 46, 0.58, -0.1, rng, { archetype: 'CLIFF', peakHeight: 1.10, allowEdgeBleed: true }));
+        tryPlaceScattered(4, 54, 142, 44, 114, 4.5, 7.5, 10.0);
+        return islands;
+
+      case 'SPARSE_OUTPOSTS':
+        tryPlaceScattered(5, 22, 138, 44, 116, 5.0, 8.2, 18.0);
+        return islands;
+
+      case 'DENSE_ATOLLS':
+        tryPlaceScattered(22, 10, 150, 36, 124, 4.5, 9.5, 4.2, 'FOREST');
+        return islands;
+
+      case 'STRAIT_CHOKEPOINT':
+        islands.push(makeIslandObj(0, 34, 80, 26, 1.35, 0.05, rng, { archetype: 'MOUNTAIN', peakHeight: 1.25 }));
+        islands.push(makeIslandObj(1, 126, 80, 26, 1.35, -0.05, rng, { archetype: 'MOUNTAIN', peakHeight: 1.25 }));
+        tryPlaceScattered(5, 58, 102, 46, 114, 3.8, 5.8, 5.5);
+        return islands;
+
+      case 'CENTRAL_VOLCANO':
+        islands.push(makeIslandObj(0, 80, 80, 21, 0.96, rng() * Math.PI, rng, { archetype: 'MOUNTAIN', peakHeight: 1.48 }));
+        tryPlaceScattered(5, 20, 140, 42, 118, 4.2, 6.8, 10.0);
+        return islands;
+
+      case 'TWIN_BARRIERS': {
+        var bx = [34, 64, 96, 126];
+        for (var i = 0; i < bx.length; i++) {
+          islands.push(makeIslandObj(islands.length, bx[i] + (rng() - 0.5) * 6, 58 + (rng() - 0.5) * 4, 8.5, 0.72, rng() * 0.4, rng, { archetype: 'CLIFF' }));
+          islands.push(makeIslandObj(islands.length, bx[i] + (rng() - 0.5) * 6, 102 + (rng() - 0.5) * 4, 8.5, 0.72, -rng() * 0.4, rng, { archetype: 'FOREST' }));
+        }
+        return islands;
+      }
+
+      case 'CORRIDOR_FJORD': {
+        var fx = [26, 54, 80, 106, 134];
+        for (var j = 0; j < fx.length; j++) {
+          islands.push(makeIslandObj(islands.length, fx[j], 66 + (j % 2) * 26, 10.5, 1.85, (rng() - 0.5) * 0.35, rng, { archetype: 'CLIFF' }));
+        }
+        return islands;
+      }
+
+      case 'RING_ATOLL': {
+        for (var r = 0; r < 8; r++) {
+          var ang = (r / 8) * Math.PI * 2 + 0.2;
+          islands.push(makeIslandObj(islands.length, 80 + Math.cos(ang) * 34, 80 + Math.sin(ang) * 28, 7.2 + rng() * 2.5, 0.85, ang, rng, { archetype: r % 2 === 0 ? 'MOUNTAIN' : 'FOREST' }));
+        }
+        return islands;
+      }
+
+      case 'FOUR_QUADRANTS':
+        islands.push(makeIslandObj(0, 44, 56, 13.5, 0.90, rng() * 3, rng, { archetype: 'MOUNTAIN', peakHeight: 1.20 }));
+        islands.push(makeIslandObj(1, 116, 56, 13.5, 0.90, rng() * 3, rng, { archetype: 'CLIFF' }));
+        islands.push(makeIslandObj(2, 44, 104, 13.5, 0.90, rng() * 3, rng, { archetype: 'FOREST' }));
+        islands.push(makeIslandObj(3, 116, 104, 13.5, 0.90, rng() * 3, rng, { archetype: 'MOUNTAIN', peakHeight: 1.20 }));
+        return islands;
+
+      case 'SHATTERED_ISLES':
+        tryPlaceScattered(25, 10, 150, 36, 124, 3.6, 5.8, 3.4, 'CLIFF');
+        return islands;
+
+      case 'FOG_BANK_BASIN':
+        tryPlaceScattered(10, 16, 144, 40, 120, 6.0, 11.5, 6.5, 'FOREST');
+        return islands;
+
+      case 'TYPHOON_ALLEY':
+        tryPlaceScattered(11, 16, 144, 40, 120, 5.5, 11.0, 6.5, 'MOUNTAIN');
+        return islands;
+
+      case 'DIAGONAL_CHAIN': {
+        for (var d = 0; d < 8; d++) {
+          var t = d / 7;
+          var cx = 24 + t * 112 + (rng() - 0.5) * 8;
+          var cz = 114 - t * 68 + (rng() - 0.5) * 8;
+          islands.push(makeIslandObj(islands.length, cx, cz, 7.5 + rng() * 3.5, 0.95, -0.55, rng, { archetype: d % 2 === 0 ? 'MOUNTAIN' : 'CLIFF' }));
+        }
+        return islands;
+      }
+
+      case 'ARCHIPELAGO_CLASSIC':
+      default: {
+        var count = 14 + Math.floor(rng() * 5);
+        tryPlaceScattered(4, 14, 146, 40, 120, 10.0, 14.5, 6.0);
+        tryPlaceScattered(count, 11, 149, 38, 122, 4.4, 9.8, 5.4);
+        return islands;
+      }
+    }
   }
 
   BB.MapGenerator = {
-    generateMap: function (seedStr) {
+    generateMap: function (seedStr, presetId) {
       var seed = String(seedStr || BB.randomSeedCode()).toUpperCase();
-      var rng = BB.createRNG(seed);
+      var pid = (BB.MAP_PRESETS && BB.MAP_PRESETS[presetId]) ? presetId : 'ARCHIPELAGO_CLASSIC';
+      var presetCfg = BB.MAP_PRESETS ? BB.MAP_PRESETS[pid] : { fogCount: 7, stormCount: 3 };
+      var rng = BB.createRNG(seed + ':' + pid);
       var N = BB.MAP_SIZE; // 160
-      var subN = N * 2;    // 320 high-res coastline super-sampling
+      var subN = N * 2;    // 320 continuous super-sampled heightfield
       var heightMap = new Float32Array(N * N);
       var landMask = new Uint8Array(N * N);
       var cliffMask = new Uint8Array(N * N);
       var islandIdMap = new Int16Array(N * N);
       islandIdMap.fill(-1);
       var coastField = new Uint8Array(subN * subN);
+      var subHeight = new Float32Array(subN * subN);
+      var subOwner = new Int16Array(subN * subN);
+      subOwner.fill(-1);
 
       var noise = makeValueNoise2D(rng, 32);
-      var islands = [];
-      var targetCount = 14 + Math.floor(rng() * 5); // 14..18 varied archipelago islands
+      var islands = buildPresetIslands(pid, rng);
 
-      // 1. Place archipelago seeds in central theater (z: 36..124, x: 10..150), keeping South & North zones wide open
-      var attempts = 0;
-      while (islands.length < targetCount && attempts < 360) {
-        attempts++;
-        var rx = 11 + rng() * 138;
-        var rz = 38 + rng() * 84;
-        var baseR = (islands.length < 4) ? (10.0 + rng() * 5.2) : (4.2 + rng() * 6.5);
-        var ok = true;
-        for (var k = 0; k < islands.length; k++) {
-          var other = islands[k];
-          if (BB.dist(rx, rz, other.cx, other.cz) < (baseR + other.radius + 5.6)) {
-            ok = false;
-            break;
-          }
-        }
-        if (ok) {
-          islands.push({
-            id: islands.length,
-            cx: rx,
-            cz: rz,
-            radius: baseR,
-            aspect: 0.68 + rng() * 0.64,
-            rot: rng() * Math.PI,
-            cliffAngle: rng() * Math.PI * 2,
-            peakHeight: 0.56 + rng() * 0.44,
-            harmonics: [rng() * Math.PI * 2, rng() * Math.PI * 2, 0.16 + rng() * 0.15, 0.11 + rng() * 0.11],
-            name: 'ISL-' + String(islands.length + 1).padStart(2, '0'),
-            cells: [],
-            coastCells: [],
-            cliffCells: [],
-            props: { houses: [], trees: [], roads: [], vehicles: [] }, // Strictly ZERO vehicles/roads
-            bounds: { minX: N, minZ: N, maxX: 0, maxZ: 0 }
-          });
-        }
-      }
-
-      // 2. Rasterize continuous elevation onto 160x160 grid AND 320x320 sub-sampled coastline mask
+      // 1. Rasterize all island elevations directly into smooth 320x320 subHeight
       for (var ii = 0; ii < islands.length; ii++) {
         var isl = islands[ii];
         var padR = Math.ceil(isl.radius * 1.65) + 1;
-        var x0 = Math.max(4, Math.floor(isl.cx - padR));
-        var x1 = Math.min(N - 5, Math.ceil(isl.cx + padR));
-        var z0 = Math.max(34, Math.floor(isl.cz - padR));
-        var z1 = Math.min(N - 35, Math.ceil(isl.cz + padR));
+        var wxMin = isl.allowEdgeBleed ? 0 : 4;
+        var wxMax = isl.allowEdgeBleed ? (N - 1) : (N - 5);
+        var wzMin = isl.allowEdgeBleed ? 0 : 34;
+        var wzMax = isl.allowEdgeBleed ? (N - 1) : (N - 35);
 
-        for (var z = z0; z <= z1; z++) {
-          for (var x = x0; x <= x1; x++) {
-            var elev = sampleIslandHeight(isl, x + 0.5, z + 0.5, noise);
-            var idx = z * N + x;
-            if (elev > 0.07 && elev > heightMap[idx]) {
-              heightMap[idx] = elev;
-              landMask[idx] = 1;
-              islandIdMap[idx] = ii;
-            }
-          }
-        }
+        var sx0 = Math.max(wxMin * 2, Math.floor((isl.cx - padR) * 2));
+        var sx1 = Math.min(wxMax * 2 + 1, Math.ceil((isl.cx + padR) * 2));
+        var sz0 = Math.max(wzMin * 2, Math.floor((isl.cz - padR) * 2));
+        var sz1 = Math.min(wzMax * 2 + 1, Math.ceil((isl.cz + padR) * 2));
 
-        // Sub-sampled 320x320 coastline mask strictly within this island's bounding box
-        var sx0 = x0 * 2, sx1 = Math.min(subN - 2, (x1 + 1) * 2);
-        var sz0 = z0 * 2, sz1 = Math.min(subN - 2, (z1 + 1) * 2);
         for (var sz = sz0; sz <= sz1; sz++) {
           for (var sx = sx0; sx <= sx1; sx++) {
-            var sElev = sampleIslandHeight(isl, sx * 0.5 + 0.25, sz * 0.5 + 0.25, noise);
-            if (sElev > 0.07) {
-              coastField[sz * subN + sx] = 1;
+            // Keep southern Blue & northern Red middle spawn waters safely open on edge-bleed maps
+            var wx = sx * 0.5 + 0.25;
+            var wz = sz * 0.5 + 0.25;
+            if ((wz > 130 || wz < 30) && wx > 30 && wx < 130) continue;
+
+            var sElev = sampleIslandHeight(isl, wx, wz, noise);
+            var sIdx = sz * subN + sx;
+            if (sElev > 0.045 && sElev > subHeight[sIdx]) {
+              subHeight[sIdx] = sElev;
+              subOwner[sIdx] = ii;
             }
           }
         }
       }
 
-      if (!hasNorthSouthCorridor(landMask, N)) {
-        carveStraitChannel(heightMap, landMask, islandIdMap, coastField, N, 42);
-        carveStraitChannel(heightMap, landMask, islandIdMap, coastField, N, 80);
-        carveStraitChannel(heightMap, landMask, islandIdMap, coastField, N, 118);
+      // 2. Smooth 3x3 Gaussian passes on 320x320 subHeight to eliminate polygonal jaggies/sharp shore spikes
+      var tmpH = new Float32Array(subN * subN);
+      for (var pass = 0; pass < 2; pass++) {
+        for (var py = 1; py < subN - 1; py++) {
+          var rowOff = py * subN;
+          for (var px = 1; px < subN - 1; px++) {
+            var idx = rowOff + px;
+            var center = subHeight[idx];
+            var sum = center * 4 +
+              (subHeight[idx - 1] + subHeight[idx + 1] + subHeight[idx - subN] + subHeight[idx + subN]) * 2 +
+              (subHeight[idx - subN - 1] + subHeight[idx - subN + 1] + subHeight[idx + subN - 1] + subHeight[idx + subN + 1]);
+            tmpH[idx] = sum * 0.0625;
+          }
+        }
+        // Blend preserved borders on edge-bleed axes & threshold micro noise
+        for (var py2 = 0; py2 < subN; py2++) {
+          for (var px2 = 0; px2 < subN; px2++) {
+            var idx2 = py2 * subN + px2;
+            if (px2 === 0 || px2 === subN - 1 || py2 === 0 || py2 === subN - 1) {
+              // Copy adjacent inner value for edge-bleed continuity
+              var nx = BB.clamp(px2, 1, subN - 2), ny = BB.clamp(py2, 1, subN - 2);
+              tmpH[idx2] = tmpH[ny * subN + nx];
+            }
+            subHeight[idx2] = tmpH[idx2] > 0.04 ? tmpH[idx2] : 0.0;
+          }
+        }
       }
 
-      // 3. Collect island cell lists, coastal cells & steep Cliff Escarpments
+      // Populate coastField & coarse 160x160 grid from smoothed subHeight
+      for (var gz = 0; gz < N; gz++) {
+        for (var gx = 0; gx < N; gx++) {
+          var s00 = (gz * 2) * subN + (gx * 2);
+          var avg = (subHeight[s00] + subHeight[s00 + 1] + subHeight[s00 + subN] + subHeight[s00 + subN + 1]) * 0.25;
+          var cIdx = gz * N + gx;
+          if (avg >= 0.06) {
+            heightMap[cIdx] = avg;
+            landMask[cIdx] = 1;
+            var owner = subOwner[s00];
+            if (owner < 0) owner = subOwner[s00 + 1];
+            if (owner < 0) owner = subOwner[s00 + subN];
+            if (owner < 0) owner = subOwner[s00 + subN + 1];
+            islandIdMap[cIdx] = owner >= 0 ? owner : 0;
+          }
+        }
+      }
+
+      if (islands.length > 0 && !hasNorthSouthCorridor(landMask, N)) {
+        carveStraitChannel(subHeight, N, 42);
+        carveStraitChannel(subHeight, N, 80);
+        carveStraitChannel(subHeight, N, 118);
+        for (var rz = 0; rz < N; rz++) {
+          for (var rx = 0; rx < N; rx++) {
+            var rs = (rz * 2) * subN + (rx * 2);
+            var rAvg = (subHeight[rs] + subHeight[rs + 1] + subHeight[rs + subN] + subHeight[rs + subN + 1]) * 0.25;
+            var rIdx = rz * N + rx;
+            if (rAvg < 0.06) {
+              heightMap[rIdx] = 0;
+              landMask[rIdx] = 0;
+              islandIdMap[rIdx] = -1;
+            }
+          }
+        }
+      }
+
+      for (var si = 0; si < subN * subN; si++) {
+        coastField[si] = subHeight[si] >= 0.06 ? 1 : 0;
+      }
+
+      // 3. Collect island cells, cliffs & coast masks
       for (var cz = 0; cz < N; cz++) {
         for (var cx = 0; cx < N; cx++) {
-          var cIdx = cz * N + cx;
-          var iid = islandIdMap[cIdx];
-          if (iid >= 0 && landMask[cIdx]) {
+          var ci = cz * N + cx;
+          var iid = islandIdMap[ci];
+          if (iid >= 0 && islands[iid] && landMask[ci]) {
             var curIsl = islands[iid];
-            var hC = heightMap[cIdx];
-            var hL = cx > 0 ? heightMap[cIdx - 1] : 0;
-            var hR = cx < N - 1 ? heightMap[cIdx + 1] : 0;
-            var hU = cz > 0 ? heightMap[cIdx - N] : 0;
-            var hD = cz < N - 1 ? heightMap[cIdx + N] : 0;
+            var hC = heightMap[ci];
+            var hL = cx > 0 ? heightMap[ci - 1] : 0;
+            var hR = cx < N - 1 ? heightMap[ci + 1] : 0;
+            var hU = cz > 0 ? heightMap[ci - N] : 0;
+            var hD = cz < N - 1 ? heightMap[ci + N] : 0;
             var slope = Math.max(Math.abs(hC - hL), Math.abs(hC - hR), Math.abs(hC - hU), Math.abs(hC - hD));
 
             var cellObj = { x: cx, z: cz, h: hC, slope: slope };
@@ -215,76 +379,65 @@
             if (cz > curIsl.bounds.maxZ) curIsl.bounds.maxZ = cz;
 
             if (slope >= BB.CLIFF_SLOPE) {
-              cliffMask[cIdx] = 1;
+              cliffMask[ci] = 1;
               curIsl.cliffCells.push(cellObj);
             }
-
-            var isCoast = (cx > 0 && !landMask[cIdx - 1]) || (cx < N - 1 && !landMask[cIdx + 1]) ||
-                          (cz > 0 && !landMask[cIdx - N]) || (cz < N - 1 && !landMask[cIdx + N]);
-            if (isCoast) {
-              curIsl.coastCells.push(cellObj);
-            }
+            var isCoast = (cx > 0 && !landMask[ci - 1]) || (cx < N - 1 && !landMask[ci + 1]) ||
+                          (cz > 0 && !landMask[ci - N]) || (cz < N - 1 && !landMask[ci + N]);
+            if (isCoast) curIsl.coastCells.push(cellObj);
           }
         }
       }
 
-      // Remove micro-slivers < 7 cells
       var cleanIslands = [];
       for (var ri = 0; ri < islands.length; ri++) {
         var checkIsl = islands[ri];
         if (checkIsl.cells.length < 7) {
           for (var c = 0; c < checkIsl.cells.length; c++) {
             var clr = checkIsl.cells[c];
-            var ci = clr.z * N + clr.x;
-            heightMap[ci] = 0.0;
-            landMask[ci] = 0;
-            cliffMask[ci] = 0;
-            islandIdMap[ci] = -1;
+            var idxClr = clr.z * N + clr.x;
+            heightMap[idxClr] = 0.0; landMask[idxClr] = 0; cliffMask[idxClr] = 0; islandIdMap[idxClr] = -1;
           }
         } else {
           checkIsl.id = cleanIslands.length;
           for (var u = 0; u < checkIsl.cells.length; u++) {
-            var uc = checkIsl.cells[u];
-            islandIdMap[uc.z * N + uc.x] = checkIsl.id;
+            islandIdMap[checkIsl.cells[u].z * N + checkIsl.cells[u].x] = checkIsl.id;
           }
-          checkIsl.name = 'ISL-' + String(cleanIslands.length + 1).padStart(2, '0');
+          checkIsl.name = 'ISLAND ' + String(cleanIslands.length + 1).padStart(2, '0');
           cleanIslands.push(checkIsl);
         }
       }
       islands = cleanIslands;
 
-      // 4. Populate Natural Island Details: Dense Forests + Sparse High-Detail Landmarks (ZERO Vehicles)
+      // 4. Populate Forests & Sparse Coastal Architecture (ZERO vehicles / ZERO roads)
       var totalHouses = 0, totalTrees = 0;
       for (var s = 0; s < islands.length; s++) {
         var is = islands[s];
         var usedCell = {};
         var flatCoast = is.coastCells.filter(function (c) { return c.h < 0.45 && c.slope < 0.24; });
-        var gentleLand = is.cells.filter(function (c) { return c.h >= 0.12 && c.h <= 0.60 && c.slope < 0.20; });
+        var gentleLand = is.cells.filter(function (c) { return c.h >= 0.12 && c.h <= 0.65 && c.slope < 0.22; });
 
-        // Sparse detailed structures: 0 on tiny islets, 1..3 on medium/large islands
-        var houseQuota = is.cells.length < 24 ? 0 : (is.cells.length < 75 ? 1 : (is.cells.length < 150 ? 2 : 3));
+        var houseQuota = is.cells.length < 24 ? 0 : (is.cells.length < 75 ? 1 : (is.cells.length < 180 ? 2 : 3));
         for (var hc = 0; hc < houseQuota && (flatCoast.length > 0 || gentleLand.length > 0); hc++) {
           var pool = (hc === 0 && flatCoast.length > 0) ? flatCoast : (gentleLand.length > 0 ? gentleLand : is.cells);
           var pickCell = pool[Math.floor(rng() * pool.length)];
           var hk = pickCell.z * N + pickCell.x;
           if (usedCell[hk]) continue;
 
-          // Ensure sparse spacing (>= 4 units between houses on same island)
           var tooClose = false;
           for (var eh = 0; eh < is.props.houses.length; eh++) {
-            if (BB.dist(pickCell.x + 0.5, pickCell.z + 0.5, is.props.houses[eh].x, is.props.houses[eh].z) < 4.0) {
-              tooClose = true;
-              break;
+            if (BB.dist(pickCell.x + 0.5, pickCell.z + 0.5, is.props.houses[eh].x, is.props.houses[eh].z) < 4.5) {
+              tooClose = true; break;
             }
           }
           if (tooClose) continue;
 
           usedCell[hk] = 'HOUSE';
-          var kind = (hc === 0) ? 'LIGHTHOUSE_COMPLEX' : (pickCell.h > 0.36 ? 'RADAR_BUNKER' : 'COASTAL_VILLA');
+          var kind = (hc === 0) ? 'LIGHTHOUSE_COMPLEX' : (pickCell.h > 0.38 ? 'RADAR_BUNKER' : 'COASTAL_VILLA');
           is.props.houses.push({
             kind: kind,
             x: pickCell.x + 0.5,
-            y: pickCell.h * 3.1,
+            y: pickCell.h * BB.ELEV_SCALE,
             z: pickCell.z + 0.5,
             yaw: rng() * Math.PI * 2,
             scale: 1.05 + rng() * 0.25
@@ -292,36 +445,36 @@
           totalHouses++;
         }
 
-        // Lush DENSE Multi-Type Forests across non-cliff terrain
-        var treeBudget = Math.min(135, Math.max(18, Math.floor(is.cells.length * 1.15)));
+        var treeMul = is.archetype === 'FOREST' ? 1.55 : (is.archetype === 'MOUNTAIN' ? 0.90 : 1.15);
+        var treeBudget = Math.min(240, Math.max(20, Math.floor(is.cells.length * treeMul)));
         for (var tc = 0; tc < treeBudget * 2 && is.props.trees.length < treeBudget; tc++) {
           var tCell = is.cells[Math.floor(rng() * is.cells.length)];
-          if (tCell.slope > 0.26 || tCell.h > 0.86) continue;
+          if (tCell.slope > 0.28 || tCell.h > 0.92) continue;
           if (usedCell[tCell.z * N + tCell.x] === 'HOUSE') continue;
-          var tKind = tCell.h > 0.38 ? 'PINE' : (rng() > 0.42 ? 'BROADLEAF' : 'COAST_SCRUB');
+          var tKind = tCell.h > 0.42 ? 'PINE' : (rng() > 0.40 ? 'BROADLEAF' : 'COAST_SCRUB');
           is.props.trees.push({
             kind: tKind,
             x: tCell.x + 0.14 + rng() * 0.72,
-            y: tCell.h * 3.1,
+            y: tCell.h * BB.ELEV_SCALE,
             z: tCell.z + 0.14 + rng() * 0.72,
-            scale: 0.75 + rng() * 0.72,
+            scale: 0.75 + rng() * 0.75,
             yaw: rng() * Math.PI * 2
           });
           totalTrees++;
         }
       }
 
-      // 5. Zonal Weather across 160x160 Ocean (FOG banks & STORM squalls)
-      var weatherGrid = new Uint8Array(N * N); // 0=CLEAR, 1=FOG, 2=STORM
+      // 5. Organic Multi-Lobe Cloud Banks & Storms (smooth ellipsoid puffs, scaled by preset)
+      var weatherGrid = new Uint8Array(N * N);
       var weatherZones = [];
-      var fogCount = 6 + Math.floor(rng() * 4);   // 6..9 dense fog banks
-      var stormCount = 3 + Math.floor(rng() * 2); // 3..4 storm squalls
+      var fogCount = presetCfg.fogCount || 7;
+      var stormCount = presetCfg.stormCount || 3;
 
       for (var wf = 0; wf < fogCount + stormCount; wf++) {
         var isStorm = wf >= fogCount;
         var wx = 16 + rng() * 128;
         var wz = 18 + rng() * 124;
-        var wr = isStorm ? (8.0 + rng() * 5.0) : (10.0 + rng() * 7.0);
+        var wr = isStorm ? (8.5 + rng() * 5.0) : (10.5 + rng() * 7.5);
         var wObj = {
           id: 'WX-' + (wf + 1),
           type: isStorm ? BB.WEATHER.STORM : BB.WEATHER.FOG,
@@ -331,17 +484,17 @@
           rot: rng() * Math.PI,
           puffs: []
         };
-        var puffCnt = isStorm ? 7 : 10;
+        var puffCnt = isStorm ? 16 : 20;
         for (var pf = 0; pf < puffCnt; pf++) {
-          var pa = rng() * Math.PI * 2;
-          var pr = rng() * wr * 0.56;
+          var pa = (pf / puffCnt) * Math.PI * 2 + (rng() - 0.5) * 0.5;
+          var pr = Math.sqrt(rng()) * wr * 0.62;
           wObj.puffs.push({
             x: wx + Math.cos(pa) * pr,
-            y: isStorm ? (1.20 + rng() * 0.70) : (0.55 + rng() * 0.35),
+            y: isStorm ? (1.65 + rng() * 0.85) : (0.95 + rng() * 0.45),
             z: wz + Math.sin(pa) * pr,
-            scaleX: (isStorm ? 2.4 : 2.8) + rng() * 1.8,
-            scaleY: (isStorm ? 1.15 : 0.48) + rng() * 0.40,
-            scaleZ: (isStorm ? 2.1 : 2.5) + rng() * 1.5
+            scaleX: (isStorm ? 3.2 : 3.6) + rng() * 2.2,
+            scaleY: (isStorm ? 1.15 : 0.62) + rng() * 0.40,
+            scaleZ: (isStorm ? 2.8 : 3.2) + rng() * 1.9
           });
         }
         weatherZones.push(wObj);
@@ -364,8 +517,10 @@
 
       return {
         seed: seed,
+        presetId: pid,
         size: N,
         heightMap: heightMap,
+        subHeight: subHeight,
         landMask: landMask,
         cliffMask: cliffMask,
         islandIdMap: islandIdMap,
@@ -391,6 +546,12 @@
     },
 
     getHeight: function (map, x, z) {
+      if (map.subHeight) {
+        var subN = BB.MAP_SIZE * 2;
+        var sx = BB.clamp(Math.floor(x * 2), 0, subN - 1);
+        var sz = BB.clamp(Math.floor(z * 2), 0, subN - 1);
+        return map.subHeight[sz * subN + sx];
+      }
       var gx = Math.floor(x), gz = Math.floor(z);
       if (gx < 0 || gx >= BB.MAP_SIZE || gz < 0 || gz >= BB.MAP_SIZE) return 0;
       return map.heightMap[gz * BB.MAP_SIZE + gx];
@@ -416,7 +577,7 @@
       var sx = BB.clamp(Math.round(tx), 2, N - 3);
       var sz = BB.clamp(Math.round(tz), 2, N - 3);
       if (!map.landMask[sz * N + sx]) return { x: sx + 0.5, z: sz + 0.5 };
-      for (var r = 1; r < 24; r++) {
+      for (var r = 1; r < 56; r++) {
         for (var dz = -r; dz <= r; dz++) {
           for (var dx = -r; dx <= r; dx++) {
             var nx = sx + dx, nz = sz + dz;

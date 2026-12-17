@@ -13,16 +13,18 @@
       id: 'CRUISE_MISSILE',
       nameKey: 'wpn_cruise',
       tier: BB.WEAPON_TIERS.MAP_WIDE,
-      range: 240,          // Full 160x160 map coverage (diagonal ~226)
+      range: 240,
       minRange: 8,
       overIslands: true,
       losBlocked: false,
       ammo: 3,
       cooldown: 3,
       reconRadius: 0,
-      silent: false,       // Incoming bearing reveals launch azimuth upon impact
+      silent: false,
+      turreted: true,
+      projectileKind: 'MISSILE',
       aegisInterceptable: true,
-      sectionDamage: 105,  // One-shots small 2-section FSG corvettes with splash/overkill cascade
+      sectionDamage: 105,
       splashFactor: 0.42,
       color: [1.0, 0.62, 0.25, 0.92],
       hex: '#FF9E40'
@@ -31,25 +33,49 @@
       id: 'CARRIER_AIR',
       nameKey: 'wpn_carrier_air',
       tier: BB.WEAPON_TIERS.LONG_AIR,
-      range: 66,           // 33 KM operational reach (NOT map-wide)
+      range: 66,
       minRange: 5,
       overIslands: true,
       losBlocked: false,
       ammo: 6,
       cooldown: 1,
-      reconRadius: 16,     // Circular recon reveal around strike point
+      reconRadius: 16,
       silent: false,
+      turreted: false,
+      projectileKind: 'AIR_STRIKE',
       aegisInterceptable: true,
-      sectionDamage: 62,
+      sectionDamage: 64,
       splashFactor: 0.35,
       color: [0.48, 0.86, 1.0, 0.92],
       hex: '#7ADCFF'
+    },
+    CARRIER_CAP: {
+      id: 'CARRIER_CAP',
+      nameKey: 'wpn_carrier_cap',
+      tier: BB.WEAPON_TIERS.LONG_AIR,
+      range: 62,
+      minRange: 4,
+      overIslands: true,
+      losBlocked: false,
+      ammo: 6,
+      cooldown: 0,
+      reconRadius: 16,
+      patrolRadius: 18,
+      isCap: true,
+      silent: false,
+      turreted: false,
+      projectileKind: 'AIR_CAP',
+      aegisInterceptable: false,
+      sectionDamage: 0,
+      splashFactor: 0.0,
+      color: [0.45, 1.0, 0.78, 0.92],
+      hex: '#73FFC7'
     },
     HEAVY_BROADSIDE: {
       id: 'HEAVY_BROADSIDE',
       nameKey: 'wpn_heavy_broadside',
       tier: BB.WEAPON_TIERS.MID_ARTILLERY,
-      range: 34,           // 17 KM heavy broadside
+      range: 34,
       minRange: 2,
       overIslands: false,
       losBlocked: true,
@@ -57,6 +83,8 @@
       cooldown: 0,
       reconRadius: 0,
       silent: false,
+      turreted: true,
+      projectileKind: 'SHELL',
       aegisInterceptable: false,
       sectionDamage: 92,
       splashFactor: 0.40,
@@ -67,7 +95,7 @@
       id: 'NAVAL_CANNON',
       nameKey: 'wpn_naval_cannon',
       tier: BB.WEAPON_TIERS.MID_ARTILLERY,
-      range: 30,           // 15 KM medium battery
+      range: 30,
       minRange: 1,
       overIslands: false,
       losBlocked: true,
@@ -75,6 +103,8 @@
       cooldown: 0,
       reconRadius: 0,
       silent: false,
+      turreted: true,
+      projectileKind: 'SHELL',
       aegisInterceptable: false,
       sectionDamage: 56,
       splashFactor: 0.32,
@@ -85,7 +115,7 @@
       id: 'LIGHT_CANNON',
       nameKey: 'wpn_light_cannon',
       tier: BB.WEAPON_TIERS.MID_ARTILLERY,
-      range: 22,           // 11 KM rapid gun
+      range: 22,
       minRange: 1,
       overIslands: false,
       losBlocked: true,
@@ -93,6 +123,8 @@
       cooldown: 0,
       reconRadius: 0,
       silent: false,
+      turreted: true,
+      projectileKind: 'SHELL',
       aegisInterceptable: false,
       sectionDamage: 36,
       splashFactor: 0.25,
@@ -103,7 +135,7 @@
       id: 'DEPTH_MISSILE',
       nameKey: 'wpn_depth_missile',
       tier: BB.WEAPON_TIERS.MID_ARTILLERY,
-      range: 26,           // 13 KM ASW rocket
+      range: 26,
       minRange: 1,
       overIslands: true,
       losBlocked: false,
@@ -111,6 +143,8 @@
       cooldown: 1,
       reconRadius: 0,
       silent: false,
+      turreted: true,
+      projectileKind: 'ROCKET',
       antiSub: true,
       aegisInterceptable: false,
       sectionDamage: 66,
@@ -122,7 +156,7 @@
       id: 'TORPEDO',
       nameKey: 'wpn_torpedo',
       tier: BB.WEAPON_TIERS.SHORT_TORPEDO,
-      range: 20,           // 10 KM surface torpedo spread
+      range: 20,
       minRange: 1,
       overIslands: false,
       losBlocked: true,
@@ -130,6 +164,8 @@
       cooldown: 1,
       reconRadius: 0,
       silent: true,
+      turreted: true,
+      projectileKind: 'TORPEDO',
       antiSub: true,
       aegisInterceptable: false,
       sectionDamage: 76,
@@ -141,7 +177,7 @@
       id: 'SILENT_TORPEDO',
       nameKey: 'wpn_silent_torpedo',
       tier: BB.WEAPON_TIERS.SHORT_TORPEDO,
-      range: 23,           // 11.5 KM submarine heavyweight torpedo
+      range: 23,
       minRange: 1,
       overIslands: false,
       losBlocked: true,
@@ -149,6 +185,8 @@
       cooldown: 1,
       reconRadius: 0,
       silent: true,
+      turreted: true,
+      projectileKind: 'TORPEDO',
       antiSub: true,
       aegisInterceptable: false,
       sectionDamage: 88,
@@ -160,7 +198,7 @@
       id: 'SEA_MINE',
       nameKey: 'wpn_sea_mine',
       tier: BB.WEAPON_TIERS.SHORT_TORPEDO,
-      range: 10,           // 5 KM covert minefield lay around sub
+      range: 10,
       minRange: 1,
       overIslands: false,
       losBlocked: false,
@@ -168,6 +206,8 @@
       cooldown: 1,
       reconRadius: 0,
       silent: true,
+      turreted: false,
+      projectileKind: 'MINE',
       isMine: true,
       triggerRadius: 2.5,
       antiSub: true,
@@ -180,6 +220,25 @@
   };
 
   BB.CLASS_ORDER = ['BB', 'CV', 'CA', 'DD', 'FSG', 'SS'];
+
+  BB.SHIP_NAME_POOLS = {
+    BLUE: {
+      BB:  ['Vanguard', 'Missouri', 'Iowa', 'Hood', 'King George V', 'Yamato'],
+      CV:  ['Enterprise', 'Nimitz', 'Yorktown', 'Ark Royal', 'Lexington', 'Hornet'],
+      CA:  ['Ticonderoga', 'Belfast', 'Des Moines', 'Prinz Eugen', 'Takao', 'Baltimore'],
+      DD:  ['Arleigh Burke', 'Zumwalt', 'Fletcher', 'Shimakaze', 'Daring', 'Spruance'],
+      FSG: ['Visby', 'Freedom', 'Flower', 'Buyan', 'Saar', 'Braunschweig'],
+      SS:  ['Seawolf', 'Virginia', 'Nautilus', 'Los Angeles', 'Astute', 'Ohio']
+    },
+    RED: {
+      BB:  ['Sovetsky Soyuz', 'Kronshtadt', 'Bismarck', 'Tirpitz', 'Musashi', 'Richelieu'],
+      CV:  ['Kuznetsov', 'Liaoning', 'Shandong', 'Graf Zeppelin', 'Zuikaku', 'Fujian'],
+      CA:  ['Kirov', 'Moskva', 'Slava', 'Nanchang', 'Riga', 'Chapayev'],
+      DD:  ['Udaloy', 'Sovremenny', 'Gorshkov', 'Renhai', 'Akizuki', 'Luyang'],
+      FSG: ['Steregushchy', 'Karakurt', 'Nanuchka', 'Parchim', 'Jiangdao', 'Tarantul'],
+      SS:  ['Yasen', 'Typhoon', 'Akula', 'Oscar', 'Kilo', 'Borei']
+    }
+  };
 
   // Distinct physical sizes & variable compartment topology per class:
   // CV=6 compartments, BB=5, CA=4, DD=3, SS=3, FSG=2 (vulnerable to 1-hit heavy kill!)
@@ -205,19 +264,21 @@
         FLEET_CV: {
           id: 'FLEET_CV', classId: 'CV',
           nameKey: 'var_fleet_cv', roleKey: 'role_fleet_cv',
+          specialKeys: ['spec_air_strike', 'spec_cap_patrol'],
           baseSecHp: 90,
           speed: 11, radarRange: 40, radarArcDeg: 85, sonarRange: 12, visualRange: 18,
           signature: 1.30, aegisRadius: 0,
-          weapons: ['CARRIER_AIR', 'LIGHT_CANNON'],
+          weapons: ['CARRIER_AIR', 'CARRIER_CAP', 'LIGHT_CANNON'],
           airRangeBonus: 6, airReconBonus: 4
         },
         ESCORT_CV: {
           id: 'ESCORT_CV', classId: 'CV',
           nameKey: 'var_escort_cv', roleKey: 'role_escort_cv',
+          specialKeys: ['spec_wide_radar', 'spec_cap_patrol'],
           baseSecHp: 76,
           speed: 14, radarRange: 46, radarArcDeg: 100, sonarRange: 16, visualRange: 20,
           signature: 1.12, aegisRadius: 0,
-          weapons: ['CARRIER_AIR', 'NAVAL_CANNON'],
+          weapons: ['CARRIER_AIR', 'CARRIER_CAP', 'NAVAL_CANNON'],
           airRangeBonus: -6, airReconBonus: 0
         }
       }
@@ -243,6 +304,7 @@
         DREADNOUGHT_BB: {
           id: 'DREADNOUGHT_BB', classId: 'BB',
           nameKey: 'var_dreadnought_bb', roleKey: 'role_dreadnought_bb',
+          specialKeys: ['spec_heavy_armor', 'spec_broadside'],
           baseSecHp: 118,
           speed: 9, radarRange: 36, radarArcDeg: 75, sonarRange: 10, visualRange: 18,
           signature: 1.25, aegisRadius: 0,
@@ -251,6 +313,7 @@
         FAST_BB: {
           id: 'FAST_BB', classId: 'BB',
           nameKey: 'var_fast_bb', roleKey: 'role_fast_bb',
+          specialKeys: ['spec_long_guns', 'spec_high_speed'],
           baseSecHp: 98,
           speed: 12, radarRange: 42, radarArcDeg: 85, sonarRange: 12, visualRange: 19,
           signature: 1.18, aegisRadius: 0,
@@ -279,6 +342,7 @@
         RADAR_CA: {
           id: 'RADAR_CA', classId: 'CA',
           nameKey: 'var_radar_ca', roleKey: 'role_radar_ca',
+          specialKeys: ['spec_wide_radar', 'spec_torpedoes'],
           baseSecHp: 82,
           speed: 14, radarRange: 56, radarArcDeg: 112, sonarRange: 18, visualRange: 21,
           signature: 1.05, aegisRadius: 0,
@@ -287,6 +351,7 @@
         AEGIS_CA: {
           id: 'AEGIS_CA', classId: 'CA',
           nameKey: 'var_aegis_ca', roleKey: 'role_aegis_ca',
+          specialKeys: ['spec_aegis_shield', 'spec_asw'],
           baseSecHp: 88,
           speed: 14, radarRange: 48, radarArcDeg: 95, sonarRange: 20, visualRange: 19,
           signature: 1.02, aegisRadius: 22,
@@ -313,6 +378,7 @@
         ASW_DD: {
           id: 'ASW_DD', classId: 'DD',
           nameKey: 'var_asw_dd', roleKey: 'role_asw_dd',
+          specialKeys: ['spec_deep_sonar', 'spec_asw'],
           baseSecHp: 64,
           speed: 17, radarRange: 38, radarArcDeg: 80, sonarRange: 36, visualRange: 17,
           signature: 0.85, aegisRadius: 0,
@@ -321,6 +387,7 @@
         DDG_MISSILE: {
           id: 'DDG_MISSILE', classId: 'DD',
           nameKey: 'var_ddg_missile', roleKey: 'role_ddg_missile',
+          specialKeys: ['spec_map_missile', 'spec_balanced'],
           baseSecHp: 66,
           speed: 16, radarRange: 40, radarArcDeg: 85, sonarRange: 24, visualRange: 17,
           signature: 0.90, aegisRadius: 0,
@@ -346,7 +413,8 @@
         RECON_FSG: {
           id: 'RECON_FSG', classId: 'FSG',
           nameKey: 'var_recon_fsg', roleKey: 'role_recon_fsg',
-          baseSecHp: 42, // Total 84 HP -> single Cruise Missile (105) or Broadside (92) sinks immediately
+          specialKeys: ['spec_low_sig', 'spec_high_speed'],
+          baseSecHp: 42,
           speed: 22, radarRange: 42, radarArcDeg: 95, sonarRange: 20, visualRange: 22,
           signature: 0.55, aegisRadius: 0,
           weapons: ['LIGHT_CANNON', 'TORPEDO']
@@ -354,6 +422,7 @@
         TORP_FSG: {
           id: 'TORP_FSG', classId: 'FSG',
           nameKey: 'var_torp_fsg', roleKey: 'role_torp_fsg',
+          specialKeys: ['spec_low_sig', 'spec_torpedoes'],
           baseSecHp: 45,
           speed: 20, radarRange: 32, radarArcDeg: 75, sonarRange: 16, visualRange: 19,
           signature: 0.65, aegisRadius: 0,
@@ -380,6 +449,7 @@
         ATTACK_SS: {
           id: 'ATTACK_SS', classId: 'SS',
           nameKey: 'var_attack_ss', roleKey: 'role_attack_ss',
+          specialKeys: ['spec_subsurface', 'spec_sea_mines'],
           baseSecHp: 48,
           speed: 12, radarRange: 22, radarArcDeg: 65, sonarRange: 34, visualRange: 12,
           signature: 0.35, aegisRadius: 0,
@@ -388,6 +458,7 @@
         SSGN_MISSILE: {
           id: 'SSGN_MISSILE', classId: 'SS',
           nameKey: 'var_ssgn_missile', roleKey: 'role_ssgn_missile',
+          specialKeys: ['spec_subsurface', 'spec_map_missile', 'spec_sea_mines'],
           baseSecHp: 50,
           speed: 11, radarRange: 22, radarArcDeg: 65, sonarRange: 28, visualRange: 12,
           signature: 0.40, aegisRadius: 0,
@@ -435,7 +506,6 @@
       }
     }
     if (count === 0) {
-      // Fallback: check overall ship hull health if class has no explicit section for that role
       for (var j = 0; j < ship.sections.length; j++) {
         sumHp += Math.max(0, ship.sections[j].hp);
         sumMax += ship.sections[j].maxHp;
@@ -485,8 +555,8 @@
     var v = BB.getVariant(ship.variantId);
     var r = def.range;
     if (weaponId === 'HEAVY_BROADSIDE' || weaponId === 'NAVAL_CANNON') r += (v.artilleryRangeBonus || 0);
-    if (weaponId === 'CARRIER_AIR') r += (v.airRangeBonus || 0);
-    var role = (weaponId === 'CARRIER_AIR') ? 'FLIGHT' : 'WEAPONS';
+    if (weaponId === 'CARRIER_AIR' || weaponId === 'CARRIER_CAP') r += (v.airRangeBonus || 0);
+    var role = (weaponId === 'CARRIER_AIR' || weaponId === 'CARRIER_CAP') ? 'FLIGHT' : 'WEAPONS';
     var f = BB.getRoleFactor(ship, role);
     if (f <= 0) r = Math.max(def.minRange + 2, Math.round(r * 0.55));
     else if (f < 0.65) r = Math.max(def.minRange + 2, Math.round(r * 0.80));

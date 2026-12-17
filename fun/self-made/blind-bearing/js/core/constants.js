@@ -1,11 +1,13 @@
 (function (BB) {
   'use strict';
 
-  BB.VERSION = '0.2.0-milestone2-tactical-combat';
+  BB.VERSION = '0.2.5-milestone2.5-combat-ops-overhaul';
   BB.MAP_SIZE = 160;          // 160x160 tactical theater (80 km x 80 km)
   BB.UNIT_METERS = 500;       // 500 m per unit
   BB.LOS_BLOCK_HEIGHT = 0.38; // Terrain elevation >= 0.38 blocks direct cannon & radar LoS
-  BB.CLIFF_SLOPE = 0.16;      // Elevation gradient threshold for rocky cliff escarpments
+  BB.CLIFF_SLOPE = 0.14;      // Elevation gradient threshold for rocky cliff escarpments
+  BB.SUBSURFACE_Y = -2.2;     // Dedicated underwater layer depth for submerged submarines & torpedoes
+  BB.ELEV_SCALE = 3.6;        // Terrain peak height scale for mountains & sea cliffs
 
   BB.ZOOM = {
     MIN: 3.4,

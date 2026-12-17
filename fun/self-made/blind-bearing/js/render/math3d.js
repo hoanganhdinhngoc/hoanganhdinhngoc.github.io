@@ -77,6 +77,33 @@
       return out;
     },
 
+    // +X nose rotates by yaw around Y, pitch nose-up around Z, and roll bank around X
+    mat4FromPosYawPitchRoll: function (tx, ty, tz, yawRad, pitchRad, rollRad, scale) {
+      var s = scale !== undefined ? scale : 1.0;
+      var cy = Math.cos(yawRad || 0), sy = Math.sin(yawRad || 0);
+      var cp = Math.cos(pitchRad || 0), sp = Math.sin(pitchRad || 0);
+      var cr = Math.cos(rollRad || 0), sr = Math.sin(rollRad || 0);
+      // Order: R_y(-yaw) * R_z(pitch) * R_x(roll) * scale
+      var m00 = cy * cp * s;
+      var m10 = sp * s;
+      var m20 = sy * cp * s;
+
+      var ux = -cy * sp * cr + -sy * (-sr);
+      var uy = cp * cr;
+      var uz = -sy * sp * cr + cy * (-sr);
+
+      var vx = -cy * sp * sr + (-sy) * cr;
+      var vy = cp * sr;
+      var vz = -sy * sp * sr + cy * cr;
+
+      var out = new Float32Array(16);
+      out[0] = m00;    out[1] = m10;    out[2] = m20;    out[3] = 0;
+      out[4] = ux * s; out[5] = uy * s; out[6] = uz * s; out[7] = 0;
+      out[8] = vx * s; out[9] = vy * s; out[10] = vz * s; out[11] = 0;
+      out[12] = tx;    out[13] = ty;    out[14] = tz;    out[15] = 1;
+      return out;
+    },
+
     // Local Y rotation (e.g., turret slew relative to hull), compatible with parent matrix
     mat4RotateY: function (yawRad) {
       var c = Math.cos(yawRad || 0);

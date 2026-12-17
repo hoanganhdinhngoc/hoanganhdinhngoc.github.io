@@ -6,6 +6,20 @@
 
 ---
 
+## [v0.2.5-milestone2.5-combat-ops-overhaul] — 2026-12-17
+
+- **Folder snapshot:** [`v0.2.5-milestone2.5-combat-ops-overhaul/`](./v0.2.5-milestone2.5-combat-ops-overhaul/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.2.5-milestone2.5-combat-ops-overhaul/index.html](./v0.2.5-milestone2.5-combat-ops-overhaul/index.html)
+- **Ghi chú chi tiết:** [v0.2.5-milestone2.5-combat-ops-overhaul/CHANGELOG.md](./v0.2.5-milestone2.5-combat-ops-overhaul/CHANGELOG.md)
+
+### Tóm tắt Milestone 2.5 — Combat & Tactical Operations Overhaul
+- **Panel HTML Trạng thái Hạm đội & Fleet Builder Sắc Nét ([style.css](./v0.2.5-milestone2.5-combat-ops-overhaul/css/style.css), [shipArt.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/ui/shipArt.js), [uiController.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/ui/uiController.js), [assetManifest.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/data/assetManifest.js))**: Bảng thẻ tàu góc dưới phải `#fleet-status-panel` hiện đủ `6/6` tàu vừa khít màn `1280×720`, ảnh góc trái hỗ trợ `.jpg`/`.jpeg` (`assets/images/ships/`), số khoang hỏng + HP tổng, thanh màu 5 nấc, badge hành động & vũ khí, xám tối toàn thẻ khi chìm (`is-sunk`).
+- **Tách Xoay Radar vs Tháp Pháo, Lớp Đáy Biển `-2.2` & Đạn Đạo 3D ([webglAsciiRenderer.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/render/webglAsciiRenderer.js), [meshLibrary.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/render/meshLibrary.js), [math3d.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/render/math3d.js), [combat.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/engine/combat.js))**: `RADAR` chỉ xoay đĩa radar (không xoay pháo); tàu ngầm nổi nửa thân ở mặt nước và lặn hẳn xuống `-2.2` kèm dây neo định vị; đạn pháo (`1800ms`), tên lửa (`2800ms`), ngư lôi ngầm (`3400ms`), bom và rocket bay sát quỹ đạo 3D thật.
+- **Mây Ellipsoid Chống Che Tàu Đồng Minh + 16 Preset Bản Đồ Marching-Squares ([mapPresets.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/data/mapPresets.js), [mapGenerator.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/engine/mapGenerator.js))**: Mây ellipsoid đa thùy mượt với shader WebGL1 tự vén mây trên đầu tàu đồng minh; `16` kịch bản bản đồ (từ Biển Trống đến Hai Đảo Lớn Cắt Rìa Góc), đường bờ biển Marching-Squares mượt `320×320` kèm vách đá, núi cao, rừng dày và khử dây cung LoS chéo qua đảo.
+- **Phi Đội Không Kích/CAP, Tên Đầy Đủ & Phát Lại Lượt Địch Chuẩn Sương Mù ([ships.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/data/ships.js), [i18n.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/core/i18n.js), [sensors.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/engine/sensors.js), [battleState.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/engine/battleState.js), [hudOverlay.js](./v0.2.5-milestone2.5-combat-ops-overhaul/js/render/hudOverlay.js))**: Phi đội phản lực tàu sân bay 3D cất cánh, không chiến `CAP` + thả bom rồi quay về hạ cánh; bỏ toàn bộ viết tắt tên tàu/vũ khí; phát lại di chuyển & quỹ đạo đạn đối phương trong vùng cảm biến (`Skip Playback`), lưu `observedTrajectories`, chống chồng nhãn `STRATEGIC` & `ESM BEARING`.
+
+---
+
 ## [v0.2.0-milestone2-tactical-combat] — 2026-12-17
 
 - **Folder snapshot:** [`v0.2.0-milestone2-tactical-combat/`](./v0.2.0-milestone2-tactical-combat/CHANGELOG.md)

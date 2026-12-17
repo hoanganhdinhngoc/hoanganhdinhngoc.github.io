@@ -103,12 +103,13 @@
     var cam = this.renderer.camera;
     var tier = this.renderer.getSemanticZoomTier();
     var uCtx = uiContext || {};
+    var rightLimit = uCtx.fleetPanelVisible ? (w - 362) : (w - 18);
 
     ctx.save();
     ctx.setTransform(this.dpr || 1, 0, 0, this.dpr || 1, 0, 0);
     ctx.font = 'bold 10px "JetBrains Mono", Consolas, monospace';
 
-    // === 1. Unobstructed Coordinate Rulers along clear Top (y=40) & Left (x=4..30) margins ===
+    // === 1. Unobstructed Coordinate Rulers along clear Top & Left margins ===
     var step = cam.distance > 125 ? 20 : (cam.distance > 70 ? 10 : (cam.distance > 28 ? 5 : 2));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -136,7 +137,7 @@
       }
     }
 
-    // === 2. Weapon / Satellite / Air Recon KM Callouts ===
+    // === 2. Weapon / Satellite / Air Recon / CAP KM Callouts ===
     var selShip = uCtx.selectedShipId ? sanitizedState.ships[uCtx.selectedShipId] : null;
     if (selShip && !selShip.sunk && uCtx.commandMode === 'ATTACK' && cam.distance > 11.0) {
       var wpn = BB.WEAPONS[selShip.selectedWeaponId];
@@ -148,7 +149,7 @@
         var lx = BB.clamp(selShip.x + Math.cos(-0.65) * labelR, 4, BB.MAP_SIZE - 4);
         var lz = BB.clamp(selShip.z + Math.sin(-0.65) * labelR, 4, BB.MAP_SIZE - 4);
         var lpt = BB.Math3D.projectPoint([lx, 0.12, lz], vp, w, h);
-        if (lpt && lpt.x > 60 && lpt.x < w - 60 && lpt.y > 58 && lpt.y < h - 96) {
+        if (lpt && lpt.x > 60 && lpt.x < rightLimit - 40 && lpt.y > 58 && lpt.y < h - 96) {
           var tw = ctx.measureText(labelText).width + 10;
           ctx.fillStyle = 'rgba(0,0,0,0.88)';
           ctx.fillRect(lpt.x - tw * 0.5, lpt.y - 8, tw, 15);
@@ -162,12 +163,11 @@
       }
     }
 
-    // Active Recon / Satellite & ESM Bearing Callouts
     var rZones = (sanitizedState.reconZones || []).concat(sanitizedState.satelliteZones || []);
     for (var rz = 0; rz < rZones.length; rz++) {
       var zn = rZones[rz];
       var zpt = BB.Math3D.projectPoint([zn.x, 0.16, zn.z], vp, w, h);
-      if (zpt && zpt.x > 50 && zpt.x < w - 50 && zpt.y > 58 && zpt.y < h - 96) {
+      if (zpt && zpt.x > 50 && zpt.x < rightLimit - 20 && zpt.y > 58 && zpt.y < h - 96) {
         var zLbl = BB.i18n.t(zn.isSatellite ? 'lbl_sat_zone' : 'lbl_air_zone');
         var zw = ctx.measureText(zLbl).width + 10;
         ctx.fillStyle = 'rgba(0,0,0,0.85)';
@@ -178,24 +178,55 @@
       }
     }
 
+    var cZones = sanitizedState.capZones || [];
+    for (var cz = 0; cz < cZones.length; cz++) {
+      var cpz = cZones[cz];
+      var cptZ = BB.Math3D.projectPoint([cpz.x, 4.0, cpz.z], vp, w, h);
+      if (cptZ && cptZ.x > 50 && cptZ.x < rightLimit - 20 && cptZ.y > 58 && cptZ.y < h - 96) {
+        var cZLbl = BB.i18n.t('lbl_cap_zone');
+        var czw = ctx.measureText(cZLbl).width + 10;
+        ctx.fillStyle = 'rgba(0,0,0,0.85)';
+        ctx.fillRect(cptZ.x - czw * 0.5, cptZ.y - 8, czw, 14);
+        ctx.fillStyle = cpz.side === sanitizedState.viewerSide ? '#73FFC7' : '#FF7578';
+        ctx.textAlign = 'center';
+        ctx.fillText(cZLbl, cptZ.x, cptZ.y - 1);
+      }
+    }
+
     var clues = sanitizedState.bearingClues || [];
+    var placedClueBoxes = [];
     for (var ci = 0; ci < clues.length; ci++) {
       var cl = clues[ci];
       var cxMid = BB.clamp(cl.ox + Math.cos(cl.angle) * 28, 2, BB.MAP_SIZE - 2);
       var czMid = BB.clamp(cl.oz + Math.sin(cl.angle) * 28, 2, BB.MAP_SIZE - 2);
       var cpt = BB.Math3D.projectPoint([cxMid, 0.15, czMid], vp, w, h);
-      if (cpt && cpt.x > 50 && cpt.x < w - 50 && cpt.y > 58 && cpt.y < h - 96) {
+      if (cpt && cpt.x > 50 && cpt.x < rightLimit - 20 && cpt.y > 58 && cpt.y < h - 96) {
         var cLbl = BB.i18n.t(cl.kind === 'MISSILE_BEARING' ? 'lbl_msl_clue' : 'lbl_esm_clue', { brg: BB.formatBearing(cl.bearingDeg) });
         var cw = ctx.measureText(cLbl).width + 8;
+        var cy = cpt.y;
+        for (var bump = 0; bump < 8; bump++) {
+          var hitClue = false;
+          for (var pbIdx = 0; pbIdx < placedClueBoxes.length; pbIdx++) {
+            var pb = placedClueBoxes[pbIdx];
+            if (Math.abs(cpt.x - pb.x) < (cw + pb.w) * 0.5 && Math.abs(cy - pb.y) < 15) {
+              hitClue = true;
+              break;
+            }
+          }
+          if (!hitClue) break;
+          cy -= 17;
+          if (cy < 58) cy = cpt.y + (bump + 1) * 17;
+        }
+        cy = BB.clamp(cy, 58, h - 96);
+        placedClueBoxes.push({ x: cpt.x, y: cy, w: cw });
         ctx.fillStyle = 'rgba(0,0,0,0.86)';
-        ctx.fillRect(cpt.x - cw * 0.5, cpt.y - 7, cw, 14);
+        ctx.fillRect(cpt.x - cw * 0.5, cy - 7, cw, 14);
         ctx.fillStyle = cl.kind === 'MISSILE_BEARING' ? '#FF7578' : '#FFC65C';
         ctx.textAlign = 'center';
-        ctx.fillText(cLbl, cpt.x, cpt.y);
+        ctx.fillText(cLbl, cpt.x, cy);
       }
     }
 
-    // Island Titles
     if (cam.distance >= 18.0 && sanitizedState.map && sanitizedState.map.islands) {
       ctx.font = '9px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'center';
@@ -203,7 +234,7 @@
         var isl = sanitizedState.map.islands[ii];
         if (isl.cells.length < 28 && cam.distance > 68) continue;
         var ipt = BB.Math3D.projectPoint([isl.cx, 1.8, isl.cz], vp, w, h);
-        if (!ipt || ipt.x < 46 || ipt.x > w - 40 || ipt.y < 56 || ipt.y > h - 96) continue;
+        if (!ipt || ipt.x < 46 || ipt.x > rightLimit - 18 || ipt.y < 56 || ipt.y > h - 96) continue;
         ctx.fillStyle = 'rgba(180, 194, 190, 0.62)';
         ctx.fillText(isl.name, ipt.x, ipt.y);
       }
@@ -213,7 +244,7 @@
     if (uCtx.hoverPos && uCtx.hoverPos.inBounds) {
       var hp = uCtx.hoverPos;
       var bPos = BB.Math3D.projectPoint([hp.rawX, 0.25, hp.rawZ], vp, w, h);
-      if (bPos && bPos.x > 60 && bPos.x < w - 60 && bPos.y > 58 && bPos.y < h - 96) {
+      if (bPos && bPos.x > 60 && bPos.x < rightLimit && bPos.y > 58 && bPos.y < h - 96) {
         var badgeStr = null, bgCol = '#88FFEE';
         if (uCtx.commandMode === 'SATELLITE') {
           badgeStr = BB.i18n.t('lbl_rmb_sat');
@@ -254,7 +285,7 @@
       }
     }
 
-    // === 4. Layer 2 HTML Semantic Zoom Nameplates (2..6 Hull Segments, Zero Ruler/Dock Overlap!) ===
+    // === 4. Layer 2 HTML Semantic Zoom Nameplates (Full Non-Abbreviated Names + Subsurface Depth!) ===
     var placedBoxes = [];
     var activeShips = {};
     var shipKeys = Object.keys(sanitizedState.ships);
@@ -266,12 +297,13 @@
       var card = this.getOrCreateShipCard(ship);
       var vis = this.renderer.shipVisuals[ship.id];
       var wx = vis ? vis.x : ship.x, wz = vis ? vis.z : ship.z;
+      var wy = (vis && vis.depthY !== undefined ? vis.depthY : (ship.submerged ? (BB.SUBSURFACE_Y || -2.2) : 0)) + 0.90;
 
-      var pt = BB.Math3D.projectPoint([wx, 0.90, wz], vp, w, h);
+      var pt = BB.Math3D.projectPoint([wx, wy, wz], vp, w, h);
       var isSel = uCtx.selectedShipId === ship.id;
       var isEnemy = ship.side !== sanitizedState.viewerSide;
 
-      var visible = !!pt && pt.x > 40 && pt.x < w - 20 && pt.y > 54 && pt.y < h - 88;
+      var visible = !!pt && pt.x > 40 && pt.x < rightLimit && pt.y > 54 && pt.y < h - 88;
       if (tier === 'CLOSEUP' && !isSel && !isEnemy) visible = false;
       if (!visible) { card.el.style.display = 'none'; continue; }
 
@@ -280,8 +312,9 @@
         (isSel ? ' selected' : '') + (isEnemy ? ' contact' : '');
 
       var variant = BB.getVariant(ship.variantId);
+      var clsDef = BB.CLASSES[ship.classId];
       card.csEl.textContent = ship.callsign;
-      card.varEl.textContent = tier === 'STRATEGIC' ? BB.i18n.t(variant.nameKey) : ship.classId;
+      card.varEl.textContent = tier === 'STRATEGIC' ? BB.i18n.t(variant.nameKey) : BB.i18n.t(clsDef.nameKey);
 
       for (var segI = 0; segI < ship.sections.length; segI++) {
         if (card.segs[segI]) updateSecSeg(card.segs[segI], ship.sections[segI]);
@@ -300,30 +333,53 @@
         if (BB.getRoleFactor(ship, 'RADAR') < 0.65) badges.push({ cls: 'b-crit', txt: BB.i18n.t('badge_rdr_dmg') });
         if (BB.getRoleFactor(ship, 'WEAPONS') < 0.65) badges.push({ cls: 'b-crit', txt: BB.i18n.t('badge_wpn_dmg') });
       } else {
-        badges.push({ cls: 'b-crit', txt: ship.classId });
+        badges.push({ cls: 'b-crit', txt: BB.i18n.t(clsDef.nameKey) });
       }
 
       var bHtml = '';
       for (var bi = 0; bi < badges.length; bi++) bHtml += '<span class="np-badge ' + badges[bi].cls + '">' + badges[bi].txt + '</span>';
       if (card._lastBadges !== bHtml) { card.badgesEl.innerHTML = bHtml; card._lastBadges = bHtml; }
 
-      var cardW = tier === 'STRATEGIC' ? 142 : 84;
-      var cardH = tier === 'STRATEGIC' ? 46 : 26;
-      var px = BB.clamp(pt.x - cardW * 0.5, 42, w - cardW - 14);
-      var py = BB.clamp(pt.y - cardH - 12, 54, h - cardH - 94);
+      var cardW = tier === 'STRATEGIC' ? 158 : 112;
+      var cardH = tier === 'STRATEGIC' ? 48 : 28;
+      var basePx = BB.clamp(pt.x - cardW * 0.5, 42, rightLimit - cardW);
+      var basePy = BB.clamp(pt.y - cardH - 12, 54, h - cardH - 94);
+      var px = basePx;
+      var py = basePy;
 
       if (tier === 'STRATEGIC') {
-        for (var ov = 0; ov < 5; ov++) {
-          var hit = false;
+        var candidates = [
+          [0, 0], [0, -54], [0, 62],
+          [-92, -54], [92, -54], [-92, 62], [92, 62],
+          [0, -108], [-166, 0], [166, 0],
+          [-166, -54], [166, -54], [-166, 62], [166, 62],
+          [0, 116], [-166, -108], [166, -108], [0, -162]
+        ];
+        var chosen = false;
+        for (var candIdx = 0; candIdx < candidates.length; candIdx++) {
+          var candX = BB.clamp(basePx + candidates[candIdx][0], 42, rightLimit - cardW);
+          var candY = BB.clamp(basePy + candidates[candIdx][1], 54, h - cardH - 94);
+          var collides = false;
           for (var pb = 0; pb < placedBoxes.length; pb++) {
-            if (Math.abs(px - placedBoxes[pb].x) < cardW - 6 && Math.abs(py - placedBoxes[pb].y) < cardH + 3) { hit = true; break; }
+            var bx = placedBoxes[pb];
+            if (candX < bx.x + bx.w + 4 && candX + cardW + 4 > bx.x &&
+                candY < bx.y + bx.h + 4 && candY + cardH + 4 > bx.y) {
+              collides = true;
+              break;
+            }
           }
-          if (!hit) break;
-          py = (ov % 2 === 0) ? (py - (cardH + 4)) : (pt.y + 14 + ov * 22);
-          py = BB.clamp(py, 54, h - cardH - 94);
+          if (!collides) {
+            px = candX;
+            py = candY;
+            chosen = true;
+            break;
+          }
+        }
+        if (!chosen && placedBoxes.length) {
+          py = BB.clamp(placedBoxes[placedBoxes.length - 1].y + cardH + 6, 54, h - cardH - 94);
         }
       }
-      placedBoxes.push({ x: px, y: py });
+      placedBoxes.push({ x: px, y: py, w: cardW, h: cardH });
       card.el.style.transform = 'translate3d(' + Math.round(px) + 'px,' + Math.round(py) + 'px,0)';
 
       if (tier === 'STRATEGIC') {
@@ -349,14 +405,14 @@
       activeLkps[lkp.shipId] = true;
       var lCard = this.getOrCreateLkpCard(lkp);
       var lPt = BB.Math3D.projectPoint([lkp.x, 0.70, lkp.z], vp, w, h);
-      if (!lPt || lPt.x < 42 || lPt.x > w - 40 || lPt.y < 54 || lPt.y > h - 94) {
+      if (!lPt || lPt.x < 42 || lPt.x > rightLimit - 20 || lPt.y < 54 || lPt.y > h - 94) {
         lCard.el.style.display = 'none';
         continue;
       }
       lCard.el.style.display = 'flex';
       lCard.csEl.textContent = lkp.callsign;
       lCard.varEl.textContent = BB.i18n.t('badge_lkp', { age: lkp.ageTurns });
-      lCard.el.style.transform = 'translate3d(' + Math.round(lPt.x - 48) + 'px,' + Math.round(lPt.y - 18) + 'px,0)';
+      lCard.el.style.transform = 'translate3d(' + Math.round(lPt.x - 60) + 'px,' + Math.round(lPt.y - 18) + 'px,0)';
     }
     var lkKeys = Object.keys(this.lkpPool);
     for (var lk = 0; lk < lkKeys.length; lk++) {

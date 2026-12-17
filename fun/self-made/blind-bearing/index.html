@@ -16,7 +16,7 @@
     <div id="edge-glow-right" aria-hidden="true"></div>
   </div>
 
-  <!-- Minimalist 34px War-Room Top Bar (leaves top y=36..50 & left x=4..30 coordinate rulers 100% clear) -->
+  <!-- Minimalist 34px War-Room Top Bar -->
   <header id="top-bar">
     <div class="tb-left">
       <span class="tb-brand">BLIND BEARING</span>
@@ -27,9 +27,10 @@
       <span id="hud-coord-readout">--</span>
     </div>
     <div class="tb-right">
-      <button id="btn-sat-hud" class="tb-btn">SAT (3)</button>
+      <button id="btn-skip-enemy" class="tb-btn tb-amber hidden">SKIP PLAYBACK</button>
+      <button id="btn-sat-hud" class="tb-btn">SATELLITE (3)</button>
       <button id="btn-log-toggle" class="tb-btn">LOG</button>
-      <button id="btn-menu" class="tb-btn">MENU</button>
+      <button id="btn-menu" class="tb-btn">MENU [ESC]</button>
       <button id="btn-end-turn" class="tb-btn tb-primary">END TURN</button>
     </div>
   </header>
@@ -40,13 +41,22 @@
     <div id="wire-list"></div>
   </aside>
 
-  <!-- Minimalist Centered Bottom Tactical Dock -->
+  <!-- Crisp High-Resolution Bottom-Right Task Force Telemetry Panel -->
+  <aside id="fleet-status-panel" class="hidden">
+    <div class="fsp-header">
+      <span id="fsp-title">TASK FORCE TELEMETRY</span>
+      <span id="fsp-alive-count">6/6</span>
+    </div>
+    <div id="fsp-cards"></div>
+  </aside>
+
+  <!-- Slim Bottom-Left Command Bar for Active Selected Vessel -->
   <footer id="bottom-dock" class="hidden">
-    <div id="dock-fleet-strip"></div>
+    <div id="dock-ship-banner"></div>
     <div id="dock-command-bar"></div>
   </footer>
 
-  <!-- Fleet Builder Modal -->
+  <!-- Enhanced Task Force & Theater Preset Builder Modal -->
   <div id="fleet-builder-backdrop" class="modal-backdrop hidden">
     <div class="modal-shell fb-shell">
       <div id="fleet-builder-content"></div>
@@ -64,7 +74,7 @@
   <div id="menu-backdrop" class="modal-backdrop hidden">
     <div id="menu-box" class="modal-shell menu-shell">
       <div class="menu-head">
-        <span id="menu-title">SYSTEM MENU</span>
+        <span id="menu-title">CIC COMMAND MENU</span>
         <button id="btn-menu-close" class="tb-btn">CLOSE</button>
       </div>
       <div id="menu-tabs"></div>
@@ -72,14 +82,15 @@
     </div>
   </div>
 
-  <!-- Core & Asset Manifest -->
+  <!-- Core & Catalogs -->
   <script src="./js/core/constants.js"></script>
   <script src="./js/data/assetManifest.js"></script>
+  <script src="./js/data/mapPresets.js"></script>
   <script src="./js/core/i18n.js"></script>
   <script src="./js/core/audio.js"></script>
-
-  <!-- Catalog & Simulation Engine -->
   <script src="./js/data/ships.js"></script>
+
+  <!-- Simulation Engine -->
   <script src="./js/engine/mapGenerator.js"></script>
   <script src="./js/engine/sensors.js"></script>
   <script src="./js/engine/combat.js"></script>
@@ -92,7 +103,8 @@
   <script src="./js/render/webglAsciiRenderer.js"></script>
   <script src="./js/render/hudOverlay.js"></script>
 
-  <!-- Controls & Application Entry -->
+  <!-- UI, Ship Portraits & Application Entry -->
+  <script src="./js/ui/shipArt.js"></script>
   <script src="./js/ui/inputController.js"></script>
   <script src="./js/ui/uiController.js"></script>
   <script src="./js/main.js"></script>

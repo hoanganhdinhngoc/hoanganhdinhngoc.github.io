@@ -127,6 +127,45 @@
     }
   };
 
+  MeshBuilder.prototype.addEllipsoid = function (cx, cy, cz, rx, ry, rz, latSegs, lonSegs, matBank, accent) {
+    var lats = latSegs || 6;
+    var lons = lonSegs || 10;
+    var d = this.data;
+    function pt(latFrac, lonFrac) {
+      var phi = (latFrac - 0.5) * Math.PI;
+      var theta = lonFrac * Math.PI * 2;
+      var cp = Math.cos(phi), sp = Math.sin(phi);
+      var ct = Math.cos(theta), st = Math.sin(theta);
+      var nx = cp * ct / Math.max(0.05, rx);
+      var ny = sp / Math.max(0.05, ry);
+      var nz = cp * st / Math.max(0.05, rz);
+      var nLen = Math.hypot(nx, ny, nz) || 1;
+      return [
+        cx + cp * ct * rx,
+        cy + sp * ry,
+        cz + cp * st * rz,
+        nx / nLen, ny / nLen, nz / nLen
+      ];
+    }
+    for (var i = 0; i < lats; i++) {
+      var la0 = i / lats, la1 = (i + 1) / lats;
+      for (var j = 0; j < lons; j++) {
+        var lo0 = j / lons, lo1 = (j + 1) / lons;
+        var a = pt(la0, lo0), b = pt(la0, lo1), c = pt(la1, lo1), q = pt(la1, lo0);
+        if (i > 0) {
+          d.push(a[0], a[1], a[2], a[3], a[4], a[5], matBank, accent);
+          d.push(b[0], b[1], b[2], b[3], b[4], b[5], matBank, accent);
+          d.push(c[0], c[1], c[2], c[3], c[4], c[5], matBank, accent);
+        }
+        if (i < lats - 1) {
+          d.push(a[0], a[1], a[2], a[3], a[4], a[5], matBank, accent);
+          d.push(c[0], c[1], c[2], c[3], c[4], c[5], matBank, accent);
+          d.push(q[0], q[1], q[2], q[3], q[4], q[5], matBank, accent);
+        }
+      }
+    }
+  };
+
   MeshBuilder.prototype.toFloat32 = function () {
     return new Float32Array(this.data);
   };
@@ -443,34 +482,34 @@
           break;
         }
 
-        case 'SS': { // 3 Compartments, length 2.90
+        case 'SS': { // 3 Compartments, length 2.90 — centered around y=0 so Surfaced sits HALF above water!
           // [0] BOW_TUBES (+0.48..+1.45)
           secBuilders[0].addLoftX([
-            { x: 0.48, pts: circleCross(0.16, 0.24, 12) },
-            { x: 1.15, pts: circleCross(0.16, 0.17, 12) },
-            { x: 1.46, pts: circleCross(0.16, 0.025, 12) }
+            { x: 0.48, pts: circleCross(0.00, 0.24, 14) },
+            { x: 1.15, pts: circleCross(0.00, 0.17, 14) },
+            { x: 1.46, pts: circleCross(0.00, 0.025, 14) }
           ], SUB, 0.94);
-          secBuilders[0].addBox(0.92, 0.16, 0, 0.16, 0.04, 0.56, DETAIL, 0.92); // Bow hydroplanes
+          secBuilders[0].addBox(0.92, 0.00, 0, 0.16, 0.04, 0.56, DETAIL, 0.92); // Bow hydroplanes
           // [1] CONNING_SAIL (-0.48..+0.48)
           secBuilders[1].addLoftX([
-            { x: -0.48, pts: circleCross(0.16, 0.24, 12) },
-            { x:  0.48, pts: circleCross(0.16, 0.24, 12) }
+            { x: -0.48, pts: circleCross(0.00, 0.24, 14) },
+            { x:  0.48, pts: circleCross(0.00, 0.24, 14) }
           ], SUB, 0.92);
-          secBuilders[1].addBox(0.12, 0.36, 0, 0.46, 0.36, 0.15, DETAIL, 1.00);
-          secBuilders[1].addBox(0.14, 0.54, 0, 0.14, 0.04, 0.46, DETAIL, 0.95);
-          secBuilders[1].addCylinder(0.22, 0.80, 0, 0.028, 0.02, 0.24, 6, 'Y', DETAIL, 1.00);
-          secBuilders[1].addBox(-0.24, 0.38, -0.08, 0.26, 0.05, 0.10, DETAIL, 0.94); // VLS hatch row
-          secBuilders[1].addBox(-0.24, 0.38,  0.08, 0.26, 0.05, 0.10, DETAIL, 0.94);
+          secBuilders[1].addBox(0.12, 0.20, 0, 0.48, 0.38, 0.16, DETAIL, 1.00);
+          secBuilders[1].addBox(0.14, 0.38, 0, 0.14, 0.04, 0.46, DETAIL, 0.95);
+          secBuilders[1].addCylinder(0.22, 0.65, 0, 0.028, 0.02, 0.24, 6, 'Y', DETAIL, 1.00);
+          secBuilders[1].addBox(-0.24, 0.22, -0.08, 0.26, 0.05, 0.10, DETAIL, 0.94);
+          secBuilders[1].addBox(-0.24, 0.22,  0.08, 0.26, 0.05, 0.10, DETAIL, 0.94);
           // [2] STERN_DRIVE (-1.45..-0.48)
           secBuilders[2].addLoftX([
-            { x: -1.44, pts: circleCross(0.16, 0.035, 12) },
-            { x: -1.04, pts: circleCross(0.16, 0.16, 12) },
-            { x: -0.48, pts: circleCross(0.16, 0.24, 12) }
+            { x: -1.44, pts: circleCross(0.00, 0.035, 14) },
+            { x: -1.04, pts: circleCross(0.00, 0.16, 14) },
+            { x: -0.48, pts: circleCross(0.00, 0.24, 14) }
           ], SUB, 0.92);
-          secBuilders[2].addBox(-1.26, 0.06, 0, 0.16, 0.42, 0.04, DETAIL, 0.95);
-          secBuilders[2].addBox(-1.26, 0.15, 0, 0.16, 0.04, 0.42, DETAIL, 0.95);
+          secBuilders[2].addBox(-1.26, -0.10, 0, 0.16, 0.42, 0.04, DETAIL, 0.95);
+          secBuilders[2].addBox(-1.26, -0.01, 0, 0.16, 0.04, 0.42, DETAIL, 0.95);
 
-          radarDish = { mesh: buildRadarMastMesh(0.95, DETAIL), ox: 0.10, oy: 0.72, oz: 0, secIdx: 1 };
+          radarDish = { mesh: buildRadarMastMesh(0.95, DETAIL), ox: 0.10, oy: 0.56, oz: 0, secIdx: 1 };
           break;
         }
       }
@@ -495,97 +534,184 @@
     buildSeaMineMesh: function () {
       var mb = new MeshBuilder();
       var FX = 0.86;
-      mb.addCylinder(0, 0.12, 0, 0.18, 0.18, 0.22, 8, 'Y', 0.26, 0.95);
-      mb.addPyramid(0, 0.23, 0, 0.18, 0.22, 0.18, FX, 1.00);
-      mb.addBox(0, 0.12, 0, 0.54, 0.05, 0.05, FX, 0.96);
-      mb.addBox(0, 0.12, 0, 0.05, 0.05, 0.54, FX, 0.96);
+      mb.addEllipsoid(0, 0, 0, 0.22, 0.22, 0.22, 6, 8, 0.26, 0.95);
+      mb.addPyramid(0, 0.18, 0, 0.14, 0.18, 0.14, FX, 1.00);
+      mb.addBox(0, 0.0, 0, 0.58, 0.05, 0.05, FX, 0.96);
+      mb.addBox(0, 0.0, 0, 0.05, 0.05, 0.58, FX, 0.96);
+      return mb.toFloat32();
+    },
+
+    buildShellMesh: function () {
+      var mb = new MeshBuilder();
+      mb.addCylinder(-0.10, 0, 0, 0.085, 0.085, 0.36, 8, 'X', 0.82, 0.98);
+      mb.addCylinder(0.18, 0, 0, 0.085, 0.015, 0.22, 8, 'X', 0.88, 1.00);
+      mb.addPyramid(-0.34, 0, 0, 0.10, 0.08, 0.10, 0.88, 1.00);
+      return mb.toFloat32();
+    },
+
+    buildMissileMesh: function () {
+      var mb = new MeshBuilder();
+      mb.addCylinder(0, 0, 0, 0.09, 0.09, 0.68, 8, 'X', 0.82, 1.00);
+      mb.addCylinder(0.45, 0, 0, 0.09, 0.012, 0.24, 8, 'X', 0.86, 1.00);
+      mb.addBox(-0.16, 0, 0, 0.26, 0.02, 0.44, 0.82, 0.96);
+      mb.addBox(-0.16, 0, 0, 0.26, 0.44, 0.02, 0.82, 0.96);
+      mb.addCylinder(-0.46, 0, 0, 0.05, 0.10, 0.24, 6, 'X', 0.88, 1.00);
+      return mb.toFloat32();
+    },
+
+    buildTorpedoMesh: function () {
+      var mb = new MeshBuilder();
+      mb.addCylinder(0, 0, 0, 0.095, 0.095, 0.72, 10, 'X', 0.26, 0.95);
+      mb.addCylinder(0.44, 0, 0, 0.095, 0.03, 0.18, 10, 'X', 0.82, 1.00);
+      mb.addBox(-0.32, 0, 0, 0.18, 0.30, 0.03, 0.26, 0.98);
+      mb.addBox(-0.32, 0, 0, 0.18, 0.03, 0.30, 0.26, 0.98);
+      return mb.toFloat32();
+    },
+
+    buildRocketMesh: function () {
+      var mb = new MeshBuilder();
+      mb.addCylinder(0, 0, 0, 0.08, 0.08, 0.50, 7, 'X', 0.26, 0.98);
+      mb.addCylinder(0.32, 0, 0, 0.10, 0.05, 0.16, 7, 'X', 0.86, 1.00);
+      return mb.toFloat32();
+    },
+
+    buildAircraftMesh: function () {
+      var mb = new MeshBuilder();
+      var AIR = 0.82;
+      var WING = 0.08;
+      // Sleek twin-engine swept-wing naval jet oriented along +X nose
+      mb.addLoftX([
+        { x: -0.58, pts: hullCross(-0.04, 0.10, 0.12, 0.8) },
+        { x:  0.08, pts: hullCross(-0.05, 0.12, 0.15, 0.8) },
+        { x:  0.55, pts: hullCross(-0.02, 0.09, 0.07, 0.7) },
+        { x:  0.82, pts: hullCross(0.01, 0.05, 0.015, 0.6) }
+      ], AIR, 0.98);
+      // Canopy
+      mb.addEllipsoid(0.36, 0.13, 0, 0.22, 0.06, 0.06, 4, 6, 0.26, 1.00);
+      // Swept Main Wings
+      mb.addBox(-0.06, 0.03, -0.44, 0.36, 0.03, 0.68, WING, 0.98, 0.32);
+      mb.addBox(-0.06, 0.03,  0.44, 0.36, 0.03, 0.68, WING, 0.98, -0.32);
+      // Horizontal & Vertical Stabilizers
+      mb.addBox(-0.46, 0.04, -0.20, 0.18, 0.025, 0.28, WING, 0.95, 0.25);
+      mb.addBox(-0.46, 0.04,  0.20, 0.18, 0.025, 0.28, WING, 0.95, -0.25);
+      mb.addBox(-0.45, 0.16, 0, 0.20, 0.24, 0.03, AIR, 1.00, 0, -0.25);
+      return mb.toFloat32();
+    },
+
+    buildBombMesh: function () {
+      var mb = new MeshBuilder();
+      mb.addEllipsoid(0, 0, 0, 0.20, 0.09, 0.09, 5, 8, 0.88, 1.00);
+      mb.addBox(-0.18, 0, 0, 0.10, 0.18, 0.02, 0.82, 0.98);
+      mb.addBox(-0.18, 0, 0, 0.10, 0.02, 0.18, 0.82, 0.98);
       return mb.toFloat32();
     },
 
     buildProjectileMesh: function () {
-      var mb = new MeshBuilder();
-      mb.addCylinder(0, 0.10, 0, 0.10, 0.04, 0.62, 6, 'X', 0.88, 1.00);
-      mb.addPyramid(0.32, 0.04, 0, 0.16, 0.18, 0.16, 0.86, 1.00);
-      return mb.toFloat32();
+      return BB.MeshLibrary.buildMissileMesh();
     },
 
-    // Realistic Cliffed Islands + Dense Forests + Sparse Detailed Landmarks (0 Vehicles)
+    // Silky-Smooth Marching-Squares Clipped 320x320 Island Meshes (Mountains, Cliffs, Dense Forests, Sparse Landmarks)
     buildIslandMeshes: function (map) {
       var N = BB.MAP_SIZE;
+      var subN = N * 2;
       var LAND_BANK = 0.33;
       var CLIFF_BANK = 0.37;
       var HOUSE_BANK = 0.62;
       var TREE_PINE = 0.44;
       var TREE_BROAD = 0.49;
       var FX_BANK = 0.85;
-      var elevScale = 3.1;
+      var elevScale = BB.ELEV_SCALE || 3.6;
+      var ISO = 0.06;
+      var subH = map.subHeight;
 
-      var results = [];
-      function getH(x, z) {
-        var gx = BB.clamp(x, 0, N - 1), gz = BB.clamp(z, 0, N - 1);
-        return map.heightMap[gz * N + gx];
+      function sampleSub(sx, sz) {
+        if (sx < 0 || sx >= subN || sz < 0 || sz >= subN) return 0;
+        return subH ? subH[sz * subN + sx] : map.heightMap[Math.floor(sz * 0.5) * N + Math.floor(sx * 0.5)];
       }
 
+      var results = [];
       for (var i = 0; i < map.islands.length; i++) {
         var isl = map.islands[i];
         var tMb = new MeshBuilder();
-        var minX = Math.max(0, isl.bounds.minX - 1);
-        var maxX = Math.min(N - 1, isl.bounds.maxX + 1);
-        var minZ = Math.max(0, isl.bounds.minZ - 1);
-        var maxZ = Math.min(N - 1, isl.bounds.maxZ + 1);
+        var sx0 = Math.max(0, (isl.bounds.minX - 2) * 2);
+        var sx1 = Math.min(subN - 2, (isl.bounds.maxX + 2) * 2);
+        var sz0 = Math.max(0, (isl.bounds.minZ - 2) * 2);
+        var sz1 = Math.min(subN - 2, (isl.bounds.maxZ + 2) * 2);
 
-        for (var z = minZ; z < maxZ; z++) {
-          for (var x = minX; x < maxX; x++) {
-            var idx = z * N + x;
-            var ownerCheck = (map.islandIdMap[idx] === isl.id) ||
-              (x + 1 < N && map.islandIdMap[idx + 1] === isl.id) ||
-              (z + 1 < N && map.islandIdMap[idx + N] === isl.id) ||
-              (x + 1 < N && z + 1 < N && map.islandIdMap[idx + N + 1] === isl.id);
-            if (!ownerCheck) continue;
+        for (var sz = sz0; sz <= sz1; sz++) {
+          var wz0 = sz * 0.5;
+          var wz1 = wz0 + 0.5;
+          for (var sx = sx0; sx <= sx1; sx++) {
+            var wx0 = sx * 0.5;
+            var wx1 = wx0 + 0.5;
+            var gx = BB.clamp(Math.floor(wx0), 0, N - 1);
+            var gz = BB.clamp(Math.floor(wz0), 0, N - 1);
+            var owner = map.islandIdMap[gz * N + gx];
+            if (owner >= 0 && owner !== isl.id) continue;
 
-            var h00 = (map.islandIdMap[idx] === isl.id ? getH(x, z) : -0.06) * elevScale;
-            var h10 = (map.islandIdMap[z * N + (x + 1)] === isl.id ? getH(x + 1, z) : -0.06) * elevScale;
-            var h11 = (map.islandIdMap[(z + 1) * N + (x + 1)] === isl.id ? getH(x + 1, z + 1) : -0.06) * elevScale;
-            var h01 = (map.islandIdMap[(z + 1) * N + x] === isl.id ? getH(x, z + 1) : -0.06) * elevScale;
-            if (h00 < 0 && h10 < 0 && h11 < 0 && h01 < 0) continue;
+            var h00 = sampleSub(sx, sz);
+            var h10 = sampleSub(sx + 1, sz);
+            var h11 = sampleSub(sx + 1, sz + 1);
+            var h01 = sampleSub(sx, sz + 1);
+            if (h00 < ISO && h10 < ISO && h11 < ISO && h01 < ISO) continue;
 
-            var span = Math.max(Math.abs(h10 - h00), Math.abs(h01 - h00), Math.abs(h11 - h01), Math.abs(h11 - h10));
-            var isCliff = span >= (BB.CLIFF_SLOPE * elevScale);
-            var bank = isCliff ? CLIFF_BANK : LAND_BANK;
-            var avg = Math.max(0, (h00 + h10 + h11 + h01) * 0.25);
-            var acc = isCliff ? 0.96 : (0.56 + Math.min(0.32, avg * 0.12));
+            var maxRaw = Math.max(h00, h10, h11, h01);
+            var minRaw = Math.min(h00, h10, h11, h01);
+            var span = (maxRaw - minRaw) * elevScale;
+            var isCliff = span >= (BB.CLIFF_SLOPE * elevScale * 0.65);
+            var bank = (isCliff || maxRaw > 0.96) ? CLIFF_BANK : LAND_BANK;
+            var acc = isCliff ? 0.95 : (maxRaw > 1.05 ? 0.98 : (0.56 + Math.min(0.32, maxRaw * 0.25)));
 
-            var p00 = [x + 0.5, Math.max(-0.10, h00), z + 0.5];
-            var p10 = [x + 1.5, Math.max(-0.10, h10), z + 0.5];
-            var p11 = [x + 1.5, Math.max(-0.10, h11), z + 1.5];
-            var p01 = [x + 0.5, Math.max(-0.10, h01), z + 1.5];
-            tMb.pushTri(p00, p01, p11, bank, acc);
-            tMb.pushTri(p00, p11, p10, bank, acc);
+            // Clipped polygon above sea-level ISO so edges taper to y=0.0 without staircase steps!
+            var corners = [
+              { x: wx0, z: wz0, h: h00 },
+              { x: wx1, z: wz0, h: h10 },
+              { x: wx1, z: wz1, h: h11 },
+              { x: wx0, z: wz1, h: h01 }
+            ];
+            var poly = [];
+            for (var c = 0; c < 4; c++) {
+              var a = corners[c];
+              var b = corners[(c + 1) % 4];
+              var aIn = a.h >= ISO;
+              var bIn = b.h >= ISO;
+              if (aIn) poly.push([a.x, (a.h - ISO) * elevScale, a.z]);
+              if (aIn !== bIn) {
+                var t = (ISO - a.h) / (b.h - a.h);
+                poly.push([a.x + (b.x - a.x) * t, 0.0, a.z + (b.z - a.z) * t]);
+              }
+            }
+            if (poly.length >= 3) {
+              for (var k = 1; k < poly.length - 1; k++) {
+                tMb.pushTri(poly[0], poly[k + 1], poly[k], bank, acc);
+              }
+            }
           }
         }
 
-        // Sparse High-Detail Coastal Architecture (houses/lighthouses/bunkers)
+        // Sparse High-Detail Coastal Architecture (Lighthouse, Radar Bunker, Villa — ZERO vehicles)
         var bMb = new MeshBuilder();
         var houses = isl.props.houses;
         for (var h = 0; h < houses.length; h++) {
           var hs = houses[h];
           var sc = hs.scale || 1.0;
+          var baseY = Math.max(0.02, hs.y - ISO * elevScale);
           if (hs.kind === 'LIGHTHOUSE_COMPLEX') {
-            bMb.addBox(hs.x - 0.18 * sc, hs.y, hs.z, 0.56 * sc, 0.14 * sc, 0.44 * sc, LAND_BANK, 0.85, hs.yaw);
-            bMb.addBox(hs.x - 0.24 * sc, hs.y + 0.14 * sc, hs.z, 0.36 * sc, 0.22 * sc, 0.32 * sc, HOUSE_BANK, 0.92, hs.yaw);
-            bMb.addPyramid(hs.x - 0.24 * sc, hs.y + 0.36 * sc, hs.z, 0.42 * sc, 0.16 * sc, 0.36 * sc, FX_BANK, 0.94, hs.yaw);
-            bMb.addCylinder(hs.x + 0.14 * sc, hs.y + 0.62 * sc, hs.z, 0.16 * sc, 0.11 * sc, 0.95 * sc, 10, 'Y', HOUSE_BANK, 1.00);
-            bMb.addBox(hs.x + 0.14 * sc, hs.y + 1.08 * sc, hs.z, 0.28 * sc, 0.06 * sc, 0.28 * sc, 0.82, 1.00);
-            bMb.addPyramid(hs.x + 0.14 * sc, hs.y + 1.14 * sc, hs.z, 0.24 * sc, 0.24 * sc, 0.24 * sc, FX_BANK, 1.00);
+            bMb.addBox(hs.x - 0.18 * sc, baseY, hs.z, 0.56 * sc, 0.14 * sc, 0.44 * sc, LAND_BANK, 0.85, hs.yaw);
+            bMb.addBox(hs.x - 0.24 * sc, baseY + 0.14 * sc, hs.z, 0.36 * sc, 0.22 * sc, 0.32 * sc, HOUSE_BANK, 0.92, hs.yaw);
+            bMb.addPyramid(hs.x - 0.24 * sc, baseY + 0.36 * sc, hs.z, 0.42 * sc, 0.16 * sc, 0.36 * sc, FX_BANK, 0.94, hs.yaw);
+            bMb.addCylinder(hs.x + 0.14 * sc, baseY + 0.62 * sc, hs.z, 0.16 * sc, 0.11 * sc, 0.95 * sc, 10, 'Y', HOUSE_BANK, 1.00);
+            bMb.addBox(hs.x + 0.14 * sc, baseY + 1.08 * sc, hs.z, 0.28 * sc, 0.06 * sc, 0.28 * sc, 0.82, 1.00);
+            bMb.addPyramid(hs.x + 0.14 * sc, baseY + 1.14 * sc, hs.z, 0.24 * sc, 0.24 * sc, 0.24 * sc, FX_BANK, 1.00);
           } else if (hs.kind === 'RADAR_BUNKER') {
-            bMb.addBox(hs.x, hs.y, hs.z, 0.64 * sc, 0.20 * sc, 0.54 * sc, LAND_BANK, 0.88, hs.yaw);
-            bMb.addBox(hs.x, hs.y + 0.20 * sc, hs.z, 0.44 * sc, 0.24 * sc, 0.40 * sc, HOUSE_BANK, 0.96, hs.yaw);
-            bMb.addCylinder(hs.x, hs.y + 0.56 * sc, hs.z, 0.20 * sc, 0.10 * sc, 0.26 * sc, 10, 'Y', 0.82, 1.00);
-          } else { // COASTAL_VILLA
-            bMb.addBox(hs.x, hs.y, hs.z, 0.60 * sc, 0.12 * sc, 0.50 * sc, LAND_BANK, 0.82, hs.yaw);
-            bMb.addBox(hs.x, hs.y + 0.12 * sc, hs.z, 0.46 * sc, 0.28 * sc, 0.36 * sc, HOUSE_BANK, 0.94, hs.yaw);
-            bMb.addBox(hs.x + 0.28 * sc, hs.y + 0.12 * sc, hs.z, 0.18 * sc, 0.16 * sc, 0.28 * sc, HOUSE_BANK, 0.86, hs.yaw);
-            bMb.addPyramid(hs.x, hs.y + 0.40 * sc, hs.z, 0.52 * sc, 0.24 * sc, 0.42 * sc, FX_BANK, 0.96, hs.yaw);
+            bMb.addBox(hs.x, baseY, hs.z, 0.64 * sc, 0.20 * sc, 0.54 * sc, LAND_BANK, 0.88, hs.yaw);
+            bMb.addBox(hs.x, baseY + 0.20 * sc, hs.z, 0.44 * sc, 0.24 * sc, 0.40 * sc, HOUSE_BANK, 0.96, hs.yaw);
+            bMb.addCylinder(hs.x, baseY + 0.56 * sc, hs.z, 0.20 * sc, 0.10 * sc, 0.26 * sc, 10, 'Y', 0.82, 1.00);
+          } else {
+            bMb.addBox(hs.x, baseY, hs.z, 0.60 * sc, 0.12 * sc, 0.50 * sc, LAND_BANK, 0.82, hs.yaw);
+            bMb.addBox(hs.x, baseY + 0.12 * sc, hs.z, 0.46 * sc, 0.28 * sc, 0.36 * sc, HOUSE_BANK, 0.94, hs.yaw);
+            bMb.addBox(hs.x + 0.28 * sc, baseY + 0.12 * sc, hs.z, 0.18 * sc, 0.16 * sc, 0.28 * sc, HOUSE_BANK, 0.86, hs.yaw);
+            bMb.addPyramid(hs.x, baseY + 0.40 * sc, hs.z, 0.52 * sc, 0.24 * sc, 0.42 * sc, FX_BANK, 0.96, hs.yaw);
           }
         }
 
@@ -595,16 +721,17 @@
         for (var tr = 0; tr < trees.length; tr++) {
           var tObj = trees[tr];
           var ts = tObj.scale || 1.0;
+          var ty = Math.max(0.02, tObj.y - ISO * elevScale);
           if (tObj.kind === 'PINE') {
-            treeMb.addCylinder(tObj.x, tObj.y + 0.10 * ts, tObj.z, 0.04 * ts, 0.03 * ts, 0.20 * ts, 5, 'Y', LAND_BANK, 0.65);
-            treeMb.addPyramid(tObj.x, tObj.y + 0.16 * ts, tObj.z, 0.32 * ts, 0.36 * ts, 0.32 * ts, TREE_PINE, 0.90, tObj.yaw);
-            treeMb.addPyramid(tObj.x, tObj.y + 0.36 * ts, tObj.z, 0.24 * ts, 0.32 * ts, 0.24 * ts, TREE_PINE, 0.96, tObj.yaw + 0.6);
-            treeMb.addPyramid(tObj.x, tObj.y + 0.54 * ts, tObj.z, 0.16 * ts, 0.24 * ts, 0.16 * ts, TREE_PINE, 1.00, tObj.yaw + 1.2);
+            treeMb.addCylinder(tObj.x, ty + 0.10 * ts, tObj.z, 0.04 * ts, 0.03 * ts, 0.20 * ts, 5, 'Y', LAND_BANK, 0.65);
+            treeMb.addPyramid(tObj.x, ty + 0.16 * ts, tObj.z, 0.32 * ts, 0.36 * ts, 0.32 * ts, TREE_PINE, 0.90, tObj.yaw);
+            treeMb.addPyramid(tObj.x, ty + 0.36 * ts, tObj.z, 0.24 * ts, 0.32 * ts, 0.24 * ts, TREE_PINE, 0.96, tObj.yaw + 0.6);
+            treeMb.addPyramid(tObj.x, ty + 0.54 * ts, tObj.z, 0.16 * ts, 0.24 * ts, 0.16 * ts, TREE_PINE, 1.00, tObj.yaw + 1.2);
           } else if (tObj.kind === 'BROADLEAF') {
-            treeMb.addCylinder(tObj.x, tObj.y + 0.12 * ts, tObj.z, 0.05 * ts, 0.035 * ts, 0.24 * ts, 5, 'Y', LAND_BANK, 0.68);
-            treeMb.addCylinder(tObj.x, tObj.y + 0.34 * ts, tObj.z, 0.20 * ts, 0.12 * ts, 0.28 * ts, 6, 'Y', TREE_BROAD, 0.95);
+            treeMb.addCylinder(tObj.x, ty + 0.12 * ts, tObj.z, 0.05 * ts, 0.035 * ts, 0.24 * ts, 5, 'Y', LAND_BANK, 0.68);
+            treeMb.addEllipsoid(tObj.x, ty + 0.36 * ts, tObj.z, 0.22 * ts, 0.18 * ts, 0.22 * ts, 4, 6, TREE_BROAD, 0.95);
           } else {
-            treeMb.addPyramid(tObj.x, tObj.y + 0.02 * ts, tObj.z, 0.28 * ts, 0.20 * ts, 0.28 * ts, TREE_BROAD, 0.85, tObj.yaw);
+            treeMb.addPyramid(tObj.x, ty + 0.02 * ts, tObj.z, 0.28 * ts, 0.20 * ts, 0.28 * ts, TREE_BROAD, 0.85, tObj.yaw);
           }
         }
 
@@ -621,66 +748,37 @@
       return results;
     },
 
-    // High-Res 320x320 3-Pass Chaikin Coastline Borders + Rocky Cliff Contour Escarpments (ZERO roads)
+    // Exact Marching-Squares Interpolated Iso-Contour Coastlines matching smooth subHeight shoreline
     buildCoastlineLines: function (map) {
       var N = BB.MAP_SIZE;
       var subN = N * 2;
-      var mask = map.coastField;
-      var rawEdges = [];
-      var adj = {};
-      function vk(x, y) { return y * (subN + 1) + x; }
-
-      for (var sy = 0; sy < subN; sy++) {
-        for (var sx = 0; sx < subN; sx++) {
-          var l = mask[sy * subN + sx];
-          if (sx + 1 < subN && mask[sy * subN + sx + 1] !== l) {
-            rawEdges.push([vk(sx + 1, sy), vk(sx + 1, sy + 1), sx + 1, sy, sx + 1, sy + 1]);
-          }
-          if (sy + 1 < subN && mask[(sy + 1) * subN + sx] !== l) {
-            rawEdges.push([vk(sx, sy + 1), vk(sx + 1, sy + 1), sx, sy + 1, sx + 1, sy + 1]);
-          }
-        }
-      }
-      for (var i = 0; i < rawEdges.length; i++) {
-        var e = rawEdges[i];
-        if (!adj[e[0]]) adj[e[0]] = [];
-        if (!adj[e[1]]) adj[e[1]] = [];
-        adj[e[0]].push({ to: e[1], ei: i, x: e[4], y: e[5] });
-        adj[e[1]].push({ to: e[0], ei: i, x: e[2], y: e[3] });
-      }
-
+      var subH = map.subHeight;
+      var ISO = 0.06;
       var lb = new LineBuilder();
-      var used = new Uint8Array(rawEdges.length);
       var coastCol = [0.76, 0.90, 0.96, 0.92];
-      var cliffCol = [0.88, 0.78, 0.62, 0.62];
+      var cliffCol = [0.88, 0.78, 0.62, 0.55];
 
-      for (var ei = 0; ei < rawEdges.length; ei++) {
-        if (used[ei]) continue;
-        used[ei] = 1;
-        var se = rawEdges[ei];
-        var pts = [[se[2] * 0.5, se[3] * 0.5], [se[4] * 0.5, se[5] * 0.5]];
-        var curVk = se[1];
-        var closed = false, guard = 0;
-        while (guard++ < 6000) {
-          if (curVk === se[0]) { closed = true; break; }
-          var nbrs = adj[curVk] || [];
-          var nxt = null;
-          for (var n = 0; n < nbrs.length; n++) {
-            if (!used[nbrs[n].ei]) { nxt = nbrs[n]; break; }
+      if (subH) {
+        for (var sz = 0; sz < subN - 1; sz++) {
+          var wz0 = sz * 0.5, wz1 = wz0 + 0.5;
+          for (var sx = 0; sx < subN - 1; sx++) {
+            var wx0 = sx * 0.5, wx1 = wx0 + 0.5;
+            var h00 = subH[sz * subN + sx];
+            var h10 = subH[sz * subN + sx + 1];
+            var h11 = subH[(sz + 1) * subN + sx + 1];
+            var h01 = subH[(sz + 1) * subN + sx];
+            var b0 = h00 >= ISO, b1 = h10 >= ISO, b2 = h11 >= ISO, b3 = h01 >= ISO;
+            if (b0 === b1 && b1 === b2 && b2 === b3) continue;
+
+            var hits = [];
+            if (b0 !== b1) hits.push([wx0 + 0.5 * ((ISO - h00) / (h10 - h00)), 0.03, wz0]);
+            if (b1 !== b2) hits.push([wx1, 0.03, wz0 + 0.5 * ((ISO - h10) / (h11 - h10))]);
+            if (b2 !== b3) hits.push([wx1 - 0.5 * ((ISO - h11) / (h01 - h11)), 0.03, wz1]);
+            if (b3 !== b0) hits.push([wx0, 0.03, wz1 - 0.5 * ((ISO - h01) / (h00 - h01))]);
+
+            if (hits.length >= 2) lb.addLine(hits[0], hits[1], coastCol);
+            if (hits.length === 4) lb.addLine(hits[2], hits[3], coastCol);
           }
-          if (!nxt) break;
-          used[nxt.ei] = 1;
-          pts.push([nxt.x * 0.5, nxt.y * 0.5]);
-          curVk = nxt.to;
-        }
-        // 3-pass Chaikin smoothing for silky-smooth organic archipelago coastlines
-        pts = chaikinPass(pts, closed, !closed, !closed);
-        pts = chaikinPass(pts, closed, !closed, !closed);
-        pts = chaikinPass(pts, closed, !closed, !closed);
-        var count = closed ? pts.length : pts.length - 1;
-        for (var p = 0; p < count; p += 1) {
-          var a = pts[p], b = pts[(p + 1) % pts.length];
-          lb.addLine([a[0], 0.04, a[1]], [b[0], 0.04, b[1]], coastCol);
         }
       }
 
@@ -689,9 +787,9 @@
         for (var gx = 0; gx < N - 1; gx++) {
           var idx = gz * N + gx;
           if (!map.cliffMask[idx]) continue;
-          var hy = map.heightMap[idx] * 3.1;
-          if (map.cliffMask[idx + 1]) lb.addLine([gx + 0.5, hy, gz + 0.5], [gx + 1.5, map.heightMap[idx + 1] * 3.1, gz + 0.5], cliffCol);
-          if (map.cliffMask[idx + N]) lb.addLine([gx + 0.5, hy, gz + 0.5], [gx + 0.5, map.heightMap[idx + N] * 3.1, gz + 1.5], cliffCol);
+          var hy = Math.max(0.05, (map.heightMap[idx] - ISO) * (BB.ELEV_SCALE || 3.6));
+          if (map.cliffMask[idx + 1]) lb.addLine([gx + 0.5, hy, gz + 0.5], [gx + 1.5, Math.max(0.05, (map.heightMap[idx + 1] - ISO) * (BB.ELEV_SCALE || 3.6)), gz + 0.5], cliffCol);
+          if (map.cliffMask[idx + N]) lb.addLine([gx + 0.5, hy, gz + 0.5], [gx + 0.5, Math.max(0.05, (map.heightMap[idx + N] - ISO) * (BB.ELEV_SCALE || 3.6)), gz + 1.5], cliffCol);
         }
       }
 
@@ -703,6 +801,7 @@
       return lb.toFloat32();
     },
 
+    // High-Resolution Soft Volumetric Multi-Lobe Cloud Banks (Ellipsoids ONLY — ZERO rectangular boxes!)
     buildWeatherGeometry: function (map) {
       var fogMb = new MeshBuilder();
       var stormMb = new MeshBuilder();
@@ -713,16 +812,17 @@
         var isStorm = wz.type === BB.WEATHER.STORM;
         var mb = isStorm ? stormMb : fogMb;
         var bank = isStorm ? 0.74 : 0.66;
-        var acc = isStorm ? 0.78 : 0.56;
+        var acc = isStorm ? 0.78 : 0.54;
 
         for (var p = 0; p < wz.puffs.length; p++) {
           var pf = wz.puffs[p];
-          mb.addBox(pf.x, pf.y, pf.z, pf.scaleX, pf.scaleY, pf.scaleZ, bank, acc, wz.rot + p * 0.4);
-          mb.addBox(pf.x + 0.35, pf.y + pf.scaleY * 0.55, pf.z - 0.25, pf.scaleX * 0.65, pf.scaleY * 0.55, pf.scaleZ * 0.65, bank, acc * 1.05, wz.rot);
+          mb.addEllipsoid(pf.x, pf.y, pf.z, pf.scaleX * 0.52, pf.scaleY * 0.48, pf.scaleZ * 0.52, 6, 10, bank, acc);
+          mb.addEllipsoid(pf.x + pf.scaleX * 0.25, pf.y + pf.scaleY * 0.26, pf.z - pf.scaleZ * 0.16, pf.scaleX * 0.34, pf.scaleY * 0.40, pf.scaleZ * 0.34, 5, 8, bank, acc * 1.08);
+          mb.addEllipsoid(pf.x - pf.scaleX * 0.28, pf.y - pf.scaleY * 0.14, pf.z + pf.scaleZ * 0.20, pf.scaleX * 0.38, pf.scaleY * 0.32, pf.scaleZ * 0.36, 5, 8, bank, acc * 0.90);
         }
 
-        var ringCol = isStorm ? [0.95, 0.74, 0.38, 0.38] : [0.54, 0.72, 0.85, 0.32];
-        var segs = 36;
+        var ringCol = isStorm ? [0.95, 0.74, 0.38, 0.30] : [0.54, 0.72, 0.85, 0.24];
+        var segs = 40;
         var cosR = Math.cos(wz.rot), sinR = Math.sin(wz.rot);
         for (var s = 0; s < segs; s += 2) {
           var a0 = (s / segs) * Math.PI * 2;
@@ -737,13 +837,13 @@
         }
 
         if (isStorm) {
-          var rainCol = [0.68, 0.78, 0.96, 0.32];
+          var rainCol = [0.68, 0.78, 0.96, 0.28];
           for (var rs = 0; rs < 16; rs++) {
             var ra = (rs / 16) * Math.PI * 2;
             var rr = ((rs * 37) % 10) * 0.1 * wz.rx * 0.75;
             var rx = wz.cx + Math.cos(ra) * rr;
             var rz = wz.cz + Math.sin(ra) * rr;
-            wLb.addLine([rx, 0.04, rz], [rx + 0.45, 1.2, rz - 0.25], rainCol);
+            wLb.addLine([rx, 0.04, rz], [rx + 0.45, 1.3, rz - 0.25], rainCol);
           }
         }
       }
@@ -764,12 +864,13 @@
       return lb.toFloat32();
     },
 
-    buildTacticalLines: function (sanitizedState, uiContext, timeSec, cam, shipVisuals) {
+    buildTacticalLines: function (sanitizedState, uiContext, timeSec, cam, shipVisuals, animContext) {
       var lb = new LineBuilder();
       var ctx = uiContext || {};
       var map = sanitizedState.map;
+      var subY = BB.SUBSURFACE_Y || -2.2;
 
-      // 1. Subtle animated ocean wave crests within active camera span
+      // 1. Subtle Ocean Wave Crests
       var viewSpan = Math.min(62, Math.max(16, (cam ? cam.distance : 40) * 0.78));
       var minWX = Math.max(1, Math.floor((cam ? cam.targetX : 80) - viewSpan));
       var maxWX = Math.min(BB.MAP_SIZE - 1, Math.ceil((cam ? cam.targetX : 80) + viewSpan));
@@ -788,7 +889,24 @@
         }
       }
 
-      // 2. Secret Deployment Boundary during DEPLOY phase
+      // 2. Underwater Subsurface Layer (-2.2) Tethers for Submerged Submarines
+      var subRingCol = [0.26, 0.78, 0.85, 0.62];
+      var shipKeys = Object.keys(sanitizedState.ships || {});
+      for (var si = 0; si < shipKeys.length; si++) {
+        var sp = sanitizedState.ships[shipKeys[si]];
+        if (sp.sunk || !sp.submerged) continue;
+        var svis = shipVisuals && shipVisuals[sp.id];
+        var sx = svis ? svis.x : sp.x;
+        var sz = svis ? svis.z : sp.z;
+        var sy = svis && svis.depthY !== undefined ? svis.depthY : subY;
+        if (sy < -0.3) {
+          lb.addLine([sx, sy + 0.25, sz], [sx, 0.02, sz], [0.26, 0.78, 0.85, 0.48]);
+          lb.addClippedCircle(sx, 0.02, sz, 0.85, 16, subRingCol, true);
+          lb.addClippedCircle(sx, sy, sz, sp.length * 0.62, 20, [0.34, 0.95, 0.78, 0.45], false);
+        }
+      }
+
+      // 3. Deployment Zone
       if (sanitizedState.phase === 'DEPLOY') {
         var zone = BB.ZONES[sanitizedState.activeSide];
         if (zone) {
@@ -798,7 +916,7 @@
         }
       }
 
-      // 3. Active Orbital Satellite & Carrier Aerial Recon Zones
+      // 4. Active Orbital Satellite, Carrier Air Recon & CAP Airspace Patrol Zones
       var rZones = (sanitizedState.reconZones || []).concat(sanitizedState.satelliteZones || []);
       for (var rz = 0; rz < rZones.length; rz++) {
         var zn = rZones[rz];
@@ -808,7 +926,15 @@
         lb.addLine([zn.x, 0.1, zn.z - 1.2], [zn.x, 0.1, zn.z + 1.2], zc);
       }
 
-      // 4. ESM & Incoming Cruise Missile Bearing Clue Vectors (Blind Bearing Core!)
+      var cZones = sanitizedState.capZones || [];
+      for (var czI = 0; czI < cZones.length; czI++) {
+        var cz = cZones[czI];
+        var capCol = cz.side === sanitizedState.viewerSide ? [0.45, 1.0, 0.78, 0.76] : [1.0, 0.42, 0.42, 0.78];
+        lb.addClippedCircle(cz.x, 3.8, cz.z, cz.radius, 48, capCol, true);
+        lb.addClippedCircle(cz.x, 0.06, cz.z, cz.radius, 48, [capCol[0], capCol[1], capCol[2], 0.25], true);
+      }
+
+      // 5. ESM, Incoming Missile & Observed Trajectory Clues
       var clues = sanitizedState.bearingClues || [];
       for (var ci = 0; ci < clues.length; ci++) {
         var cl = clues[ci];
@@ -826,33 +952,50 @@
         }
       }
 
-      // 5. Friendly & Sonar-Detected Sea Mine Trigger Rings
+      var obsTraj = sanitizedState.observedTrajectories || [];
+      for (var ot = 0; ot < obsTraj.length; ot++) {
+        var tr = obsTraj[ot];
+        var tCol = tr.kind === 'TORPEDO' ? [0.34, 0.95, 0.78, 0.80] : [1.0, 0.46, 0.32, 0.82];
+        var segs = tr.segments || [];
+        for (var sg = 0; sg < segs.length; sg++) {
+          var pts = segs[sg];
+          for (var pi2 = 0; pi2 < pts.length - 1; pi2 += 2) {
+            lb.addLine([pts[pi2].x, pts[pi2].y, pts[pi2].z], [pts[pi2 + 1].x, pts[pi2 + 1].y, pts[pi2 + 1].z], tCol);
+          }
+        }
+      }
+
+      // 6. Sea Mines (subsurface depth & mooring line to sea floor datum)
       var mines = sanitizedState.mines || [];
       for (var mi = 0; mi < mines.length; mi++) {
         var mn = mines[mi];
-        var mCol = mn.side === sanitizedState.viewerSide ? [0.95, 0.52, 0.86, 0.65] : [1.0, 0.32, 0.32, 0.90];
-        lb.addClippedCircle(mn.x, 0.05, mn.z, mn.triggerRadius, 24, mCol, true);
+        var mCol = mn.side === sanitizedState.viewerSide ? [0.95, 0.52, 0.86, 0.70] : [1.0, 0.32, 0.32, 0.92];
+        lb.addClippedCircle(mn.x, subY + 0.65, mn.z, mn.triggerRadius, 24, mCol, true);
+        lb.addClippedCircle(mn.x, 0.05, mn.z, 0.8, 12, [mCol[0], mCol[1], mCol[2], 0.35], true);
+        lb.addLine([mn.x, subY - 0.3, mn.z], [mn.x, subY + 0.65, mn.z], mCol);
       }
 
-      // 6. Selected Ship: Highlight, Live Slewing Turret Ray, Weapon Range Ring, or Directional Radar Cone
+      // 7. Selected Ship Highlight, DECOUPLED Aim Vector, Weapon Range & Occluded Radar Cone
       var selId = ctx.selectedShipId;
       var selShip = selId ? sanitizedState.ships[selId] : null;
       if (selShip && !selShip.sunk) {
         var pulse = 0.78 + 0.22 * Math.sin(timeSec * 5.0);
-        lb.addCornerBrackets(selShip.x, 0.06, selShip.z, selShip.length, selShip.beam, selShip.heading, [0.35, 1.0, 0.90, pulse]);
+        var selVis = shipVisuals && shipVisuals[selShip.id];
+        var selDepthY = selVis && selVis.depthY !== undefined ? selVis.depthY : (selShip.submerged ? subY : 0);
+        lb.addCornerBrackets(selShip.x, Math.max(0.06, selDepthY + 0.06), selShip.z, selShip.length, selShip.beam, selShip.heading, [0.35, 1.0, 0.90, pulse]);
 
-        // Live Cursor-Tracking Slewing Turret Ray
-        var vis = shipVisuals && shipVisuals[selShip.id];
-        var curTurret = vis ? vis.turretYaw : selShip.turretYaw;
-        if (ctx.commandMode === 'ATTACK' || selShip.classId === 'BB' || selShip.classId === 'CA' || selShip.classId === 'DD') {
-          var aimCol = [1.0, 0.86, 0.38, 0.65];
-          var rLen = Math.min(18, BB.getEffectiveWeaponRange(selShip, selShip.selectedWeaponId) || 12);
+        // Decoupled Turret Aim Ray: ONLY visible in ATTACK mode with a turreted weapon (NEVER in RADAR mode!)
+        var selWpn = BB.WEAPONS[selShip.selectedWeaponId];
+        if (ctx.commandMode === 'ATTACK' && selWpn && selWpn.turreted) {
+          var curTurret = selVis ? selVis.turretYaw : selShip.turretYaw;
+          var aimCol = [1.0, 0.86, 0.38, 0.72];
+          var rLen = Math.min(20, BB.getEffectiveWeaponRange(selShip, selShip.selectedWeaponId) || 12);
           var ax = BB.clamp(selShip.x + Math.cos(curTurret) * rLen, 0.2, BB.MAP_SIZE - 0.2);
           var az = BB.clamp(selShip.z + Math.sin(curTurret) * rLen, 0.2, BB.MAP_SIZE - 0.2);
-          lb.addLine([selShip.x, 0.42, selShip.z], [ax, 0.14, az], aimCol);
+          lb.addLine([selShip.x, selDepthY + 0.45, selShip.z], [ax, selWpn.projectileKind === 'TORPEDO' ? subY + 0.2 : 0.14, az], aimCol);
         }
 
-        // Island-Occluded Directional Radar Cone (active or aiming in RADAR mode)
+        // Occluded Directional Radar Cone
         var cone = ctx.activeRadarCone;
         if (cone && cone.length >= 2) {
           var clearCol = [0.34, 0.96, 0.88, 0.80];
@@ -862,7 +1005,9 @@
           lb.addLine([selShip.x, 0.07, selShip.z], [cone[cone.length - 1].x, 0.07, cone[cone.length - 1].z], clearCol);
           for (var c = 0; c < cone.length - 1; c++) {
             var pA = cone[c], pB = cone[c + 1];
-            lb.addLine([pA.x, 0.07, pA.z], [pB.x, 0.07, pB.z], (pA.blocked || pB.blocked) ? [1.0, 0.76, 0.32, 0.92] : clearCol);
+            if (BB.dist(pA.x, pA.z, pB.x, pB.z) <= 5.5) {
+              lb.addLine([pA.x, 0.07, pA.z], [pB.x, 0.07, pB.z], (pA.blocked || pB.blocked) ? [1.0, 0.76, 0.32, 0.92] : clearCol);
+            }
             if (pA.blocked && c % 4 === 0) {
               var sxE = BB.clamp(selShip.x + Math.cos(pA.ang) * maxR, 0.2, BB.MAP_SIZE - 0.2);
               var szE = BB.clamp(selShip.z + Math.sin(pA.ang) * maxR, 0.2, BB.MAP_SIZE - 0.2);
@@ -873,23 +1018,22 @@
           lb.addLine([selShip.x, 0.08, selShip.z], [cone[sIdx].x, 0.08, cone[sIdx].z], [0.7, 1.0, 0.96, 0.9]);
         }
 
-        // Strict Weapon Effective Range Ring OR Move Speed Radius
+        // Move Radius OR Weapon Range Ring
         if (ctx.commandMode === 'MOVE') {
           var spd = BB.getEffectiveSpeed(selShip);
-          lb.addClippedCircle(selShip.x, 0.06, selShip.z, spd, 88, [0.42, 1.0, 0.88, 0.72], true);
-        } else if (ctx.commandMode === 'ATTACK') {
-          var wpn = BB.WEAPONS[selShip.selectedWeaponId];
-          if (wpn) {
-            var effR = BB.getEffectiveWeaponRange(selShip, wpn.id);
-            if (wpn.tier === BB.WEAPON_TIERS.MAP_WIDE) {
-              var mwCol = [1.0, 0.62, 0.25, 0.70];
-              lb.addClippedCircle(selShip.x, 0.06, selShip.z, 40, 96, mwCol, true);
-              lb.addClippedCircle(selShip.x, 0.06, selShip.z, 85, 128, mwCol, true);
-            } else {
-              lb.addClippedCircle(selShip.x, 0.06, selShip.z, effR, 128, wpn.color, wpn.silent);
-              if (wpn.losBlocked) {
-                var fireLos = BB.MapGenerator.computeOccludedRadarCone(map, selShip.x, selShip.z, 0, Math.PI, effR, 96);
-                for (var fl = 0; fl < fireLos.length - 1; fl++) {
+          lb.addClippedCircle(selShip.x, Math.max(0.06, selDepthY), selShip.z, spd, 88, [0.42, 1.0, 0.88, 0.72], true);
+        } else if (ctx.commandMode === 'ATTACK' && selWpn) {
+          var effR = BB.getEffectiveWeaponRange(selShip, selWpn.id);
+          if (selWpn.tier === BB.WEAPON_TIERS.MAP_WIDE) {
+            var mwCol = [1.0, 0.62, 0.25, 0.70];
+            lb.addClippedCircle(selShip.x, 0.06, selShip.z, 40, 96, mwCol, true);
+            lb.addClippedCircle(selShip.x, 0.06, selShip.z, 85, 128, mwCol, true);
+          } else {
+            lb.addClippedCircle(selShip.x, Math.max(0.06, selDepthY), selShip.z, effR, 128, selWpn.color, selWpn.silent);
+            if (selWpn.losBlocked) {
+              var fireLos = BB.MapGenerator.computeOccludedRadarCone(map, selShip.x, selShip.z, 0, Math.PI, effR, 96);
+              for (var fl = 0; fl < fireLos.length - 1; fl++) {
+                if (BB.dist(fireLos[fl].x, fireLos[fl].z, fireLos[fl + 1].x, fireLos[fl + 1].z) <= 4.5) {
                   lb.addLine([fireLos[fl].x, 0.07, fireLos[fl].z], [fireLos[fl + 1].x, 0.07, fireLos[fl + 1].z], [1.0, 0.84, 0.36, 0.44]);
                 }
               }
@@ -898,7 +1042,7 @@
         }
       }
 
-      // 7. Hover Previews: Satellite Ring, Carrier Air Recon Ring, A* Path, Attack Line
+      // 8. Hover Previews
       if (ctx.hoverPos && ctx.hoverPos.inBounds) {
         var hp = ctx.hoverPos;
         if (ctx.commandMode === 'SATELLITE') {
@@ -907,40 +1051,62 @@
           var wpnH = BB.WEAPONS[selShip.selectedWeaponId];
           if (wpnH) {
             var arcCol = wpnH.color;
-            lb.addLine([selShip.x, 0.35, selShip.z], [hp.rawX, 0.15, hp.rawZ], [arcCol[0], arcCol[1], arcCol[2], 0.65]);
-            lb.addClippedCircle(hp.rawX, 0.12, hp.rawZ, wpnH.reconRadius > 0 ? wpnH.reconRadius : 2.5, 36, arcCol, wpnH.reconRadius > 0);
+            var y0 = wpnH.projectileKind === 'TORPEDO' ? (selShip.submerged ? subY + 0.2 : 0.1) : 0.35;
+            var y1 = wpnH.projectileKind === 'TORPEDO' ? (subY + 0.2) : 0.15;
+            lb.addLine([selShip.x, y0, selShip.z], [hp.rawX, y1, hp.rawZ], [arcCol[0], arcCol[1], arcCol[2], 0.65]);
+            var ringR = wpnH.patrolRadius || (wpnH.reconRadius > 0 ? wpnH.reconRadius : 2.5);
+            lb.addClippedCircle(hp.rawX, 0.12, hp.rawZ, ringR, 40, arcCol, wpnH.reconRadius > 0 || wpnH.isCap);
           }
         } else if (ctx.previewPath && ctx.previewPath.length >= 2) {
           var pCol = [0.42, 1.0, 0.88, 0.92];
+          var py = selShip && selShip.submerged ? subY : 0.09;
           for (var pi = 0; pi < ctx.previewPath.length - 1; pi++) {
-            lb.addLine([ctx.previewPath[pi].x, 0.09, ctx.previewPath[pi].z], [ctx.previewPath[pi + 1].x, 0.09, ctx.previewPath[pi + 1].z], pCol);
+            lb.addLine([ctx.previewPath[pi].x, py, ctx.previewPath[pi].z], [ctx.previewPath[pi + 1].x, py, ctx.previewPath[pi + 1].z], pCol);
           }
           var lastP = ctx.previewPath[ctx.previewPath.length - 1];
-          lb.addClippedCircle(lastP.x, 0.09, lastP.z, 1.1, 24, pCol, false);
+          lb.addClippedCircle(lastP.x, py, lastP.z, 1.1, 24, pCol, false);
         }
       }
 
-      // 8. Live Combat FX Trails (Shells, Missiles, Airstrikes, Aegis Intercepts, Blasts)
+      // 9. Live Contrails / Underwater Torpedo Wakes / Dogfight Tracers
+      if (animContext) {
+        var projs = animContext.activeProjectiles || [];
+        for (var pr = 0; pr < projs.length; pr++) {
+          var pj = projs[pr];
+          var tailCol = pj.kind === 'TORPEDO' ? [0.40, 0.98, 0.86, 0.72] : [1.0, 0.72, 0.34, 0.78];
+          if (pj.trail && pj.trail.length >= 2) {
+            for (var ti = 0; ti < pj.trail.length - 1; ti++) {
+              lb.addLine(pj.trail[ti], pj.trail[ti + 1], tailCol);
+            }
+          }
+        }
+        var airs = animContext.activeAirMissions || [];
+        for (var am = 0; am < airs.length; am++) {
+          var msn = airs[am];
+          for (var trI = 0; trI < msn.tracers.length; trI++) {
+            var tc = msn.tracers[trI];
+            lb.addLine(tc.p0, tc.p1, tc.col);
+          }
+        }
+      }
+
+      // 10. Impact / Blast / Splash Rings
       var nowMs = Date.now();
       var fxs = sanitizedState.fxEvents || [];
       for (var fi = fxs.length - 1; fi >= 0; fi--) {
         var fx = fxs[fi];
         var age = (nowMs - fx.bornAt) * 0.001;
-        if (age > 2.2) {
+        if (age > 2.4) {
           fxs.splice(fi, 1);
           continue;
         }
-        var alpha = Math.max(0, 1.0 - age / 2.2);
-        if (fx.kind === 'HIT_BLAST' || fx.kind === 'SINK_BLAST' || fx.kind === 'MINE_BLAST' || fx.kind === 'SPLASH' || fx.kind === 'SAT_SCAN') {
-          var rad = (fx.kind === 'SAT_SCAN' ? BB.SATELLITE.RADIUS : (fx.kind === 'SINK_BLAST' ? 4.2 : 2.4)) * Math.min(1.0, age * 2.2);
+        var alpha = Math.max(0, 1.0 - age / 2.4);
+        if (fx.kind === 'HIT_BLAST' || fx.kind === 'SINK_BLAST' || fx.kind === 'MINE_BLAST' || fx.kind === 'SPLASH' || fx.kind === 'SAT_SCAN' || fx.kind === 'AIR_BLAST') {
+          var rad = (fx.kind === 'SAT_SCAN' ? BB.SATELLITE.RADIUS : (fx.kind === 'SINK_BLAST' ? 4.4 : 2.6)) * Math.min(1.0, age * 2.2);
           var fxCol = fx.kind === 'SPLASH' ? [0.65, 0.88, 1.0, alpha] : (fx.kind === 'SAT_SCAN' ? [0.46, 0.96, 1.0, alpha] : [1.0, 0.48, 0.24, alpha]);
           lb.addClippedCircle(fx.x1, 0.14, fx.z1, rad, 32, fxCol, false);
-        } else {
-          var fCol = fx.kind === 'AEGIS_INTERCEPT' ? [0.45, 0.92, 1.0, alpha] : [1.0, 0.65, 0.28, alpha];
-          var arcH = fx.kind === 'MISSILE' || fx.kind === 'AIR_STRIKE' ? 4.5 : (fx.kind === 'SHELL' ? 2.2 : 0.1);
-          var mx = (fx.x1 + fx.x2) * 0.5, mz = (fx.z1 + fx.z2) * 0.5;
-          lb.addLine([fx.x1, 0.35, fx.z1], [mx, arcH, mz], fCol);
-          lb.addLine([mx, arcH, mz], [fx.x2, 0.20, fx.z2], fCol);
+        } else if (fx.kind === 'AEGIS_INTERCEPT') {
+          lb.addLine([fx.x1, 0.35, fx.z1], [fx.x2, 3.2, fx.z2], [0.45, 0.92, 1.0, alpha]);
         }
       }
 
@@ -948,3 +1114,4 @@
     }
   };
 })(window.BB = window.BB || {});
+

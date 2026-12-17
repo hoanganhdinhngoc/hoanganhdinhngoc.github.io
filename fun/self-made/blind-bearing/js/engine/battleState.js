@@ -26,7 +26,9 @@
       lkps: {},
       bearingClues: [],
       reconZones: [],
-      satelliteZones: []
+      satelliteZones: [],
+      capZones: [],
+      observedTrajectories: []
     };
   }
 
@@ -43,13 +45,30 @@
     return ws;
   }
 
-  function createShipEntity(side, idx, variantId, x, z, heading) {
+  function pickFullShipName(side, classId, usedNames) {
+    var pool = (BB.SHIP_NAME_POOLS && BB.SHIP_NAME_POOLS[side] && BB.SHIP_NAME_POOLS[side][classId]) || ['Warship'];
+    for (var i = 0; i < pool.length; i++) {
+      if (!usedNames[pool[i]]) {
+        usedNames[pool[i]] = true;
+        return pool[i];
+      }
+    }
+    var base = pool[0];
+    var suffix = 2;
+    while (usedNames[base + ' ' + suffix]) suffix++;
+    var nm = base + ' ' + suffix;
+    usedNames[nm] = true;
+    return nm;
+  }
+
+  function createShipEntity(side, idx, variantId, x, z, heading, usedNames) {
     var v = BB.getVariant(variantId);
     var cls = BB.CLASSES[v.classId];
     var numStr = String(idx + 1).padStart(2, '0');
+    var fullName = pickFullShipName(side, v.classId, usedNames || {});
     return {
       id: side + '-' + cls.code + '-' + numStr,
-      callsign: cls.code + '-' + (side === 'BLUE' ? 'A' : 'R') + (idx + 1),
+      callsign: fullName,
       side: side,
       classId: v.classId,
       variantId: variantId,
@@ -59,6 +78,7 @@
       turretYaw: heading,
       turretAimTargetYaw: heading,
       radarYaw: heading,
+      radarAimTargetYaw: heading,
       submerged: v.classId === 'SS',
       emconSilent: v.classId === 'SS',
       radarActive: false,
@@ -81,6 +101,7 @@
     var heading = (side === 'BLUE') ? (-Math.PI * 0.5) : (Math.PI * 0.5);
     var rng = BB.createRNG(map.seed + ':' + side + ':DEPLOY');
     var list = [];
+    var usedNames = {};
     var span = 96;
     var count = Math.max(1, draftIds.length);
 
@@ -89,7 +110,7 @@
       var baseX = 32 + frac * span + (rng() - 0.5) * 8;
       var baseZ = centerZ + (rng() - 0.5) * 10;
       var water = BB.MapGenerator.findNearestWaterTile(map, baseX, BB.clamp(baseZ, zone.minZ + 1, zone.maxZ - 1));
-      list.push(createShipEntity(side, i, draftIds[i], water.x, water.z, heading));
+      list.push(createShipEntity(side, i, draftIds[i], water.x, water.z, heading, usedNames));
     }
     return list;
   }
@@ -134,7 +155,49 @@
     return null;
   }
 
-  // Basic Milestone 2 Fair Sparring AI (ZERO MAPHACKING: only reads sanitizeStateForSide(state, 'RED'))
+  function clipTrajectoryForViewer(state, viewerSide, meta) {
+    if (!meta || meta.kind === 'MINE') return null;
+    var steps = 36;
+    var observedPts = [];
+    var currentSeg = [];
+    var segments = [];
+
+    for (var i = 0; i <= steps; i++) {
+      var t = i / steps;
+      var px = meta.x1 + (meta.x2 - meta.x1) * t;
+      var pz = meta.z1 + (meta.z2 - meta.z1) * t;
+      var py = meta.underwater ? -1.9 :
+        (meta.kind === 'SHELL' ? Math.sin(t * Math.PI) * 2.4 + 0.3 :
+        (meta.kind === 'ROCKET' ? Math.sin(t * Math.PI) * 2.2 :
+        (meta.kind === 'MISSILE' ? Math.sin(t * Math.PI) * 4.8 + 0.35 : 4.2)));
+
+      // Points near friendly ships/impact or directly inside viewer's sensors are visible
+      var nearImpact = BB.dist(px, pz, meta.x2, meta.z2) <= 9.0 && !meta.underwater;
+      var obs = BB.Sensors.isPointObservedBySide(state, viewerSide, px, pz, {
+        underwater: meta.underwater,
+        airborne: meta.airborne
+      });
+      var isVis = obs.observed || (nearImpact && BB.Sensors.isPointObservedBySide(state, viewerSide, meta.x2, meta.z2, { underwater: meta.underwater, airborne: true }).observed);
+
+      // Special: submarine launch points remain covert unless active sonar specifically catches them
+      if (i < 5 && meta.underwater) isVis = obs.observed && obs.by === 'SONAR';
+
+      if (isVis) {
+        var pt = { x: px, y: py, z: pz, t: t };
+        currentSeg.push(pt);
+        observedPts.push(pt);
+      } else if (currentSeg.length > 0) {
+        if (currentSeg.length >= 2) segments.push(currentSeg);
+        currentSeg = [];
+      }
+    }
+    if (currentSeg.length >= 2) segments.push(currentSeg);
+    if (segments.length === 0) return null;
+    return segments;
+  }
+
+  // Basic Milestone 2.5 Fair Sparring AI (ZERO MAPHACKING: only reads sanitizeStateForSide(state, 'RED'))
+  // Records Fog-of-War-clipped observedEvents so BLUE watches enemy activity occurring inside BLUE sensors!
   function runBasicOpponentTurn(state) {
     var view = BB.Sensors.sanitizeStateForSide(state, 'RED');
     var myShips = [];
@@ -148,6 +211,7 @@
     }
 
     var logs = [];
+    var observedEvents = [];
     var midTarget = seenEnemies[0] || (view.lkps[0] || { x: 80, z: 118 });
 
     for (var k = 0; k < myShips.length; k++) {
@@ -156,7 +220,7 @@
       var aimX = midTarget.x, aimZ = midTarget.z;
       var dToFocus = BB.dist(ship.x, ship.z, aimX, aimZ);
 
-      // 1. Sensor discipline: Raiders/Destroyers/Cruisers occasionally sweep southwards (leaking ESM!)
+      // 1. Sensor sweeps
       if (!ship.hasScanned && ship.classId !== 'SS' && ((state.turn + k) % 2 === 0)) {
         if (ship.classId === 'DD') {
           BB.BattleState.activateSonarPing(state, ship.id);
@@ -165,7 +229,6 @@
         }
       }
 
-      // Refresh visible enemies after sensor scan
       view = BB.Sensors.sanitizeStateForSide(state, 'RED');
       seenEnemies = [];
       var refreshedKeys = Object.keys(view.ships);
@@ -174,37 +237,103 @@
         if (!rs.sunk && rs.side === 'BLUE') seenEnemies.push(rs);
       }
 
-      // 2. Movement (advance cautiously if no target in primary range, avoiding islands)
+      // 2. Movement & FoW-sanitized movement observation
       var primaryWid = ship.selectedWeaponId;
       var primaryR = BB.getEffectiveWeaponRange(ship, primaryWid);
       if (!ship.hasMoved && (seenEnemies.length === 0 || dToFocus > primaryR * 0.85)) {
         var desiredZ = ship.classId === 'CV' ? BB.clamp(ship.z + 4, 18, 65) : BB.clamp(ship.z + 8, 20, 122);
         var desiredX = BB.clamp(ship.x + (aimX - ship.x) * 0.25, 16, BB.MAP_SIZE - 16);
         var dest = BB.MapGenerator.findNearestWaterTile(state.map, desiredX, desiredZ);
+        var preX = ship.x, preZ = ship.z;
         var mv = BB.BattleState.moveShip(state, ship.id, dest.x, dest.z);
+        if (mv.ok && mv.path && mv.path.length >= 2) {
+          var obsSeg = [];
+          for (var pi = 0; pi < mv.path.length; pi++) {
+            var p = mv.path[pi];
+            if (BB.Sensors.isPointObservedBySide(state, 'BLUE', p.x, p.z, { underwater: ship.submerged }).observed) {
+              obsSeg.push({ x: p.x, z: p.z });
+            }
+          }
+          if (obsSeg.length >= 2) {
+            observedEvents.push({
+              type: 'MOVE_OBSERVED',
+              shipId: ship.id,
+              classId: ship.classId,
+              callsign: ship.callsign,
+              submerged: ship.submerged,
+              path: obsSeg,
+              fromX: preX, fromZ: preZ
+            });
+          }
+        }
         if (mv.mineHit) {
           logs.push({ key: 'log_ai_hit_mine', vars: { callsign: ship.callsign, sunk: mv.mineHit.sunk } });
+          observedEvents.push({
+            type: 'MINE_HIT_OBSERVED',
+            x: mv.mineHit.x,
+            z: mv.mineHit.z,
+            sunk: mv.mineHit.sunk
+          });
         }
       }
       if (ship.sunk) continue;
 
-      // 3. Fire weapon STRICTLY against spotted enemies in sanitized view (or lay covert sea mine!)
+      // 3. Fire weapon / launch Carrier Air & CAP + record observed trajectories
       if (!ship.hasFired) {
         var fired = false;
+        // Carrier periodically deploys defensive/forward Fighter CAP
+        if (ship.classId === 'CV' && (state.turn + k) % 2 === 1 && ship.weaponStates.CARRIER_CAP && ship.weaponStates.CARRIER_CAP.ammo > 0) {
+          var capTgtX = BB.clamp(ship.x + (aimX - ship.x) * 0.4, 24, BB.MAP_SIZE - 24);
+          var capTgtZ = BB.clamp(ship.z + 26, 28, 92);
+          var capRes = BB.BattleState.fireWeapon(state, ship.id, 'CARRIER_CAP', capTgtX, capTgtZ);
+          if (capRes.ok) fired = true;
+        }
+
         for (var e = 0; e < seenEnemies.length && !fired; e++) {
           var tgt = seenEnemies[e];
           var vDef = BB.getVariant(ship.variantId);
           for (var w = 0; w < vDef.weapons.length && !fired; w++) {
             var wid = vDef.weapons[w];
-            if (BB.WEAPONS[wid].isMine) continue;
+            if (BB.WEAPONS[wid].isMine || BB.WEAPONS[wid].isCap) continue;
             var res = BB.BattleState.fireWeapon(state, ship.id, wid, tgt.x, tgt.z);
             if (res.ok) {
               fired = true;
-              logs.push({ key: 'log_ai_fired', vars: { wpn: BB.WEAPONS[wid].nameKey, coord: BB.formatCoord(tgt.x, tgt.z) } });
+              var meta = res.trajectoryMeta;
+              var segs = clipTrajectoryForViewer(state, 'BLUE', meta);
+              if (segs) {
+                var endSeg = segs[segs.length - 1];
+                var sStart = segs[0][0];
+                var sEnd = endSeg[endSeg.length - 1];
+                logs.push({
+                  key: 'log_obs_incoming',
+                  vars: { wpn: BB.WEAPONS[wid].nameKey, coord: BB.formatCoord(sEnd.x, sEnd.z) }
+                });
+                state.intel.BLUE.observedTrajectories.push({
+                  turn: state.turn + 1,
+                  kind: meta.kind,
+                  weaponId: wid,
+                  segments: segs
+                });
+                observedEvents.push({
+                  type: 'PROJECTILE_OBSERVED',
+                  weaponId: wid,
+                  kind: meta.kind,
+                  segments: segs,
+                  x1: sStart.x,
+                  z1: sStart.z,
+                  x2: res.hits.length > 0 || BB.Sensors.isPointObservedBySide(state, 'BLUE', meta.x2, meta.z2, { underwater: meta.underwater }).observed ? meta.x2 : sEnd.x,
+                  z2: res.hits.length > 0 || BB.Sensors.isPointObservedBySide(state, 'BLUE', meta.x2, meta.z2, { underwater: meta.underwater }).observed ? meta.z2 : sEnd.z,
+                  hits: res.hits,
+                  intercepted: res.intercepted,
+                  dogfight: res.dogfight,
+                  durationMs: Math.min(2800, meta.durationMs),
+                  salvoCount: meta.salvoCount
+                });
+              }
             }
           }
         }
-        // Submarine periodically lays covert mines across central channels without maphacking
+
         if (!fired && ship.classId === 'SS' && ship.weaponStates.SEA_MINE && ship.weaponStates.SEA_MINE.ammo > 0 && ship.weaponStates.SEA_MINE.cooldown === 0) {
           var mWater = BB.MapGenerator.findNearestWaterTile(state.map, ship.x + 2, ship.z + 5);
           if (BB.dist(ship.x, ship.z, mWater.x, mWater.z) <= BB.WEAPONS.SEA_MINE.range) {
@@ -213,23 +342,24 @@
         }
       }
     }
-    return logs;
+    return { logs: logs, observedEvents: observedEvents };
   }
 
   BB.BattleState = {
     DEFAULT_BLUE_DRAFT: DEFAULT_BLUE_DRAFT,
     DEFAULT_RED_DRAFT: DEFAULT_RED_DRAFT,
 
-    createState: function (seedStr, mode, startPhase) {
-      var map = BB.MapGenerator.generateMap(seedStr);
+    createState: function (seedStr, mode, startPhase, mapPresetId) {
+      var map = BB.MapGenerator.generateMap(seedStr, mapPresetId || 'ARCHIPELAGO_CLASSIC');
       var state = {
         version: BB.VERSION,
         phase: startPhase || 'FLEET_BUILDER',
-        mode: mode || 'SKIRMISH', // 'SKIRMISH' (vs Bot) | 'HOTSEAT' (2P local)
+        mode: mode || 'SKIRMISH',
         turn: 1,
         activeSide: 'BLUE',
         handoffPending: null,
         winner: null,
+        mapPresetId: map.presetId,
         map: map,
         drafts: {
           BLUE: DEFAULT_BLUE_DRAFT.slice(),
@@ -255,6 +385,16 @@
         BB.BattleState.finalizeDraftsAndDeploy(state, startPhase);
       }
       return state;
+    },
+
+    setMapPreset: function (state, presetId, seedStr) {
+      if (!state) return false;
+      var newMap = BB.MapGenerator.generateMap(seedStr || (state.map ? state.map.seed : BB.randomSeedCode()), presetId);
+      state.mapPresetId = newMap.presetId;
+      state.map = newMap;
+      state.dirty.map = true;
+      state.dirty.weather = true;
+      return true;
     },
 
     addToDraft: function (state, side, variantId) {
@@ -364,6 +504,7 @@
       ship.turretAimTargetYaw = ship.heading;
       if (!ship.hasFired) ship.turretYaw = ship.heading;
       if (ship.radarActive) ship.radarYaw = ship.heading;
+      ship.radarAimTargetYaw = ship.radarYaw;
       ship.hasMoved = true;
 
       BB.Sensors.recomputeVisibility(state, 'BLUE');
@@ -379,6 +520,7 @@
 
       if (tx !== undefined && tz !== undefined) {
         ship.radarYaw = Math.atan2(tz - ship.z, tx - ship.x);
+        ship.radarAimTargetYaw = ship.radarYaw;
       }
       ship.radarActive = true;
       ship.emconSilent = false;
@@ -471,32 +613,49 @@
           state.handoffPending = 'BLUE';
           refreshSideTurnState(state, 'BLUE');
         }
-        return { ok: true, turn: state.turn, activeSide: state.activeSide, aiLogs: [] };
+        return { ok: true, turn: state.turn, activeSide: state.activeSide, aiLogs: [], observedEvents: [] };
       }
 
-      // SKIRMISH vs Bot: Run RED turn safely via sanitized state, then start next BLUE turn
+      // SKIRMISH vs Bot: Run RED turn via strictly sanitized state & record FoW-clipped observedEvents for BLUE!
       state.activeSide = 'RED';
       refreshSideTurnState(state, 'RED');
-      var aiLogs = runBasicOpponentTurn(state);
+      var aiOut = runBasicOpponentTurn(state);
       var winner = checkVictory(state);
-      if (winner) return { ok: true, turn: state.turn, winner: winner, aiLogs: aiLogs };
+      if (winner) {
+        return {
+          ok: true,
+          turn: state.turn,
+          winner: winner,
+          aiLogs: aiOut.logs,
+          observedEvents: aiOut.observedEvents
+        };
+      }
 
       state.turn++;
       state.activeSide = 'BLUE';
       refreshSideTurnState(state, 'BLUE');
       checkVictory(state);
-      return { ok: true, turn: state.turn, activeSide: 'BLUE', winner: state.winner, aiLogs: aiLogs };
+      return {
+        ok: true,
+        turn: state.turn,
+        activeSide: 'BLUE',
+        winner: state.winner,
+        aiLogs: aiOut.logs,
+        observedEvents: aiOut.observedEvents
+      };
     },
 
-    computeShipRadarCone: function (state, ship) {
-      if (!ship || ship.sunk || !ship.radarActive || ship.submerged) return null;
+    computeShipRadarCone: function (state, ship, overrideYaw) {
+      if (!ship || ship.sunk || ship.submerged) return null;
+      if (overrideYaw === undefined && !ship.radarActive) return null;
       var variant = BB.getVariant(ship.variantId);
       var r = BB.getEffectiveRadarRange(ship);
       if (BB.MapGenerator.getWeatherAt(state.map, ship.x, ship.z) === BB.WEATHER.STORM) {
         r *= 0.78;
       }
       var halfArc = BB.degToRad((variant.radarArcDeg || 80) * 0.5);
-      return BB.MapGenerator.computeOccludedRadarCone(state.map, ship.x, ship.z, ship.radarYaw, halfArc, r, 72);
+      var yaw = overrideYaw !== undefined ? overrideYaw : ship.radarYaw;
+      return BB.MapGenerator.computeOccludedRadarCone(state.map, ship.x, ship.z, yaw, halfArc, r, 72);
     }
   };
 })(window.BB = window.BB || {});
