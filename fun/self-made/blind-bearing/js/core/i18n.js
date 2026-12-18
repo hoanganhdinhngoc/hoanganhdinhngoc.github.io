@@ -237,8 +237,8 @@
         '<div><h4>OPERA-SAFE NAVIGATION</h4><ul>' +
         '<li><b>Left-Click</b>: Select ship or coordinate ONLY (swipe-back locked)</li>' +
         '<li><b>Right-Click</b>: 100% Action ONLY — Attack / Launch CAP / Satellite / Radar / Sail</li>' +
-        '<li><b>Middle-Drag / Q,E / Left-Right Edge</b>: Smooth 360° camera rotation (Total War style)</li>' +
-        '<li><b>WASD / Arrows / Left-Drag / Wheel</b>: Pan & Semantic Zoom across 160x160 sea</li>' +
+        '<li><b>Arrow Keys / Middle-Drag / Q,E / Left-Right Edge</b>: Rotate Left/Right &amp; Tilt Camera Up/Down</li>' +
+        '<li><b>WASD / Left-Drag / Wheel</b>: Pan &amp; Semantic Zoom across 160x160 sea</li>' +
         '</ul></div>' +
         '<div><h4>TACTICAL SYSTEMS</h4><ul>' +
         '<li><b>Decoupled Radar vs Turrets</b>: Radar mode turns the dish; Weapon mode turns gun turrets</li>' +
@@ -475,8 +475,8 @@
         '<div><h4>ĐIỀU KHIỂN AN TOÀN TRÊN OPERA</h4><ul>' +
         '<li><b>Chuột trái</b>: CHỈ chọn tàu / tọa độ (đã khóa swipe Back trình duyệt)</li>' +
         '<li><b>Chuột phải</b>: CHỈ hành động (Bắn / Phóng CAP / Vệ tinh / Radar / Chạy)</li>' +
-        '<li><b>Chuột giữa (kéo) / Q,E / Mép Trái-Phải</b>: Xoay 360° mượt kiểu Total War</li>' +
-        '<li><b>WASD / Kéo trái / Cuộn chuột</b>: Di chuyển & Semantic Zoom bản đồ 160x160</li>' +
+        '<li><b>Phím Mũi Tên / Chuột giữa / Q,E / Mép Trái-Phải</b>: Xoay Trái/Phải &amp; Ngước Lên/Cúi Xuống</li>' +
+        '<li><b>WASD / Kéo trái / Cuộn chuột</b>: Di chuyển bản đồ &amp; Semantic Zoom 160x160</li>' +
         '</ul></div>' +
         '<div><h4>CƠ CHẾ MỚI MILESTONE 2.5</h4><ul>' +
         '<li><b>Tách riêng Radar & Pháo</b>: Quét Radar chỉ xoay đĩa Radar; chọn Vũ khí mới xoay Tháp Pháo</li>' +
@@ -713,8 +713,8 @@
         '<div><h4>OPERA 安全操纵</h4><ul>' +
         '<li><b>左键</b>: 仅选中舰艇或坐标（已锁定左滑后退）</li>' +
         '<li><b>右键</b>: 仅执行战术操作（攻击 / 巡逻机 / 卫星 / 雷达 / 航行）</li>' +
-        '<li><b>中键拖拽 / Q,E / 屏幕左右边缘</b>: 360° 全战式平滑旋转</li>' +
-        '<li><b>WASD / 方向键 / 滚轮</b>: 平移与语义缩放 160x160 海域</li>' +
+        '<li><b>方向键 / 中键拖拽 / Q,E / 屏幕左右边缘</b>: 左右旋转视角 &amp; 上下俯仰镜头</li>' +
+        '<li><b>WASD / 左键拖拽 / 滚轮</b>: 移动地图与语义缩放 160x160 海域</li>' +
         '</ul></div>' +
         '<div><h4>核心战术升级</h4><ul>' +
         '<li><b>雷达与炮塔分离</b>: 雷达模式仅转雷达天线，武器模式才旋转主炮塔</li>' +

@@ -40,6 +40,9 @@
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
       var k = e.key.toLowerCase();
+      if (k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright') {
+        e.preventDefault();
+      }
       self.keys[k] = true;
 
       if (e.key === 'Escape') {
@@ -181,10 +184,10 @@
     var panRate = Math.max(4.5, cam.distance * 0.82) * dt;
 
     var moveForward = 0, moveRight = 0;
-    if (this.keys['w'] || this.keys['arrowup']) moveForward += 1;
-    if (this.keys['s'] || this.keys['arrowdown']) moveForward -= 1;
-    if (this.keys['d'] || this.keys['arrowright']) moveRight += 1;
-    if (this.keys['a'] || this.keys['arrowleft']) moveRight -= 1;
+    if (this.keys['w']) moveForward += 1;
+    if (this.keys['s']) moveForward -= 1;
+    if (this.keys['d']) moveRight += 1;
+    if (this.keys['a']) moveRight -= 1;
 
     if (moveForward !== 0 || moveRight !== 0) {
       this.renderer.spin360ShipId = null;
@@ -195,15 +198,25 @@
       cam.targetZ = BB.clamp(cam.targetZ + (-moveRight * sin - moveForward * cos) * panRate, 0.5, BB.MAP_SIZE - 0.5);
     }
 
-    if (this.keys['q']) {
+    if (this.keys['q'] || this.keys['arrowleft']) {
       this.renderer.spin360ShipId = null;
       cam.goalYaw = null;
-      cam.yaw += 1.45 * dt;
+      cam.yaw += 1.55 * dt;
     }
-    if (this.keys['e']) {
+    if (this.keys['e'] || this.keys['arrowright']) {
       this.renderer.spin360ShipId = null;
       cam.goalYaw = null;
-      cam.yaw -= 1.45 * dt;
+      cam.yaw -= 1.55 * dt;
+    }
+    if (this.keys['arrowup']) {
+      this.renderer.spin360ShipId = null;
+      cam.goalPitch = null;
+      cam.pitch = BB.clamp(cam.pitch - 1.05 * dt, 0.18, 1.48);
+    }
+    if (this.keys['arrowdown']) {
+      this.renderer.spin360ShipId = null;
+      cam.goalPitch = null;
+      cam.pitch = BB.clamp(cam.pitch + 1.05 * dt, 0.18, 1.48);
     }
 
     // Total War Style Screen-Edge Left / Right Camera Rotation (outside top bar)

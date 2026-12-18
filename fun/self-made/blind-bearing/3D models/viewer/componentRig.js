@@ -190,9 +190,37 @@
     return mb.toFloat32();
   }
 
-  function buildAfterburnerMesh() {
+  // 3-blade tapered aircraft propeller + streamlined spinner oriented along +X axis
+  function buildPropellerMesh() {
     var mb = new MeshBuilder();
-    mb.addCylinder(-0.56, 0.02, 0, 0.01, 0.055, 0.30, 8, 'X', 0.88, 1.00);
+    mb.addCylinder(0.05, 0, 0, 0.16, 0.02, 0.24, 10, 'X', 0.26, 1.00);
+    var thick = 0.045;
+    var rMax = 1.00;
+    var cRoot = 0.14;
+    var cTip = 0.08;
+    for (var i = 0; i < 3; i++) {
+      var ang = (i / 3) * Math.PI * 2;
+      var ca = Math.cos(ang), sa = Math.sin(ang);
+      var rotP = function (px, py, pz) {
+        return [px, py * ca - pz * sa, py * sa + pz * ca];
+      };
+      // Pitched airfoil blade radiating along local +Y
+      var b0 = rotP(-thick, 0.10, -cRoot);
+      var b1 = rotP( thick, 0.10,  cRoot);
+      var b2 = rotP( thick * 0.5, rMax,  cTip);
+      var b3 = rotP(-thick * 0.5, rMax, -cTip);
+      mb.addQuad(b0, b1, b2, b3, 0.26, 1.00);
+      mb.addQuad(b3, b2, b1, b0, 0.08, 0.92);
+    }
+    return mb.toFloat32();
+  }
+
+  // Sculpted afterburner exhaust plume oriented along -X from nozzle origin (0,0,0)
+  function buildFlameMesh() {
+    var mb = new MeshBuilder();
+    // Base ring at x=0 pointing out to x=-1.0 along -X
+    mb.addCylinder(-0.50, 0, 0, 0.015, 0.16, 1.00, 10, 'X', 0.88, 1.00);
+    mb.addCylinder(-0.22, 0, 0, 0.19, 0.08, 0.44, 10, 'X', 0.85, 1.00);
     return mb.toFloat32();
   }
 
@@ -224,19 +252,26 @@
       torpedo: buildTorpedoMesh(),
       shell: buildShellMesh(),
       jet: buildJetMesh(),
-      afterburner: buildAfterburnerMesh(),
+      propeller: buildPropellerMesh(),
+      flame: buildFlameMesh(),
       splash: buildSplashMesh()
     };
 
-    this.radarMode = 'SPIN';        // OFF | SPIN | CURSOR | MANUAL
+    // Real fighter.glb override mesh (scaled cleanly for carrier flight deck)
+    this.carrierFighterSmooth = null;
+    this.carrierFighterFlat = null;
+    this.carrierFighterExhausts = [];
+    this.carrierFighterScale = 0.118; // ~0.64u length relative to 5.4u carrier hull
+
+    // Ship controls (strictly OFF by default — never attach hardware on aircraft!)
+    this.radarMode = 'OFF';         // OFF | SPIN | CURSOR | MANUAL
     this.radarAngle = 0;
     this.radarManualAngle = 0;
-    this.radarConeVisible = true;
+    this.radarConeVisible = false;
 
     this.turretMode = 'OFF';        // OFF | SWEEP | CURSOR | MANUAL
     this.turretAngle = 0;
     this.turretManualAngle = 0;
-    this.turretSweepDir = 1;
     this.turretRecoil = [0, 0];
 
     this.torpedoAutoSalvo = false;
@@ -244,49 +279,104 @@
     this.submergeMode = false;
     this.shipDepthY = 0;
 
+    // Carrier flight ops
     this.deckJetsVisible = false;
     this.airMode = 'PARKED';        // PARKED | TAKEOFF | LANDING | CYCLE
     this.airPaused = false;
     this.airTime = 0;
-    this.airPhaseKey = 'phase_parked';
+    this.airPhaseKey = 'phase_standby';
 
+    // Standalone Aircraft systems (Propeller + Jet Afterburner)
+    this.propMode = 'OFF';          // OFF | IDLE | CRUISE | FULL
+    this.propAngle = 0;
+    this.propRpm = 1.0;
+
+    this.afterburnerMode = 'OFF';   // OFF | CRUISE | AFTERBURNER
+    this.flameIntensity = 1.0;
+    this.wingTrails = true;
+    this.flightBob = true;
+
+    // Alignment & Arrow-key pitch/yaw rotation
     this.deckOffsetY = 0;
     this.extraYaw = 0;
+    this.modelPitch = 0;
 
     this.activeProjectiles = [];
     this.activePlumes = [];
     this.simTime = 0;
   }
 
+  ComponentRig.prototype.setCarrierFighterModel = function (model) {
+    if (!model || !model.nodes || !model.nodes.length) return;
+    this.carrierFighterSmooth = model.nodes[0].smoothVerts;
+    this.carrierFighterFlat = model.nodes[0].flatVerts;
+    this.carrierFighterExhausts = (model.anchors && model.anchors.exhaustAnchors) || [];
+    var len = (model.anchors && model.anchors.hullLength) || 5.4;
+    this.carrierFighterScale = 0.64 / len;
+  };
+
   ComponentRig.prototype.onModelLoaded = function (model) {
     this.deckOffsetY = 0;
     this.extraYaw = 0;
+    this.modelPitch = 0;
     this.activeProjectiles = [];
     this.activePlumes = [];
     this.turretRecoil = [0, 0];
     this.airTime = 0;
     this.airPaused = false;
-    this.submergeMode = model.archetype === 'SUBMARINE' ? false : false;
+    this.submergeMode = false;
     this.shipDepthY = 0;
-    this.radarMode = 'SPIN';
-    this.radarConeVisible = model.archetype !== 'SAIL';
-    this.deckJetsVisible = model.archetype === 'CARRIER';
-    this.airMode = 'PARKED';
-    this.airPhaseKey = model.archetype === 'CARRIER' ? 'phase_parked' : 'phase_standby';
-    this.turretMode = model.archetype === 'DESTROYER' ? 'SWEEP' : 'OFF';
     this.torpedoAutoSalvo = false;
+
+    // ZERO default radar & turrets on any model!
+    this.radarMode = 'OFF';
+    this.radarConeVisible = false;
+    this.turretMode = 'OFF';
+
+    if (model.archetype === 'PROP_AIRCRAFT') {
+      this.propMode = 'CRUISE';
+      this.propRpm = 1.0;
+      this.afterburnerMode = 'OFF';
+      this.wingTrails = true;
+      this.flightBob = true;
+      this.deckJetsVisible = false;
+      this.airMode = 'PARKED';
+      this.airPhaseKey = 'phase_prop_cruise';
+    } else if (model.archetype === 'FIGHTER_JET') {
+      this.propMode = 'OFF';
+      this.afterburnerMode = 'AFTERBURNER';
+      this.flameIntensity = 1.0;
+      this.wingTrails = true;
+      this.flightBob = true;
+      this.deckJetsVisible = false;
+      this.airMode = 'PARKED';
+      this.airPhaseKey = 'phase_jet_afterburner';
+    } else if (model.archetype === 'CARRIER') {
+      this.propMode = 'OFF';
+      this.afterburnerMode = 'OFF';
+      this.flightBob = false;
+      this.deckJetsVisible = true;
+      this.airMode = 'PARKED';
+      this.airPhaseKey = 'phase_parked';
+    } else {
+      this.propMode = 'OFF';
+      this.afterburnerMode = 'OFF';
+      this.flightBob = false;
+      this.deckJetsVisible = false;
+      this.airMode = 'PARKED';
+      this.airPhaseKey = 'phase_standby';
+    }
   };
 
   ComponentRig.prototype.rotateShipLocal = function (x, y, z) {
-    var c = Math.cos(this.extraYaw), s = Math.sin(this.extraYaw);
-    return [x * c - z * s, y + this.shipDepthY, x * s + z * c];
+    var m = M3.fromPosYawPitchRoll(0, this.shipDepthY, 0, this.extraYaw, this.modelPitch, 0);
+    return M3.transformPoint(m, [x, y, z]);
   };
 
   ComponentRig.prototype.fireBroadside = function (model) {
-    if (!model || !model.anchors) return;
+    if (!model || !model.anchors || !model.anchors.turretAnchors || !model.anchors.turretAnchors.length) return;
     if (this.turretMode === 'OFF') this.turretMode = 'MANUAL';
-    var tAnchors = model.anchors.turretAnchors || [];
-    var aimWorld = this.radarMode === 'CURSOR' ? this.turretAngle : (this.turretAngle + this.extraYaw);
+    var tAnchors = model.anchors.turretAnchors;
     for (var i = 0; i < tAnchors.length; i++) {
       var ta = tAnchors[i];
       var pos = this.rotateShipLocal(ta.x, ta.y + this.deckOffsetY + 0.14 * (ta.scale || 1), ta.z);
@@ -317,7 +407,9 @@
 
   ComponentRig.prototype.launchTorpedo = function (model) {
     if (!model || !model.anchors) return;
-    var anchors = model.anchors.torpedoAnchors || [{ x: 1.2, y: 0.4, z: 0.35 }];
+    var anchors = (model.anchors.torpedoAnchors && model.anchors.torpedoAnchors.length)
+      ? model.anchors.torpedoAnchors
+      : [{ x: 1.2, y: 0.4, z: 0.35 }];
     var waterline = model.anchors.waterlineY || 0.4;
     var launchY = this.submergeMode ? (this.shipDepthY + waterline * 0.7) : -0.18;
     for (var i = 0; i < anchors.length; i++) {
@@ -341,31 +433,40 @@
     var d = Math.min(0.25, Math.max(0.001, dt || 0.016));
     this.simTime += d;
 
-    // 1. Submerge depth interpolation (-1.45u underwater when submerged)
-    var targetDepth = this.submergeMode ? -1.45 : 0.0;
+    // 1. Submerge depth vs aircraft airborne altitude hover
+    var targetDepth = 0.0;
+    if (model && (model.archetype === 'PROP_AIRCRAFT' || model.archetype === 'FIGHTER_JET')) {
+      var activeFlight = this.flightBob && (this.propMode !== 'OFF' || this.afterburnerMode !== 'OFF');
+      targetDepth = activeFlight ? (0.48 + Math.sin(this.simTime * 1.4) * 0.05) : 0.0;
+    } else {
+      targetDepth = this.submergeMode ? -1.45 : 0.0;
+    }
     this.shipDepthY += (targetDepth - this.shipDepthY) * Math.min(1, d * 5.0);
 
-    // 2. Radar azimuth update
+    // 2. Propeller rotation
+    var propSpeed = this.propMode === 'IDLE' ? 9.0 : (this.propMode === 'CRUISE' ? 22.0 : (this.propMode === 'FULL' ? 38.0 : 0.0));
+    if (propSpeed > 0) {
+      this.propAngle = wrapAngle(this.propAngle + d * propSpeed * this.propRpm);
+    }
+
+    // 3. Radar azimuth update
     if (this.radarMode === 'SPIN') {
       this.radarAngle = wrapAngle(this.radarAngle + d * 1.9);
-    } else if (this.radarMode === 'CURSOR' && cursorWorld && model) {
+    } else if (this.radarMode === 'CURSOR' && cursorWorld && model && model.anchors.radarAnchor) {
       var ra = model.anchors.radarAnchor;
       var rp = this.rotateShipLocal(ra[0], 0, ra[2]);
       var targetWorldYaw = Math.atan2(cursorWorld[2] - rp[2], cursorWorld[0] - rp[0]);
-      var desiredLocal = wrapAngle(targetWorldYaw - this.extraYaw);
-      this.radarAngle = stepAngle(this.radarAngle, desiredLocal, d * 4.5);
+      this.radarAngle = stepAngle(this.radarAngle, wrapAngle(targetWorldYaw - this.extraYaw), d * 4.5);
     } else if (this.radarMode === 'MANUAL') {
       this.radarAngle = stepAngle(this.radarAngle, this.radarManualAngle, d * 5.5);
     }
 
-    // 3. Turret azimuth update + barrel recoil decay
+    // 4. Turret azimuth update + barrel recoil
     if (this.turretMode === 'SWEEP') {
-      var sweepTarget = Math.sin(this.simTime * 0.9) * 1.15;
-      this.turretAngle = stepAngle(this.turretAngle, sweepTarget, d * 2.4);
+      this.turretAngle = stepAngle(this.turretAngle, Math.sin(this.simTime * 0.9) * 1.15, d * 2.4);
     } else if (this.turretMode === 'CURSOR' && cursorWorld) {
       var tWorldYaw = Math.atan2(cursorWorld[2], cursorWorld[0]);
-      var tDesiredLocal = wrapAngle(tWorldYaw - this.extraYaw);
-      this.turretAngle = stepAngle(this.turretAngle, tDesiredLocal, d * 2.6);
+      this.turretAngle = stepAngle(this.turretAngle, wrapAngle(tWorldYaw - this.extraYaw), d * 2.6);
     } else if (this.turretMode === 'MANUAL') {
       this.turretAngle = stepAngle(this.turretAngle, this.turretManualAngle, d * 3.8);
     }
@@ -373,7 +474,7 @@
       if (this.turretRecoil[ri] > 0) this.turretRecoil[ri] = Math.max(0, this.turretRecoil[ri] - d * 3.4);
     }
 
-    // 4. Auto torpedo salvo
+    // 5. Auto torpedo salvo
     if (this.torpedoAutoSalvo && model) {
       this.torpedoTimer += d;
       if (this.torpedoTimer >= 3.4) {
@@ -382,7 +483,7 @@
       }
     }
 
-    // 5. Carrier air wing clock
+    // 6. Carrier air wing clock
     if (this.airMode !== 'PARKED' && !this.airPaused) {
       this.airTime += d;
       if (this.airMode === 'TAKEOFF' && this.airTime > 8.5) this.airTime = 0;
@@ -390,7 +491,7 @@
       else if (this.airMode === 'CYCLE' && this.airTime > 16.0) this.airTime = 0;
     }
 
-    // 6. Active projectiles & splash plumes
+    // 7. Projectiles & splash plumes
     for (var pi = this.activeProjectiles.length - 1; pi >= 0; pi--) {
       var pr = this.activeProjectiles[pi];
       pr.age += d;
@@ -408,29 +509,27 @@
   };
 
   function sampleJetTakeoff(u, fd, centerZ) {
-    // u in [0..1] over ~7.2s: spool -> catapult deck run -> climb -> combat orbit
-    var minX = fd.minX * 0.78, maxX = fd.maxX + 0.15;
+    var minX = fd.minX * 0.80, maxX = fd.maxX + 0.16;
     var y0 = fd.y;
-    if (u < 0.14) {
+    if (u < 0.12) {
       return {
         x: minX, y: y0, z: centerZ,
         yaw: 0, pitch: 0.03, roll: 0,
         afterburner: true, trail: false, phase: 'phase_spool'
       };
-    } else if (u < 0.36) {
-      var t = (u - 0.14) / 0.22;
-      var x = minX + (maxX - minX) * (t * t);
+    } else if (u < 0.34) {
+      var t = (u - 0.12) / 0.22;
       return {
-        x: x, y: y0 + 0.02, z: centerZ,
+        x: minX + (maxX - minX) * (t * t), y: y0 + 0.01, z: centerZ,
         yaw: 0, pitch: 0.08 * t, roll: 0,
         afterburner: true, trail: true, phase: 'phase_catapult'
       };
     } else if (u < 0.56) {
-      var t2 = (u - 0.36) / 0.20;
+      var t2 = (u - 0.34) / 0.22;
       var ease = 1 - Math.pow(1 - t2, 2);
       return {
-        x: maxX + ease * 3.6,
-        y: y0 + 0.02 + Math.pow(t2, 1.3) * 2.5,
+        x: maxX + ease * 3.8,
+        y: y0 + 0.01 + Math.pow(t2, 1.3) * 2.5,
         z: centerZ + t2 * t2 * 1.1,
         yaw: t2 * 0.85,
         pitch: 0.42 * (1 - 0.55 * t2),
@@ -455,17 +554,14 @@
   }
 
   function sampleJetLanding(u, fd, centerZ) {
-    // u in [0..1]: final approach astern -> glide slope flare -> arresting wire stop -> taxi forward
     var tdX = fd.minX * 0.55;
     var stopX = fd.maxX * 0.38;
     var parkX = fd.maxX * 0.65;
     var y0 = fd.y;
     if (u < 0.28) {
       var t = u / 0.28;
-      var ang = Math.PI * 0.65 + t * Math.PI * 0.35;
       var arcX = fd.minX - 6.2 + (1 - Math.cos(t * Math.PI * 0.5)) * 2.6;
       var arcZ = centerZ + Math.cos(t * Math.PI * 0.5) * 3.4;
-      var nextYaw = Math.atan2(-Math.sin(t * Math.PI * 0.5) * 3.4, 2.6);
       return {
         x: arcX, y: y0 + 2.4 - t * 0.55, z: arcZ,
         yaw: (1 - t) * -0.78, pitch: -0.08, roll: -0.36 * (1 - t),
@@ -505,16 +601,21 @@
     }
   }
 
-  ComponentRig.prototype.buildFrameData = function (model, modelHasNative) {
+  ComponentRig.prototype.buildFrameData = function (model, modelHasNative, normalMode) {
     var drawItems = [];
     var lineSegs = [];
     var anchors = model.anchors;
     var deckOff = this.deckOffsetY;
+    var isAir = (model.archetype === 'PROP_AIRCRAFT' || model.archetype === 'FIGHTER_JET');
 
-    // Gentle hull bob when on surface or submerged
-    var pitchBob = Math.sin(this.simTime * 1.1) * 0.012;
-    var rollBob = Math.cos(this.simTime * 0.85) * 0.016;
-    var shipMatrix = M3.fromPosYawPitchRoll(0, this.shipDepthY, 0, this.extraYaw, pitchBob, rollBob);
+    var pitchBob = isAir
+      ? (this.flightBob && (this.propMode !== 'OFF' || this.afterburnerMode !== 'OFF') ? Math.sin(this.simTime * 1.9) * 0.03 : 0)
+      : Math.sin(this.simTime * 1.1) * 0.012;
+    var rollBob = isAir
+      ? (this.flightBob && (this.propMode !== 'OFF' || this.afterburnerMode !== 'OFF') ? Math.sin(this.simTime * 1.3) * 0.12 : 0)
+      : Math.cos(this.simTime * 0.85) * 0.016;
+
+    var shipMatrix = M3.fromPosYawPitchRoll(0, this.shipDepthY, 0, this.extraYaw, this.modelPitch + pitchBob, rollBob);
 
     function shipPartMat(lx, ly, lz, localYaw, scale) {
       var m = M3.multiply(shipMatrix, M3.fromPosYawPitchRoll(lx, ly, lz, localYaw || 0, 0, 0));
@@ -523,7 +624,7 @@
     }
 
     // 1. Subsurface tether + datum ring when Submerged
-    if (this.shipDepthY < -0.22) {
+    if (!isAir && this.shipDepthY < -0.22) {
       var subCol = [0.32, 0.94, 0.84, 0.78];
       lineSegs.push({ a: [0, this.shipDepthY + 0.5, 0], b: [0, 0.02, 0], col: subCol });
       var ringSegs = 28;
@@ -545,8 +646,66 @@
       }
     }
 
-    // 2. Radar mast + rotating dish & directional cone
-    if (!modelHasNative.radar && this.radarMode !== 'OFF') {
+    // 2. Standalone Aircraft Features: Spinning Propellers & Afterburner Exhaust Flames
+    if (isAir) {
+      var props = anchors.propAnchors || [];
+      if (props.length && (model.archetype === 'PROP_AIRCRAFT' || this.propMode !== 'OFF')) {
+        for (var prI = 0; prI < props.length; prI++) {
+          var pa = props[prI];
+          var scP = pa.radius || 0.36;
+          var pM = M3.multiply(shipMatrix, M3.fromTranslation(pa.x, pa.y, pa.z));
+          pM = M3.multiply(pM, M3.fromRotationX(this.propAngle + prI * 0.6));
+          pM = M3.multiply(pM, M3.fromScale(scP, scP, scP));
+          drawItems.push({ verts: this.sharedMeshes.propeller, matrix: pM, objId: 0.78 + prI * 0.02, colorClass: 0.26 });
+
+          if (this.propMode === 'CRUISE' || this.propMode === 'FULL') {
+            var blurR = scP * 0.92;
+            var segBlur = 14;
+            for (var bs = 0; bs < segBlur; bs += 2) {
+              var ba0 = (bs / segBlur) * Math.PI * 2 + this.propAngle;
+              var ba1 = ((bs + 0.9) / segBlur) * Math.PI * 2 + this.propAngle;
+              var wpA = M3.transformPoint(shipMatrix, [pa.x + 0.02, pa.y + Math.cos(ba0) * blurR, pa.z + Math.sin(ba0) * blurR]);
+              var wpB = M3.transformPoint(shipMatrix, [pa.x + 0.02, pa.y + Math.cos(ba1) * blurR, pa.z + Math.sin(ba1) * blurR]);
+              lineSegs.push({ a: wpA, b: wpB, col: [0.65, 0.94, 1.0, this.propMode === 'FULL' ? 0.75 : 0.45] });
+            }
+          }
+        }
+      }
+
+      var exhausts = anchors.exhaustAnchors || [];
+      if (exhausts.length && this.afterburnerMode !== 'OFF') {
+        var fBase = this.afterburnerMode === 'AFTERBURNER' ? 1.35 : 0.62;
+        var fLen = fBase * this.flameIntensity * (0.90 + 0.16 * Math.sin(this.simTime * 36.0));
+        var fRad = this.afterburnerMode === 'AFTERBURNER' ? 0.95 : 0.60;
+        for (var exI = 0; exI < exhausts.length; exI++) {
+          var ea = exhausts[exI];
+          var fMat = M3.multiply(shipMatrix, M3.fromTranslation(ea.x, ea.y, ea.z));
+          fMat = M3.multiply(fMat, M3.fromScale(fLen, fRad, fRad));
+          drawItems.push({ verts: this.sharedMeshes.flame, matrix: fMat, objId: 0.92 + exI * 0.02, colorClass: 0.85 });
+        }
+      }
+
+      if (this.wingTrails && (this.propMode !== 'OFF' || this.afterburnerMode !== 'OFF')) {
+        var halfSpan = anchors.hullBeam * 0.46;
+        var tailX = -anchors.hullLength * 0.18;
+        var tipY = anchors.hullHeight * 0.42;
+        var wL0 = M3.transformPoint(shipMatrix, [tailX, tipY, -halfSpan]);
+        var wL1 = M3.transformPoint(shipMatrix, [tailX - 2.6, tipY, -halfSpan]);
+        var wR0 = M3.transformPoint(shipMatrix, [tailX, tipY,  halfSpan]);
+        var wR1 = M3.transformPoint(shipMatrix, [tailX - 2.6, tipY,  halfSpan]);
+        lineSegs.push({ a: wL0, b: wL1, col: [0.64, 0.96, 1.0, 0.50] });
+        lineSegs.push({ a: wR0, b: wR1, col: [0.64, 0.96, 1.0, 0.50] });
+      }
+
+      if (model.archetype === 'PROP_AIRCRAFT') {
+        this.airPhaseKey = this.propMode === 'OFF' ? 'phase_standby' : ('phase_prop_' + this.propMode.toLowerCase());
+      } else {
+        this.airPhaseKey = this.afterburnerMode === 'OFF' ? 'phase_standby' : ('phase_jet_' + this.afterburnerMode.toLowerCase());
+      }
+    }
+
+    // 3. Ship Radar Mast + Sweep Cone (ONLY when explicitly enabled on ships!)
+    if (!isAir && !modelHasNative.radar && this.radarMode !== 'OFF' && anchors.radarAnchor) {
       var ra = anchors.radarAnchor;
       var rx = ra[0], ry = ra[1] + deckOff, rz = ra[2];
       drawItems.push({
@@ -579,8 +738,8 @@
       }
     }
 
-    // 3. Naval Turrets (independent housing + recoiling barrels)
-    if (!modelHasNative.turret && this.turretMode !== 'OFF') {
+    // 4. Naval Turrets (ONLY when explicitly enabled on ships!)
+    if (!isAir && !modelHasNative.turret && this.turretMode !== 'OFF') {
       var tas = anchors.turretAnchors || [];
       for (var ti = 0; ti < tas.length; ti++) {
         var ta = tas[ti];
@@ -597,14 +756,8 @@
           shipPartMat(ta.x, ta.y + deckOff, ta.z, this.turretAngle, sc),
           M3.fromTranslation(recoilOff, 0, 0)
         );
-        drawItems.push({
-          verts: bMesh,
-          matrix: bMat,
-          objId: 0.77 + ti * 0.03,
-          colorClass: 0.26
-        });
+        drawItems.push({ verts: bMesh, matrix: bMat, objId: 0.77 + ti * 0.03, colorClass: 0.26 });
 
-        // Subtle turret aim line on sea plane
         var tOrigin = M3.transformPoint(shipMatrix, [ta.x, ta.y + deckOff + 0.12 * sc, ta.z]);
         var twYaw = this.turretAngle + this.extraYaw;
         lineSegs.push({
@@ -615,7 +768,7 @@
       }
     }
 
-    // 4. Active Projectiles (Shells & Torpedoes) + Plumes
+    // 5. Active Projectiles & Plumes
     for (var pi = 0; pi < this.activeProjectiles.length; pi++) {
       var pr = this.activeProjectiles[pi];
       if (pr.age < 0) continue;
@@ -643,7 +796,6 @@
         colorClass: pr.kind === 'TORPEDO' ? 0.26 : 0.85
       });
 
-      // Wake or ballistic arc trail
       var tailU = Math.max(0, u - 0.35);
       var steps = 8;
       var trailCol = pr.kind === 'TORPEDO' ? [0.34, 0.96, 0.86, 0.82] : [1.0, 0.62, 0.26, 0.82];
@@ -670,76 +822,95 @@
       drawItems.push({ verts: this.sharedMeshes.splash, matrix: pMat, objId: 0.91, colorClass: 0.85 });
     }
 
-    // 5. Carrier Aircraft Deck Ops (PARKED | TAKEOFF | LANDING | CYCLE)
-    if (this.deckJetsVisible || this.airMode !== 'PARKED') {
+    // 6. Carrier Air Wing Ops (Real fighter.glb + STRICT CLEAR RUNWAY during Takeoff/Landing!)
+    if (!isAir && (this.deckJetsVisible || this.airMode !== 'PARKED')) {
       var fd = {
         minX: anchors.flightDeck.minX,
         maxX: anchors.flightDeck.maxX,
-        y: anchors.flightDeck.y + deckOff + 0.14,
-        centerZ: anchors.flightDeck.centerZ
+        y: anchors.flightDeck.y + deckOff + 0.04,
+        centerZ: anchors.flightDeck.centerZ,
+        islandZ: anchors.flightDeck.islandZ || 0.35
       };
 
-      // Draw crisp catapult / glide-slope guidance overlay on flight deck
-      var catA = M3.transformPoint(shipMatrix, [fd.minX * 0.82, fd.y - 0.06, fd.centerZ]);
-      var catB = M3.transformPoint(shipMatrix, [fd.maxX, fd.y - 0.06, fd.centerZ]);
+      var catA = M3.transformPoint(shipMatrix, [fd.minX * 0.82, fd.y + 0.02, fd.centerZ]);
+      var catB = M3.transformPoint(shipMatrix, [fd.maxX, fd.y + 0.02, fd.centerZ]);
       lineSegs.push({ a: catA, b: catB, col: [1.0, 0.86, 0.36, 0.72] });
 
-      var jetScale = 0.88;
+      var hasRealFighter = !!this.carrierFighterSmooth;
+      var fVerts = hasRealFighter
+        ? (normalMode === 'FLAT' && this.carrierFighterFlat ? this.carrierFighterFlat : this.carrierFighterSmooth)
+        : this.sharedMeshes.jet;
+      var jetScale = hasRealFighter ? this.carrierFighterScale : 0.72;
+      var self = this;
+
       var addJetFromPose = function (pose, jId) {
         var worldPos = M3.transformPoint(shipMatrix, [pose.x, pose.y, pose.z]);
-        var jMat = M3.multiply(
-          M3.fromPosYawPitchRoll(worldPos[0], worldPos[1], worldPos[2], pose.yaw + this.extraYaw, pose.pitch, pose.roll),
-          M3.fromScale(jetScale, jetScale, jetScale)
-        );
-        drawItems.push({ verts: this.sharedMeshes.jet, matrix: jMat, objId: 0.88 + jId * 0.02, colorClass: 0.26 });
+        var baseJetMat = M3.fromPosYawPitchRoll(worldPos[0], worldPos[1], worldPos[2], pose.yaw + self.extraYaw, pose.pitch, pose.roll);
+        var jMat = M3.multiply(baseJetMat, M3.fromScale(jetScale, jetScale, jetScale));
+        drawItems.push({ verts: fVerts, matrix: jMat, objId: 0.88 + jId * 0.02, colorClass: 0.26 });
+
         if (pose.afterburner) {
-          drawItems.push({ verts: this.sharedMeshes.afterburner, matrix: jMat, objId: 0.94, colorClass: 0.85 });
+          var flPulse = 0.22 + 0.06 * Math.sin(self.simTime * 34.0 + jId);
+          if (hasRealFighter && self.carrierFighterExhausts.length) {
+            for (var ex = 0; ex < self.carrierFighterExhausts.length; ex++) {
+              var ep = self.carrierFighterExhausts[ex];
+              var fM = M3.multiply(jMat, M3.fromTranslation(ep.x, ep.y, ep.z));
+              fM = M3.multiply(fM, M3.fromScale(flPulse / jetScale, 0.14 / jetScale * 0.5, 0.14 / jetScale * 0.5));
+              drawItems.push({ verts: self.sharedMeshes.flame, matrix: fM, objId: 0.94, colorClass: 0.85 });
+            }
+          } else {
+            var fbM = M3.multiply(baseJetMat, M3.fromTranslation(-0.34, 0.02, 0));
+            fbM = M3.multiply(fbM, M3.fromScale(0.28, 0.22, 0.22));
+            drawItems.push({ verts: self.sharedMeshes.flame, matrix: fbM, objId: 0.94, colorClass: 0.85 });
+          }
         }
         if (pose.trail) {
-          var back = M3.transformPoint(jMat, [-0.55, 0, -0.5]);
-          var back2 = M3.transformPoint(jMat, [-0.55, 0, 0.5]);
-          var tail = M3.transformPoint(jMat, [-1.45, 0, -0.5]);
-          var tail2 = M3.transformPoint(jMat, [-1.45, 0, 0.5]);
-          lineSegs.push({ a: back, b: tail, col: [0.65, 0.96, 1.0, 0.55] });
+          var bOff = hasRealFighter ? -1.4 : -0.55;
+          var zOff = hasRealFighter ? 2.1 : 0.48;
+          var back1 = M3.transformPoint(jMat, [bOff, 0.2, -zOff]);
+          var back2 = M3.transformPoint(jMat, [bOff, 0.2,  zOff]);
+          var tail1 = M3.transformPoint(jMat, [bOff - (hasRealFighter ? 8.0 : 1.0), 0.2, -zOff]);
+          var tail2 = M3.transformPoint(jMat, [bOff - (hasRealFighter ? 8.0 : 1.0), 0.2,  zOff]);
+          lineSegs.push({ a: back1, b: tail1, col: [0.65, 0.96, 1.0, 0.55] });
           lineSegs.push({ a: back2, b: tail2, col: [0.65, 0.96, 1.0, 0.55] });
         }
         if (pose.wireSpark) {
-          var spPos = M3.transformPoint(shipMatrix, [pose.x, fd.y + 0.05, fd.centerZ]);
+          var spPos = M3.transformPoint(shipMatrix, [pose.x, fd.y + 0.06, fd.centerZ]);
           lineSegs.push({ a: [spPos[0] - 0.35, spPos[1], spPos[2] - 0.35], b: [spPos[0] + 0.35, spPos[1], spPos[2] + 0.35], col: [1, 0.72, 0.25, 0.95] });
           lineSegs.push({ a: [spPos[0] - 0.35, spPos[1], spPos[2] + 0.35], b: [spPos[0] + 0.35, spPos[1], spPos[2] - 0.35], col: [1, 0.72, 0.25, 0.95] });
         }
-      }.bind(this);
+      };
 
       if (this.airMode === 'PARKED') {
         this.airPhaseKey = 'phase_parked';
+        // Off-runway apron parking spots so catapult centerline remains clear
+        var apronZ = fd.islandZ >= 0 ? -0.34 : 0.34;
         var parkSpots = [
-          { x: fd.maxX * 0.56, z: fd.centerZ - 0.20, yaw: 0.14 },
-          { x: fd.maxX * 0.08, z: fd.centerZ + 0.18, yaw: -0.10 },
-          { x: fd.minX * 0.52, z: fd.centerZ, yaw: 0.0 }
+          { x: fd.maxX * 0.35, z: apronZ, yaw: fd.islandZ >= 0 ? 0.32 : -0.32 },
+          { x: fd.minX * 0.28, z: apronZ, yaw: fd.islandZ >= 0 ? 0.28 : -0.28 }
         ];
         for (var pk = 0; pk < parkSpots.length; pk++) {
           addJetFromPose({ x: parkSpots[pk].x, y: fd.y, z: parkSpots[pk].z, yaw: parkSpots[pk].yaw, pitch: 0.02, roll: 0 }, pk);
         }
       } else if (this.airMode === 'TAKEOFF') {
+        // ZERO parked planes blocking the runway! Jet 2 spawns ONLY after Jet 1 cleared bow (u1 > 0.42)
         var u1 = (this.airTime % 8.5) / 8.5;
         var p1 = sampleJetTakeoff(u1, fd, fd.centerZ);
         this.airPhaseKey = p1.phase;
         addJetFromPose(p1, 0);
-        // Echelon wingman follows 1.6s behind
-        var u2 = ((Math.max(0, this.airTime - 1.5)) % 8.5) / 8.5;
-        if (this.airTime > 1.5) addJetFromPose(sampleJetTakeoff(u2, fd, fd.centerZ + 0.12), 1);
-        else addJetFromPose({ x: fd.minX * 0.85, y: fd.y, z: fd.centerZ - 0.24, yaw: 0.1, pitch: 0.02, roll: 0 }, 1);
+        if (u1 > 0.42) {
+          addJetFromPose(sampleJetTakeoff((u1 - 0.42), fd, fd.centerZ), 1);
+        }
       } else if (this.airMode === 'LANDING') {
-        // Draw visual optical glide-slope corridor astern
+        // 100% clear flight deck! Zero stationary parked planes on runway!
         var gs0 = M3.transformPoint(shipMatrix, [fd.minX * 0.55, fd.y + 0.02, fd.centerZ]);
         var gs1 = M3.transformPoint(shipMatrix, [fd.minX - 4.0, fd.y + 1.95, fd.centerZ]);
-        lineSegs.push({ a: gs0, b: gs1, col: [0.42, 1.0, 0.72, 0.58] });
+        lineSegs.push({ a: gs0, b: gs1, col: [0.42, 1.0, 0.72, 0.62] });
 
         var ul1 = (this.airTime % 8.0) / 8.0;
         var pl1 = sampleJetLanding(ul1, fd, fd.centerZ);
         this.airPhaseKey = pl1.phase;
         addJetFromPose(pl1, 0);
-        addJetFromPose({ x: fd.maxX * 0.62, y: fd.y, z: fd.centerZ - 0.24, yaw: 0.2, pitch: 0.02, roll: 0 }, 1);
       } else { // CYCLE
         var uc = (this.airTime % 16.0) / 16.0;
         if (uc < 0.5) {
@@ -749,14 +920,13 @@
         } else {
           var gsA = M3.transformPoint(shipMatrix, [fd.minX * 0.55, fd.y + 0.02, fd.centerZ]);
           var gsB = M3.transformPoint(shipMatrix, [fd.minX - 4.0, fd.y + 1.95, fd.centerZ]);
-          lineSegs.push({ a: gsA, b: gsB, col: [0.42, 1.0, 0.72, 0.58] });
+          lineSegs.push({ a: gsA, b: gsB, col: [0.42, 1.0, 0.72, 0.62] });
           var pL = sampleJetLanding((uc - 0.5) * 2.0, fd, fd.centerZ);
           this.airPhaseKey = pL.phase;
           addJetFromPose(pL, 0);
         }
-        addJetFromPose({ x: fd.maxX * 0.58, y: fd.y, z: fd.centerZ - 0.24, yaw: 0.16, pitch: 0.02, roll: 0 }, 1);
       }
-    } else {
+    } else if (!isAir) {
       this.airPhaseKey = 'phase_standby';
     }
 

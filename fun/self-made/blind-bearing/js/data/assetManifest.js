@@ -37,8 +37,8 @@
         SS: null
       },
       aircraft: {
-        CARRIER_PLANE: null,
-        CARRIER_FIGHTER: null
+        CARRIER_PLANE: './assets/models/aircraft/fighter.glb',
+        CARRIER_FIGHTER: './assets/models/aircraft/fighter.glb'
       },
       missiles: {
         CRUISE_MISSILE: null,
