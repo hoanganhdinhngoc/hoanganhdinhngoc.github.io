@@ -183,11 +183,12 @@
       var cpz = cZones[cz];
       var cptZ = BB.Math3D.projectPoint([cpz.x, 4.0, cpz.z], vp, w, h);
       if (cptZ && cptZ.x > 50 && cptZ.x < rightLimit - 20 && cptZ.y > 58 && cptZ.y < h - 96) {
-        var cZLbl = BB.i18n.t('lbl_cap_zone');
+        var inTrans = this.renderer && this.renderer.isCapZoneInTransit && this.renderer.isCapZoneInTransit(cpz.id);
+        var cZLbl = BB.i18n.t(inTrans ? 'lbl_cap_enroute' : 'lbl_cap_zone');
         var czw = ctx.measureText(cZLbl).width + 10;
         ctx.fillStyle = 'rgba(0,0,0,0.85)';
         ctx.fillRect(cptZ.x - czw * 0.5, cptZ.y - 8, czw, 14);
-        ctx.fillStyle = cpz.side === sanitizedState.viewerSide ? '#73FFC7' : '#FF7578';
+        ctx.fillStyle = cpz.side === sanitizedState.viewerSide ? (inTrans ? '#FFE084' : '#73FFC7') : '#FF7578';
         ctx.textAlign = 'center';
         ctx.fillText(cZLbl, cptZ.x, cptZ.y - 1);
       }
@@ -313,8 +314,9 @@
 
       var variant = BB.getVariant(ship.variantId);
       var clsDef = BB.CLASSES[ship.classId];
-      card.csEl.textContent = ship.callsign;
-      card.varEl.textContent = tier === 'STRATEGIC' ? BB.i18n.t(variant.nameKey) : BB.i18n.t(clsDef.nameKey);
+      var typeTitle = variant ? BB.i18n.t(variant.nameKey) : BB.i18n.t(clsDef.nameKey);
+      card.csEl.textContent = typeTitle;
+      card.varEl.textContent = BB.i18n.t(clsDef.nameKey) + ' · ' + ship.sections.length + ' ' + BB.i18n.t('lbl_sec_short');
 
       for (var segI = 0; segI < ship.sections.length; segI++) {
         if (card.segs[segI]) updateSecSeg(card.segs[segI], ship.sections[segI]);

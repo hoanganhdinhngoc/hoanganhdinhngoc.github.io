@@ -20,6 +20,7 @@
   <header id="top-bar">
     <div class="tb-left">
       <span class="tb-brand">BLIND BEARING</span>
+      <span id="tb-faction-badge" class="tb-pill tb-faction-badge hidden">UFN</span>
       <span id="hud-phase-pill" class="tb-pill">PREP</span>
       <span id="hud-zoom-pill" class="tb-pill tb-dim">TACTICAL</span>
     </div>
@@ -44,7 +45,10 @@
   <!-- Crisp High-Resolution Bottom-Right Task Force Telemetry Panel -->
   <aside id="fleet-status-panel" class="hidden">
     <div class="fsp-header">
-      <span id="fsp-title">TASK FORCE TELEMETRY</span>
+      <span class="fsp-hdr-left">
+        <img id="fsp-faction-logo" class="fsp-faction-logo hidden" alt="">
+        <span id="fsp-title">TASK FORCE TELEMETRY</span>
+      </span>
       <span id="fsp-alive-count">6/6</span>
     </div>
     <div id="fsp-cards"></div>
@@ -56,10 +60,31 @@
     <div id="dock-command-bar"></div>
   </footer>
 
-  <!-- Enhanced Task Force & Theater Preset Builder Modal -->
+  <!-- Full-Screen Main Menu Modal -->
+  <div id="main-menu-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell mm-shell">
+      <div id="main-menu-content"></div>
+    </div>
+  </div>
+
+  <!-- Enhanced Grand 2-Step Pre-Battle Faction, Theater Map & Fleet Builder Modal -->
   <div id="fleet-builder-backdrop" class="modal-backdrop hidden">
     <div class="modal-shell fb-shell">
       <div id="fleet-builder-content"></div>
+    </div>
+  </div>
+
+  <!-- Total War-Style Expandable Unit Technical Dossier Modal -->
+  <div id="unit-dossier-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell dossier-shell">
+      <div id="unit-dossier-content"></div>
+    </div>
+  </div>
+
+  <!-- About Game Modal -->
+  <div id="about-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell ho-shell about-shell">
+      <div id="about-content"></div>
     </div>
   </div>
 
@@ -88,6 +113,7 @@
   <script src="./js/data/mapPresets.js"></script>
   <script src="./js/core/i18n.js"></script>
   <script src="./js/core/audio.js"></script>
+  <script src="./js/data/factions.js"></script>
   <script src="./js/data/ships.js"></script>
 
   <!-- Simulation Engine -->
@@ -103,8 +129,9 @@
   <script src="./js/render/webglAsciiRenderer.js"></script>
   <script src="./js/render/hudOverlay.js"></script>
 
-  <!-- UI, Ship Portraits & Application Entry -->
+  <!-- UI, Ship Portraits, Map Preview & Application Entry -->
   <script src="./js/ui/shipArt.js"></script>
+  <script src="./js/ui/mapPreview.js"></script>
   <script src="./js/ui/inputController.js"></script>
   <script src="./js/ui/uiController.js"></script>
   <script src="./js/main.js"></script>

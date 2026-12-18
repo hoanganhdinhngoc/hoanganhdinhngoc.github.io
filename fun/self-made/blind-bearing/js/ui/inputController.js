@@ -46,7 +46,9 @@
       self.keys[k] = true;
 
       if (e.key === 'Escape') {
-        if (self.ui.isMenuOpen()) self.ui.closeMenu();
+        if (self.ui.dossierVariantId) self.ui.closeUnitDossier();
+        else if (self.ui.aboutOpen) self.ui.closeAboutModal();
+        else if (self.ui.isMenuOpen()) self.ui.closeMenu();
         else self.ui.clearSelection();
         return;
       }

@@ -38,7 +38,7 @@
     });
 
     BB.Audio.setBgmMode('menu');
-    ui.initMatch('BB-9X2M7K', 'SKIRMISH', 'FLEET_BUILDER');
+    ui.initMatch('BB-9X2M7K', 'SKIRMISH', 'MAIN_MENU');
 
     var lastTime = performance.now();
     function frame(now) {

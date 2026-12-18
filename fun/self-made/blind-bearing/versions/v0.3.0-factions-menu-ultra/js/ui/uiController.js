@@ -1,0 +1,1539 @@
+(function (BB) {
+  'use strict';
+
+  BB.UIController = function (renderer) {
+    this.renderer = renderer;
+    this.input = null;
+    this.state = null;
+    this.sanitizedView = null;
+    this.selectedShipId = null;
+    this.commandMode = 'MOVE'; // 'MOVE' | 'ATTACK' | 'RADAR' | 'SATELLITE' | 'DEPLOY'
+    this.hoverPos = null;
+    this.previewPath = null;
+    this.activeRadarCone = null;
+    this.lastHoverCellKey = null;
+    this.lastZoomTier = null;
+    this.menuOpen = false;
+    this.menuTab = 'GRAPHICS';
+    this.aboutOpen = false;
+    this.dossierVariantId = null;
+    this.selectedFaction = 'UFN';
+    this.selectedDifficulty = 'NORMAL';
+    this.setupStep = 1;
+    this.mmStartExpanded = false;
+    this.mmShowDiff = false;
+    this.logOpen = false;
+    this.wireLogs = [];
+    this.isPlayingEnemyTurn = false;
+    this.enemyPlaybackQueue = [];
+    this.nextPlaybackMs = 0;
+    this.pendingEnemyLogs = [];
+    this.cacheDom();
+    this.bindEvents();
+  };
+
+  BB.UIController.prototype.setInput = function (inp) {
+    this.input = inp;
+  };
+
+  BB.UIController.prototype.cacheDom = function () {
+    this.dom = {
+      phasePill: document.getElementById('hud-phase-pill'),
+      zoomPill: document.getElementById('hud-zoom-pill'),
+      factionBadge: document.getElementById('tb-faction-badge'),
+      coordReadout: document.getElementById('hud-coord-readout'),
+      btnSkipEnemy: document.getElementById('btn-skip-enemy'),
+      btnSatHud: document.getElementById('btn-sat-hud'),
+      btnLogToggle: document.getElementById('btn-log-toggle'),
+      btnMenu: document.getElementById('btn-menu'),
+      btnEndTurn: document.getElementById('btn-end-turn'),
+      fleetPanel: document.getElementById('fleet-status-panel'),
+      fspLogo: document.getElementById('fsp-faction-logo'),
+      fspTitle: document.getElementById('fsp-title'),
+      fspAliveCount: document.getElementById('fsp-alive-count'),
+      fspCards: document.getElementById('fsp-cards'),
+      bottomDock: document.getElementById('bottom-dock'),
+      dockShipBanner: document.getElementById('dock-ship-banner'),
+      commandBar: document.getElementById('dock-command-bar'),
+      deployBanner: document.getElementById('deploy-banner'),
+      logDrawer: document.getElementById('log-drawer'),
+      wireList: document.getElementById('wire-list'),
+      mainMenuBackdrop: document.getElementById('main-menu-backdrop'),
+      mainMenuContent: document.getElementById('main-menu-content'),
+      fleetBackdrop: document.getElementById('fleet-builder-backdrop'),
+      fleetContent: document.getElementById('fleet-builder-content'),
+      dossierBackdrop: document.getElementById('unit-dossier-backdrop'),
+      dossierContent: document.getElementById('unit-dossier-content'),
+      aboutBackdrop: document.getElementById('about-backdrop'),
+      aboutContent: document.getElementById('about-content'),
+      handoffBackdrop: document.getElementById('handoff-backdrop'),
+      handoffContent: document.getElementById('handoff-content'),
+      menuBackdrop: document.getElementById('menu-backdrop'),
+      menuTabs: document.getElementById('menu-tabs'),
+      menuBody: document.getElementById('menu-body'),
+      btnMenuClose: document.getElementById('btn-menu-close'),
+      menuTitle: document.getElementById('menu-title')
+    };
+  };
+
+  BB.UIController.prototype.bindEvents = function () {
+    var self = this;
+    this.dom.btnMenu.addEventListener('click', function () { self.openMenu(self.menuTab); });
+    this.dom.btnMenuClose.addEventListener('click', function () { self.closeMenu(); });
+    this.dom.menuBackdrop.addEventListener('click', function (e) {
+      if (e.target === self.dom.menuBackdrop) self.closeMenu();
+    });
+    if (this.dom.dossierBackdrop) {
+      this.dom.dossierBackdrop.addEventListener('click', function (e) {
+        if (e.target === self.dom.dossierBackdrop) self.closeUnitDossier();
+      });
+    }
+    if (this.dom.aboutBackdrop) {
+      this.dom.aboutBackdrop.addEventListener('click', function (e) {
+        if (e.target === self.dom.aboutBackdrop) self.closeAboutModal();
+      });
+    }
+    this.dom.btnLogToggle.addEventListener('click', function () {
+      BB.Audio.playClick();
+      self.logOpen = !self.logOpen;
+      self.dom.logDrawer.classList.toggle('hidden', !self.logOpen);
+      self.dom.btnLogToggle.classList.toggle('active', self.logOpen);
+    });
+    this.dom.btnSatHud.addEventListener('click', function () { self.toggleSatelliteMode(); });
+    this.dom.btnEndTurn.addEventListener('click', function () { self.onEndTurn(); });
+    this.dom.btnSkipEnemy.addEventListener('click', function () { self.finishEnemyPlayback(); });
+  };
+
+  BB.UIController.prototype.initMatch = function (seedStr, mode, startPhase, mapPresetId) {
+    var pid = mapPresetId || (this.state ? this.state.mapPresetId : 'ARCHIPELAGO_CLASSIC');
+    var phase = startPhase || 'MAIN_MENU';
+    this.state = BB.BattleState.createState(seedStr || BB.randomSeedCode(), mode || 'SKIRMISH', phase, pid, {
+      playerFaction: this.selectedFaction,
+      aiDifficulty: this.selectedDifficulty
+    });
+    this.setupStep = 1;
+    this.dossierVariantId = null;
+    this.aboutOpen = false;
+    this.logOpen = false;
+    this.isPlayingEnemyTurn = false;
+    this.enemyPlaybackQueue = [];
+    this.pendingEnemyLogs = [];
+    if (this.renderer && this.renderer.clearCombatAnimations) this.renderer.clearCombatAnimations();
+    this.dom.logDrawer.classList.add('hidden');
+    this.wireLogs = [];
+    var st = this.state.map.stats;
+    var presetName = BB.i18n.t('map_' + this.state.map.presetId + '_name');
+    this.pushLog(BB.i18n.t('log_boot', {
+      preset: presetName,
+      seed: this.state.map.seed,
+      islands: st.islands,
+      trees: st.trees,
+      houses: st.houses
+    }));
+    this.syncSanitizedView();
+    if (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') {
+      BB.Audio.setBgmMode(this.state.phase === 'BATTLE' ? 'battle' : 'menu');
+      var firstId = this.state.shipOrder[this.state.activeSide][0];
+      this.selectedShipId = firstId;
+      this.commandMode = this.state.phase === 'DEPLOY' ? 'DEPLOY' : 'ATTACK';
+      var s0 = this.state.ships[firstId];
+      if (s0) this.renderer.flyTo(s0.x, s0.z - 12, 46.0, 0.76, true, 0.0);
+    } else {
+      BB.Audio.setBgmMode('menu');
+      this.renderer.flyTo(80, 96, 84.0, 0.92, true, 0.0);
+    }
+    this.recomputeSelectedCone();
+    this.refreshAllUI();
+  };
+
+  BB.UIController.prototype.syncSanitizedView = function () {
+    if (!this.state) return null;
+    var side = this.state.activeSide || 'BLUE';
+    this.sanitizedView = BB.Sensors.sanitizeStateForSide(this.state, side);
+    return this.sanitizedView;
+  };
+
+  BB.UIController.prototype.getRenderState = function () {
+    return this.sanitizedView || this.state;
+  };
+
+  BB.UIController.prototype.getUiContext = function () {
+    return {
+      selectedShipId: this.selectedShipId,
+      commandMode: this.commandMode,
+      hoverPos: this.hoverPos,
+      previewPath: this.previewPath,
+      activeRadarCone: this.activeRadarCone,
+      fleetPanelVisible: this.state && (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') && !this.state.handoffPending
+    };
+  };
+
+  BB.UIController.prototype.pushLog = function (text) {
+    var tr = this.state ? this.state.turn : 1;
+    this.wireLogs.unshift('[T' + String(tr).padStart(2, '0') + '] ' + text);
+    if (this.wireLogs.length > 28) this.wireLogs.length = 28;
+    var html = '';
+    for (var i = 0; i < this.wireLogs.length; i++) html += '<div class="wire-item">' + this.wireLogs[i] + '</div>';
+    this.dom.wireList.innerHTML = html;
+  };
+
+  BB.UIController.prototype.recomputeSelectedCone = function () {
+    var view = this.getRenderState();
+    var s = view && this.selectedShipId && view.ships[this.selectedShipId];
+    if (!s || s.side !== view.viewerSide || s.submerged || (!s.radarActive && this.commandMode !== 'RADAR')) {
+      this.activeRadarCone = null;
+      return;
+    }
+    var overrideYaw = (this.commandMode === 'RADAR' && s.radarAimTargetYaw !== undefined) ? s.radarAimTargetYaw : undefined;
+    this.activeRadarCone = BB.BattleState.computeShipRadarCone(this.state, s, overrideYaw);
+  };
+
+  BB.UIController.prototype.selectShip = function (shipId, flyClose) {
+    if (this.isPlayingEnemyTurn) return;
+    var view = this.getRenderState();
+    if (!view || !view.ships[shipId]) return;
+    var ship = view.ships[shipId];
+    this.selectedShipId = shipId;
+    this.previewPath = null;
+    this.lastHoverCellKey = null;
+    if (ship.side !== view.viewerSide) {
+      BB.Audio.playClick();
+      this.refreshAllUI();
+      return;
+    }
+    BB.Audio.playSelect();
+    if (this.state.phase === 'DEPLOY') this.commandMode = 'DEPLOY';
+    this.recomputeSelectedCone();
+    if (flyClose) this.renderer.flyToShipCloseUp(ship);
+    else this.renderer.flyTo(ship.x, ship.z, Math.min(this.renderer.camera.distance, 48.0), null, false);
+    this.refreshAllUI();
+  };
+
+  BB.UIController.prototype.selectShipByIndex = function (idx) {
+    if (!this.state || this.isPlayingEnemyTurn) return;
+    var order = this.state.shipOrder[this.state.activeSide] || [];
+    if (idx >= 0 && idx < order.length) this.selectShip(order[idx], false);
+  };
+
+  BB.UIController.prototype.clearSelection = function () {
+    if (this.commandMode === 'SATELLITE' || this.commandMode === 'RADAR') {
+      this.commandMode = 'MOVE';
+    } else {
+      this.selectedShipId = null;
+    }
+    this.activeRadarCone = null;
+    this.previewPath = null;
+    this.renderer.spin360ShipId = null;
+    this.refreshAllUI();
+  };
+
+  BB.UIController.prototype.toggleSatelliteMode = function () {
+    if (!this.state || this.state.phase !== 'BATTLE' || this.isPlayingEnemyTurn) return;
+    var sat = this.state.satellite[this.state.activeSide];
+    if (!sat || sat.charges <= 0 || sat.cooldown > 0) return;
+    BB.Audio.playClick();
+    this.commandMode = (this.commandMode === 'SATELLITE') ? 'MOVE' : 'SATELLITE';
+    this.recomputeSelectedCone();
+    this.refreshAllUI();
+  };
+
+  // Strict Decoupled Cursor Tracking:
+  // - RADAR mode: rotates Radar Dish + Live Occluded Cone ONLY (NEVER turns turrets!)
+  // - ATTACK mode: turns Turrets ONLY when selected weapon is turreted (guns/missiles/torpedoes)
+  BB.UIController.prototype.onHoverWorld = function (hit) {
+    this.hoverPos = hit;
+    if (!hit || !hit.inBounds) {
+      this.dom.coordReadout.textContent = BB.i18n.t('hud_coord_empty');
+      this.previewPath = null;
+      this.lastHoverCellKey = null;
+      return;
+    }
+
+    var coordStr = BB.formatCoord(hit.x, hit.z);
+    var terrainKey = hit.isLand ? (hit.isCliff ? 'terrain_cliff' : 'terrain_island') : 'terrain_ocean';
+    var wxKey = 'weather_' + hit.weather;
+    var losTxt = '';
+    var selShip = this.selectedShipId && this.state.ships[this.selectedShipId];
+    if (selShip && !selShip.sunk && selShip.side === this.state.activeSide) {
+      var los = BB.MapGenerator.checkLoS(this.state.map, selShip.x, selShip.z, hit.rawX, hit.rawZ, BB.LOS_BLOCK_HEIGHT);
+      losTxt = ' // ' + BB.i18n.t(los.clear ? 'lbl_los_clear' : 'lbl_los_blocked');
+
+      var angToMouse = Math.atan2(hit.rawZ - selShip.z, hit.rawX - selShip.x);
+      if (this.commandMode === 'RADAR' && !selShip.submerged) {
+        selShip.radarAimTargetYaw = angToMouse;
+        this.recomputeSelectedCone();
+      } else if (this.commandMode === 'ATTACK') {
+        var selWpn = BB.WEAPONS[selShip.selectedWeaponId];
+        if (selWpn && selWpn.turreted) {
+          selShip.turretAimTargetYaw = angToMouse;
+        }
+      }
+    }
+    this.dom.coordReadout.textContent = coordStr + ' · ' + BB.i18n.t(terrainKey) + ' · ' + BB.i18n.t(wxKey) + losTxt;
+
+    var key = (this.selectedShipId || '') + '|' + this.commandMode + '|' + Math.floor(hit.rawX) + '|' + Math.floor(hit.rawZ);
+    if (key === this.lastHoverCellKey) return;
+    this.lastHoverCellKey = key;
+
+    if (this.commandMode === 'MOVE' && selShip && !selShip.sunk && !selShip.hasMoved && !hit.isLand && !hit.ship && this.state.phase === 'BATTLE' && !this.isPlayingEnemyTurn) {
+      this.previewPath = BB.MapGenerator.findWaterPath(this.state.map, selShip.x, selShip.z, hit.rawX, hit.rawZ, BB.getEffectiveSpeed(selShip));
+    } else {
+      this.previewPath = null;
+    }
+  };
+
+  BB.UIController.prototype.onLeftClick = function (hit) {
+    if (!hit || this.isPlayingEnemyTurn) return;
+    if (hit.ship) {
+      this.selectShip(hit.ship.id, false);
+    } else {
+      BB.Audio.playClick();
+    }
+  };
+
+  BB.UIController.prototype.onRightClick = function (hit) {
+    if (!hit || !this.state || this.isPlayingEnemyTurn) return;
+    var self = this;
+    var side = this.state.activeSide;
+
+    // 1. Satellite Recon Mode
+    if (this.commandMode === 'SATELLITE' && this.state.phase === 'BATTLE') {
+      var sRes = BB.BattleState.deploySatelliteRecon(this.state, side, hit.rawX, hit.rawZ);
+      if (sRes.ok) {
+        BB.Audio.playSatelliteScan();
+        this.pushLog(BB.i18n.t('log_sat', { coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+        this.commandMode = 'MOVE';
+        this.syncSanitizedView();
+        this.refreshAllUI();
+      }
+      return;
+    }
+
+    var ship = this.selectedShipId && this.state.ships[this.selectedShipId];
+    if (!ship || ship.sunk || ship.side !== side) return;
+
+    // 2. Secret Deployment
+    if (this.state.phase === 'DEPLOY') {
+      var dRes = BB.BattleState.placeShipInDeploy(this.state, ship.id, hit.rawX, hit.rawZ);
+      if (dRes.ok) {
+        BB.Audio.playMoveEngine(ship.classId);
+        this.syncSanitizedView();
+        this.refreshAllUI();
+      }
+      return;
+    }
+
+    if (this.state.phase !== 'BATTLE') return;
+
+    // 3. Directional Radar Sweep Mode
+    if (this.commandMode === 'RADAR') {
+      var rRes = BB.BattleState.activateRadarSweep(this.state, ship.id, hit.rawX, hit.rawZ);
+      if (rRes.ok) {
+        BB.Audio.playRadarSweep(true);
+        this.pushLog(BB.i18n.t('log_radar', { callsign: ship.callsign, brg: BB.formatBearing(rRes.bearingDeg) }));
+        this.syncSanitizedView();
+        this.commandMode = 'ATTACK';
+        this.recomputeSelectedCone();
+        this.refreshAllUI();
+      }
+      return;
+    }
+
+    // 4. Weapon Fire Mode with Animated Projectiles & Multi-Stage Carrier Air Wing
+    if (this.commandMode === 'ATTACK') {
+      var wId = ship.selectedWeaponId;
+      var wDef = BB.WEAPONS[wId];
+      var fRes = BB.BattleState.fireWeapon(this.state, ship.id, wId, hit.rawX, hit.rawZ);
+      if (fRes.ok) {
+        if (wDef.isMine) {
+          BB.Audio.playMineDeploy();
+          this.pushLog(BB.i18n.t('log_mine_laid', { callsign: ship.callsign, coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+          this.syncSanitizedView();
+          this.refreshAllUI();
+          return;
+        }
+
+        if (fRes.capDeployed) {
+          BB.Audio.playAirStrike();
+          this.pushLog(BB.i18n.t('log_cap_deployed', { callsign: ship.callsign, coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+          this.renderer.spawnAirMissionAnim(fRes.trajectoryMeta);
+          this.syncSanitizedView();
+          this.refreshAllUI();
+          return;
+        }
+
+        if (fRes.dogfight) {
+          this.pushLog(BB.i18n.t('log_dogfight', { coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+        }
+
+        var onImpact = function () {
+          if (fRes.intercepted) {
+            BB.Audio.playAegisIntercept();
+            self.pushLog(BB.i18n.t('log_intercept', { aegis: fRes.interceptorCallsign, wpn: BB.i18n.t(wDef.nameKey) }));
+          } else {
+            if (fRes.reconAdded) self.pushLog(BB.i18n.t('log_fire_air_recon', { coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+            if (fRes.hits.length > 0) {
+              for (var hi = 0; hi < fRes.hits.length; hi++) {
+                var hItem = fRes.hits[hi];
+                if (hItem.sunk) BB.Audio.playSink();
+                else BB.Audio.playExplosion(true);
+                self.pushLog(BB.i18n.t('log_fire_hit', {
+                  callsign: ship.callsign,
+                  target: hItem.callsign,
+                  sec: hItem.sectionId,
+                  dmg: hItem.damage,
+                  sunk: hItem.sunk ? ' [SUNK!]' : ''
+                }));
+              }
+            } else {
+              self.pushLog(BB.i18n.t('log_fire_miss', { callsign: ship.callsign, coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
+            }
+          }
+          self.syncSanitizedView();
+          self.refreshAllUI();
+        };
+
+        if (wId === 'CARRIER_AIR') {
+          BB.Audio.playAirStrike();
+          this.renderer.spawnAirMissionAnim(Object.assign({}, fRes.trajectoryMeta, { onImpact: onImpact }));
+        } else {
+          if (wDef.tier === BB.WEAPON_TIERS.MAP_WIDE) BB.Audio.playMissileLaunch();
+          else if (wDef.silent) BB.Audio.playTorpedo();
+          else BB.Audio.playCannon();
+          this.renderer.spawnProjectileAnim(Object.assign({}, fRes.trajectoryMeta, { onImpact: onImpact }));
+        }
+
+        this.syncSanitizedView();
+        this.refreshAllUI();
+      }
+      return;
+    }
+
+    // 5. Move Mode
+    var mRes = BB.BattleState.moveShip(this.state, ship.id, hit.rawX, hit.rawZ);
+    if (mRes.ok) {
+      this.renderer.startShipMoveAnim(ship.id, mRes.path);
+      this.previewPath = null;
+      if (mRes.mineHit) {
+        BB.Audio.playMineBlast();
+        this.pushLog(BB.i18n.t('log_mine_hit', {
+          callsign: ship.callsign,
+          coord: BB.formatCoord(mRes.mineHit.x, mRes.mineHit.z),
+          dmg: mRes.mineHit.damage
+        }));
+      } else {
+        BB.Audio.playMoveEngine(ship.classId);
+        this.pushLog(BB.i18n.t('log_move', { callsign: ship.callsign, coord: BB.formatCoord(ship.x, ship.z), km: BB.formatKm(mRes.dist) }));
+      }
+      this.syncSanitizedView();
+      this.recomputeSelectedCone();
+      this.refreshAllUI();
+    }
+  };
+
+  BB.UIController.prototype.finishEnemyPlayback = function () {
+    this.isPlayingEnemyTurn = false;
+    this.enemyPlaybackQueue = [];
+    for (var i = 0; i < this.pendingEnemyLogs.length; i++) {
+      var al = this.pendingEnemyLogs[i];
+      var vObj = Object.assign({}, al.vars || {});
+      if (vObj.wpn) vObj.wpn = BB.i18n.t(vObj.wpn);
+      this.pushLog(BB.i18n.t(al.key, vObj));
+    }
+    this.pendingEnemyLogs = [];
+    this.syncSanitizedView();
+    var sideShips = BB.BattleState.getSideShips(this.state, this.state.activeSide).filter(function (s) { return !s.sunk; });
+    if (sideShips.length > 0 && (!this.selectedShipId || !this.state.ships[this.selectedShipId] || this.state.ships[this.selectedShipId].sunk || this.state.ships[this.selectedShipId].side !== this.state.activeSide)) {
+      this.selectedShipId = sideShips[0].id;
+    }
+    this.recomputeSelectedCone();
+    this.refreshAllUI();
+  };
+
+  BB.UIController.prototype.onEndTurn = function () {
+    if (!this.state || this.isPlayingEnemyTurn) return;
+    BB.Audio.playClick();
+    if (this.state.phase === 'DEPLOY') {
+      var res = BB.BattleState.startBattleFromDeploy(this.state);
+      this.syncSanitizedView();
+      if (res.started) {
+        BB.Audio.setBgmMode('battle');
+        this.commandMode = 'MOVE';
+        var first = this.state.shipOrder.BLUE[0];
+        if (first) this.selectedShipId = first;
+      }
+      this.refreshAllUI();
+      return;
+    }
+
+    if (this.state.phase !== 'BATTLE') return;
+    var turnRes = BB.BattleState.endTurn(this.state);
+    if (turnRes.observedEvents && turnRes.observedEvents.length > 0 && this.state.mode === 'SKIRMISH') {
+      this.isPlayingEnemyTurn = true;
+      this.enemyPlaybackQueue = turnRes.observedEvents.slice();
+      this.pendingEnemyLogs = turnRes.aiLogs || [];
+      this.nextPlaybackMs = performance.now() + 200;
+      this.syncSanitizedView();
+      this.refreshAllUI();
+      return;
+    }
+
+    this.pendingEnemyLogs = turnRes.aiLogs || [];
+    this.finishEnemyPlayback();
+  };
+
+  BB.UIController.prototype.onZoomCloseUp = function () {
+    var view = this.getRenderState();
+    var ship = view && this.selectedShipId && view.ships[this.selectedShipId];
+    if (ship) { BB.Audio.playSelect(); this.renderer.flyToShipCloseUp(ship); }
+  };
+
+  BB.UIController.prototype.onZoomStrategic = function () {
+    BB.Audio.playClick();
+    this.renderer.spin360ShipId = null;
+    this.renderer.flyToStrategicOverview();
+  };
+
+  BB.UIController.prototype.onToggleSpin360 = function () {
+    if (this.selectedShipId) { BB.Audio.playClick(); this.renderer.toggleSpin360(this.selectedShipId); }
+  };
+
+  BB.UIController.prototype.onToggleGrid = function () {
+    BB.Audio.playClick();
+    this.renderer.showGrid = !this.renderer.showGrid;
+    if (this.menuOpen) this.renderMenuBody();
+  };
+
+  BB.UIController.prototype.onResetFleetCam = function () {
+    BB.Audio.playClick();
+    this.renderer.spin360ShipId = null;
+    var s = this.selectedShipId && this.state.ships[this.selectedShipId];
+    var tx = s ? s.x : 80, tz = s ? s.z - 12 : (this.state.activeSide === 'RED' ? 28 : 128);
+    this.renderer.flyTo(tx, tz, 46.0, 0.76, false, 0.0);
+  };
+
+  BB.UIController.prototype.onNewSeedMap = function () {
+    BB.Audio.playMapGen();
+    var pid = this.state ? this.state.mapPresetId : 'ARCHIPELAGO_CLASSIC';
+    this.initMatch(BB.randomSeedCode(), this.state ? this.state.mode : 'SKIRMISH', 'BATTLE', pid);
+  };
+
+  BB.UIController.prototype.isMenuOpen = function () { return this.menuOpen; };
+  BB.UIController.prototype.isBlockingModalOpen = function () {
+    return !this.state || this.state.phase === 'MAIN_MENU' || this.state.phase === 'FLEET_BUILDER' ||
+      !!this.dossierVariantId || this.aboutOpen || this.state.phase === 'GAME_OVER' || !!this.state.handoffPending;
+  };
+
+  BB.UIController.prototype.openAboutModal = function () {
+    var self = this;
+    this.aboutOpen = true;
+    BB.Audio.playClick();
+    if (!this.dom.aboutBackdrop) return;
+    this.dom.aboutBackdrop.classList.remove('hidden');
+    this.dom.aboutContent.innerHTML =
+      '<h3>' + BB.i18n.t('about_title') + '</h3>' +
+      BB.i18n.t('about_body_html') +
+      '<div style="display:flex;justify-content:flex-end;margin-top:14px;">' +
+        '<button id="btn-about-close" class="btn-primary">' + BB.i18n.t('modal_close') + '</button>' +
+      '</div>';
+    document.getElementById('btn-about-close').addEventListener('click', function () { self.closeAboutModal(); });
+  };
+
+  BB.UIController.prototype.closeAboutModal = function () {
+    this.aboutOpen = false;
+    if (this.dom.aboutBackdrop) this.dom.aboutBackdrop.classList.add('hidden');
+  };
+
+  BB.UIController.prototype.openUnitDossier = function (variantId) {
+    var self = this;
+    var v = BB.getVariant(variantId);
+    if (!v || !this.dom.dossierBackdrop) return;
+    this.dossierVariantId = v.id;
+    BB.Audio.playSelect();
+    this.dom.dossierBackdrop.classList.remove('hidden');
+
+    var stats = BB.getVariantStats(v.id);
+    var fac = BB.FACTIONS && BB.FACTIONS[v.faction];
+    var crestUrl = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[v.faction]) || '';
+    var typeTitle = BB.i18n.t(v.nameKey);
+    var roleTxt = BB.i18n.t(v.roleKey);
+    var clsName = BB.i18n.t(BB.CLASSES[v.classId].nameKey);
+
+    var statRows = [
+      { key: 'stat_hp',        val: stats.totalHp, pct: Math.min(100, Math.round((stats.totalHp / 700) * 100)), col: '#36e885', unit: ' HP' },
+      { key: 'stat_armor',     val: stats.armor, pct: Math.min(100, stats.armor), col: '#7adcff', unit: '' },
+      { key: 'stat_speed',     val: stats.speed, pct: Math.min(100, Math.round((stats.speed / 25) * 100)), col: '#6bf0c6', unit: ' KT' },
+      { key: 'stat_radar',     val: stats.radarRange, pct: Math.min(100, Math.round((stats.radarRange / 60) * 100)), col: '#88ffee', unit: ' NM' },
+      { key: 'stat_sonar',     val: stats.sonarRange, pct: Math.min(100, Math.round((stats.sonarRange / 40) * 100)), col: '#57f2c7', unit: ' NM' },
+      { key: 'stat_wpn_range', val: stats.maxWeaponRange >= 200 ? '160+' : stats.maxWeaponRange, pct: Math.min(100, Math.round((Math.min(160, stats.maxWeaponRange) / 160) * 100)), col: '#ffb86c', unit: ' NM' },
+      { key: 'stat_firepower', val: stats.alphaDamage, pct: Math.min(100, Math.round((stats.alphaDamage / 110) * 100)), col: '#ff7b7e', unit: '' },
+      { key: 'stat_stealth',   val: stats.stealthPct, pct: Math.min(100, stats.stealthPct), col: '#c0a6ff', unit: '%' }
+    ];
+
+    var statsHtml = '';
+    for (var si = 0; si < statRows.length; si++) {
+      var sr = statRows[si];
+      statsHtml +=
+        '<div class="dossier-stat-row">' +
+          '<span class="dossier-stat-lbl">' + BB.i18n.t(sr.key) + '</span>' +
+          '<div class="dossier-bar-track"><div class="dossier-bar-fill" style="width:' + sr.pct + '%;background:' + sr.col + ';"></div></div>' +
+          '<span class="dossier-stat-val">' + sr.val + sr.unit + '</span>' +
+        '</div>';
+    }
+
+    var abHtml = '';
+    for (var wi = 0; wi < v.weapons.length; wi++) {
+      var wid = v.weapons[wi];
+      var wDef = BB.WEAPONS[wid];
+      if (!wDef) continue;
+      var wRange = BB.getEffectiveWeaponRange({ variantId: v.id, sections: [] }, wid);
+      var rStr = wRange >= 200 ? 'MAP-WIDE' : (wRange + 'nm');
+      var aStr = wDef.ammo > 0 ? (' · ' + wDef.ammo + 'x') : '';
+      abHtml += '<span class="dossier-wpn-badge">' + BB.i18n.t(wDef.nameKey) + ' (' + rStr + aStr + ')</span>';
+    }
+    if (v.specialKeys) {
+      for (var sp = 0; sp < v.specialKeys.length; sp++) {
+        abHtml += '<span class="dossier-ab-badge">' + BB.i18n.t(v.specialKeys[sp]) + '</span>';
+      }
+    }
+
+    var canAdd = this.state && this.state.phase === 'FLEET_BUILDER' && this.state.drafts.BLUE.length < 6;
+    var loreTxt = v.loreKey ? BB.i18n.t(v.loreKey) : roleTxt;
+    var strTxt = v.strengthsKey ? BB.i18n.t(v.strengthsKey) : '';
+    var wkTxt = v.weaknessesKey ? BB.i18n.t(v.weaknessesKey) : '';
+
+    this.dom.dossierContent.innerHTML =
+      '<div class="dossier-wrap">' +
+        '<div class="dossier-header">' +
+          '<div class="dossier-title-group">' +
+            (crestUrl ? '<img class="dossier-faction-crest" src="' + crestUrl + '" alt="">' : '') +
+            '<div>' +
+              '<h3 class="dossier-unit-name">' + typeTitle + '</h3>' +
+              '<div class="dossier-unit-sub">' + (fac ? BB.i18n.t(fac.nameKey) : v.faction) + ' · ' + clsName + ' · ' + roleTxt + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<button id="btn-dossier-x" class="tb-btn">×</button>' +
+        '</div>' +
+        '<div class="dossier-showcase">' + (BB.ShipArt ? BB.ShipArt.renderShowcaseHtml(v.id, typeTitle, v.faction) : '') + '</div>' +
+        '<div class="dossier-section">' +
+          '<div class="dossier-sec-hdr">' + BB.i18n.t('dossier_stats_hdr') + '</div>' +
+          '<div class="dossier-stats-grid">' + statsHtml + '</div>' +
+        '</div>' +
+        '<div class="dossier-section">' +
+          '<div class="dossier-sec-hdr">' + BB.i18n.t('dossier_abilities_hdr') + '</div>' +
+          '<div class="dossier-abilities">' + abHtml + '</div>' +
+        '</div>' +
+        '<div class="dossier-lore-box">' +
+          '<div class="dossier-sec-hdr">' + BB.i18n.t('dossier_lore_hdr') + '</div>' +
+          '<p class="dossier-lore-text">' + loreTxt + '</p>' +
+          '<div class="dossier-sw-grid">' +
+            '<div class="dossier-sw-card str"><div class="dossier-sw-title">' + BB.i18n.t('dossier_strengths') + '</div><div>' + strTxt + '</div></div>' +
+            '<div class="dossier-sw-card wk"><div class="dossier-sw-title">' + BB.i18n.t('dossier_weaknesses') + '</div><div>' + wkTxt + '</div></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="dossier-footer">' +
+          '<button id="btn-dossier-close">' + BB.i18n.t('dossier_close') + '</button>' +
+          '<button id="btn-dossier-add" class="btn-primary"' + (canAdd ? '' : ' disabled') + '>' +
+            BB.i18n.t(canAdd ? 'dossier_add_draft' : 'dossier_added') +
+          '</button>' +
+        '</div>' +
+      '</div>';
+
+    document.getElementById('btn-dossier-x').addEventListener('click', function () { self.closeUnitDossier(); });
+    document.getElementById('btn-dossier-close').addEventListener('click', function () { self.closeUnitDossier(); });
+    document.getElementById('btn-dossier-add').addEventListener('click', function () {
+      if (BB.BattleState.addToDraft(self.state, 'BLUE', v.id)) {
+        BB.Audio.playSelect();
+        self.closeUnitDossier();
+        self.renderFleetBuilder();
+      }
+    });
+  };
+
+  BB.UIController.prototype.closeUnitDossier = function () {
+    this.dossierVariantId = null;
+    if (this.dom.dossierBackdrop) this.dom.dossierBackdrop.classList.add('hidden');
+  };
+
+  BB.UIController.prototype.openMenu = function (tab) {
+    this.menuOpen = true;
+    this.menuTab = tab || this.menuTab || 'GRAPHICS';
+    BB.Audio.playClick();
+    this.dom.menuBackdrop.classList.remove('hidden');
+    this.renderMenuModal();
+  };
+
+  BB.UIController.prototype.closeMenu = function () {
+    this.menuOpen = false;
+    this.dom.menuBackdrop.classList.add('hidden');
+  };
+
+  BB.UIController.prototype.renderMenuModal = function () {
+    var self = this;
+    this.dom.menuTitle.textContent = BB.i18n.t('menu_title');
+    this.dom.btnMenuClose.textContent = BB.i18n.t('modal_close');
+    var tabs = [
+      { id: 'GRAPHICS', key: 'tab_graphics' },
+      { id: 'AUDIO', key: 'tab_audio' },
+      { id: 'CONTROLS', key: 'tab_controls' },
+      { id: 'MATCH', key: 'tab_match' }
+    ];
+    var tHtml = '';
+    for (var i = 0; i < tabs.length; i++) {
+      tHtml += '<button class="' + (this.menuTab === tabs[i].id ? 'active' : '') + '" data-tab="' + tabs[i].id + '">' + BB.i18n.t(tabs[i].key) + '</button>';
+    }
+    this.dom.menuTabs.innerHTML = tHtml;
+    var btns = this.dom.menuTabs.querySelectorAll('button');
+    for (var b = 0; b < btns.length; b++) {
+      btns[b].addEventListener('click', function () {
+        BB.Audio.playClick();
+        self.menuTab = this.dataset.tab;
+        self.renderMenuModal();
+      });
+    }
+    this.renderMenuBody();
+  };
+
+  BB.UIController.prototype.renderMenuBody = function () {
+    var self = this;
+    var r = this.renderer;
+    var body = this.dom.menuBody;
+
+    if (this.menuTab === 'GRAPHICS') {
+      var clsOpts = '';
+      for (var c = 0; c < BB.CLASS_ORDER.length; c++) {
+        var cid = BB.CLASS_ORDER[c];
+        clsOpts += '<option value="' + cid + '">' + BB.i18n.t(BB.CLASSES[cid].nameKey) + '</option>';
+      }
+      body.innerHTML =
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_display') + '</h4>' +
+        '<div class="menu-grid">' +
+        '<button id="m-btn-ascii">' + BB.i18n.t('btn_ascii_prefix') + r.density + '</button>' +
+        '<button id="m-btn-palette">' + BB.i18n.t(r.accentMode ? 'btn_palette_color' : 'btn_palette_mono') + '</button>' +
+        '<button id="m-btn-grid" class="' + (r.showGrid ? 'active' : '') + '">' + BB.i18n.t(r.showGrid ? 'btn_grid_on' : 'btn_grid_off') + '</button>' +
+        '<button id="m-btn-weather" class="' + (r.showWeather ? 'active' : '') + '">' + BB.i18n.t(r.showWeather ? 'btn_weather_on' : 'btn_weather_off') + '</button>' +
+        '</div></div>' +
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_glb') + '</h4>' +
+        '<p class="menu-hint">' + BB.i18n.t('lbl_glb_hint') + '</p>' +
+        '<div class="menu-row"><select id="m-glb-class">' + clsOpts + '</select><input type="file" id="m-glb-file" accept=".glb"></div></div>';
+
+      document.getElementById('m-btn-ascii').addEventListener('click', function () {
+        var idx = BB.DENSITY_ORDER.indexOf(r.density);
+        r.density = BB.DENSITY_ORDER[(idx + 1) % BB.DENSITY_ORDER.length];
+        r.userDensityOverride = true;
+        BB.Audio.playClick();
+        self.renderMenuBody();
+      });
+      document.getElementById('m-btn-palette').addEventListener('click', function () {
+        r.accentMode = !r.accentMode; BB.Audio.playClick(); self.renderMenuBody();
+      });
+      document.getElementById('m-btn-grid').addEventListener('click', function () { self.onToggleGrid(); });
+      document.getElementById('m-btn-weather').addEventListener('click', function () {
+        r.showWeather = !r.showWeather; BB.Audio.playClick(); self.renderMenuBody();
+      });
+      document.getElementById('m-glb-file').addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        var cidSel = document.getElementById('m-glb-class').value;
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var parsed = BB.GLBLoader.parseGLB(reader.result, { targetSize: BB.CLASSES[cidSel].length, matBank: 0.08, accent: 0.92 });
+            r.setCustomShipMesh(cidSel, parsed.vertices);
+            self.pushLog('Loaded custom .glb (' + parsed.triangleCount + ' tris) into ' + BB.i18n.t(BB.CLASSES[cidSel].nameKey) + '.');
+            self.closeMenu();
+          } catch (err) {
+            self.pushLog('GLB Error: ' + err.message);
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      });
+    } else if (this.menuTab === 'AUDIO') {
+      var bgmPct = Math.round((BB.Audio.getBgmVolume ? BB.Audio.getBgmVolume() : 0.34) * 100);
+      var sfxPct = Math.round((BB.Audio.getSfxVolume ? BB.Audio.getSfxVolume() : 0.72) * 100);
+      var trackNm = (BB.Audio.getCurrentTrackName && BB.Audio.getCurrentTrackName()) || '--';
+      body.innerHTML =
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_audio_ctl') + '</h4>' +
+        '<div class="menu-grid">' +
+        '<button id="m-btn-bgm" class="' + (!BB.Audio.isBgmMuted() ? 'active' : '') + '">' + BB.i18n.t(BB.Audio.isBgmMuted() ? 'btn_bgm_off' : 'btn_bgm_on') + '</button>' +
+        '<button id="m-btn-sfx" class="' + (!BB.Audio.isMuted() ? 'active' : '') + '">' + BB.i18n.t(BB.Audio.isMuted() ? 'btn_sfx_off' : 'btn_sfx_on') + '</button>' +
+        '</div>' +
+        '<div class="menu-row">' +
+          '<span>' + BB.i18n.t('opt_bgm_vol') + ': <b id="m-bgm-pct">' + bgmPct + '%</b></span>' +
+          '<input type="range" id="m-bgm-vol" min="0" max="100" value="' + bgmPct + '">' +
+        '</div>' +
+        '<div class="menu-row">' +
+          '<span>' + BB.i18n.t('opt_sfx_vol') + ': <b id="m-sfx-pct">' + sfxPct + '%</b></span>' +
+          '<input type="range" id="m-sfx-vol" min="0" max="100" value="' + sfxPct + '">' +
+        '</div>' +
+        '<div class="menu-row">' +
+          '<span>' + BB.i18n.t('opt_bgm_track') + ': <b>' + trackNm + '</b></span>' +
+          '<button id="m-btn-bgm-next">' + BB.i18n.t('btn_bgm_next') + '</button>' +
+        '</div>' +
+        '<p class="menu-hint">' + BB.i18n.t('lbl_audio_hint') + '</p></div>';
+
+      document.getElementById('m-btn-sfx').addEventListener('click', function () { BB.Audio.toggleMute(); self.renderMenuBody(); });
+      document.getElementById('m-btn-bgm').addEventListener('click', function () { BB.Audio.toggleBgm(); self.renderMenuBody(); });
+      document.getElementById('m-btn-bgm-next').addEventListener('click', function () {
+        if (BB.Audio.nextBgmTrack) BB.Audio.nextBgmTrack();
+        BB.Audio.playClick();
+        self.renderMenuBody();
+      });
+      document.getElementById('m-bgm-vol').addEventListener('input', function (e) {
+        var v = parseInt(e.target.value, 10);
+        if (BB.Audio.setBgmVolume) BB.Audio.setBgmVolume(v / 100);
+        var el = document.getElementById('m-bgm-pct');
+        if (el) el.textContent = v + '%';
+      });
+      document.getElementById('m-sfx-vol').addEventListener('input', function (e) {
+        var v = parseInt(e.target.value, 10);
+        if (BB.Audio.setSfxVolume) BB.Audio.setSfxVolume(v / 100);
+        else BB.Audio.setVolume(v / 100);
+        var el = document.getElementById('m-sfx-pct');
+        if (el) el.textContent = v + '%';
+      });
+    } else if (this.menuTab === 'CONTROLS') {
+      var edgeOn = this.input ? this.input.edgeRotateEnabled : true;
+      var curL = BB.i18n.getLang();
+      body.innerHTML =
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_lang') + '</h4>' +
+        '<div class="menu-grid" style="grid-template-columns:repeat(3,1fr);">' +
+        '<button class="' + (curL === 'en' ? 'active' : '') + '" data-lang="en">ENGLISH</button>' +
+        '<button class="' + (curL === 'vi' ? 'active' : '') + '" data-lang="vi">TIẾNG VIỆT</button>' +
+        '<button class="' + (curL === 'zh-CN' ? 'active' : '') + '" data-lang="zh-CN">简体中文</button>' +
+        '</div></div>' +
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_camera') + '</h4>' +
+        '<button id="m-btn-edge" class="' + (edgeOn ? 'active' : '') + '">' + BB.i18n.t(edgeOn ? 'btn_edge_on' : 'btn_edge_off') + '</button>' +
+        '<div style="margin-top:8px;">' + BB.i18n.t('controls_html') + '</div></div>';
+
+      var lBtns = body.querySelectorAll('[data-lang]');
+      for (var lb = 0; lb < lBtns.length; lb++) {
+        lBtns[lb].addEventListener('click', function () {
+          BB.i18n.setLang(this.dataset.lang); BB.Audio.playClick(); self.renderMenuModal(); self.refreshAllUI();
+        });
+      }
+      document.getElementById('m-btn-edge').addEventListener('click', function () {
+        if (self.input) self.input.edgeRotateEnabled = !self.input.edgeRotateEnabled;
+        BB.Audio.playClick();
+        self.renderMenuBody();
+      });
+    } else {
+      var mOpts = '';
+      var curPid = this.state ? this.state.mapPresetId : 'ARCHIPELAGO_CLASSIC';
+      for (var mp = 0; mp < BB.MAP_PRESET_ORDER.length; mp++) {
+        var pid = BB.MAP_PRESET_ORDER[mp];
+        mOpts += '<option value="' + pid + '"' + (pid === curPid ? ' selected' : '') + '>' + BB.i18n.t('map_' + pid + '_name') + '</option>';
+      }
+      body.innerHTML =
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_match') + '</h4>' +
+        '<div class="menu-row" style="margin-bottom:8px;"><span>' + BB.i18n.t('lbl_map_preset') + '</span>' +
+        '<select id="m-map-preset">' + mOpts + '</select></div>' +
+        '<div class="menu-grid">' +
+        '<button id="m-btn-fb">' + BB.i18n.t('btn_fleet_builder') + '</button>' +
+        '<button id="m-btn-newmap">' + BB.i18n.t('btn_new_map') + '</button>' +
+        '<button id="m-btn-island">' + BB.i18n.t('btn_island_cam') + '</button>' +
+        '<button id="m-btn-fleetcam">' + BB.i18n.t('btn_reset_cam') + '</button>' +
+        '</div>' +
+        '<div style="margin-top:8px;"><button id="m-btn-mainmenu" style="width:100%;">' + BB.i18n.t('mm_back_menu') + '</button></div>' +
+        '<p class="menu-hint">SEED: ' + (this.state ? this.state.map.seed : '--') + ' // VERSION: ' + BB.VERSION + '</p></div>';
+
+      document.getElementById('m-map-preset').addEventListener('change', function (e) {
+        self.closeMenu();
+        self.initMatch(BB.randomSeedCode(), self.state ? self.state.mode : 'SKIRMISH', 'BATTLE', e.target.value);
+      });
+      document.getElementById('m-btn-fb').addEventListener('click', function () {
+        self.closeMenu(); self.initMatch(BB.randomSeedCode(), self.state ? self.state.mode : 'SKIRMISH', 'FLEET_BUILDER');
+      });
+      document.getElementById('m-btn-mainmenu').addEventListener('click', function () {
+        self.closeMenu(); self.initMatch(BB.randomSeedCode(), 'SKIRMISH', 'MAIN_MENU');
+      });
+      document.getElementById('m-btn-newmap').addEventListener('click', function () { self.closeMenu(); self.onNewSeedMap(); });
+      document.getElementById('m-btn-island').addEventListener('click', function () {
+        self.closeMenu();
+        var isls = self.state.map.islands;
+        if (isls.length > 0) {
+          var best = isls[0];
+          for (var ii = 1; ii < isls.length; ii++) if (isls[ii].cells.length > best.cells.length) best = isls[ii];
+          var tgt = best.props.houses[0] || { x: best.cx, z: best.cz };
+          self.renderer.flyTo(tgt.x, tgt.z, 9.5, 0.50, false, 0.55);
+        }
+      });
+      document.getElementById('m-btn-fleetcam').addEventListener('click', function () { self.closeMenu(); self.onResetFleetCam(); });
+    }
+  };
+
+  function hullSegColorClass(sec) {
+    if (!sec || sec.hp <= 0) return 'hp-dead';
+    var f = sec.hp / Math.max(1, sec.maxHp);
+    if (f >= 0.99) return 'hp-full';
+    if (f >= 0.70) return 'hp-good';
+    if (f >= 0.42) return 'hp-warn';
+    return 'hp-crit';
+  }
+
+  BB.UIController.prototype.renderMainMenu = function () {
+    var self = this;
+    var showMm = this.state && this.state.phase === 'MAIN_MENU';
+    if (!this.dom.mainMenuBackdrop) return;
+    this.dom.mainMenuBackdrop.classList.toggle('hidden', !showMm);
+    if (!showMm) return;
+
+    var ufnLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions.UFN) || '';
+    var crnLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions.CRN) || '';
+    var diffs = ['EASY', 'NORMAL', 'HARD', 'VERY_HARD', 'ELITE'];
+    var diffHtml = '';
+    for (var i = 0; i < diffs.length; i++) {
+      var d = diffs[i];
+      diffHtml += '<button class="mm-diff-btn' + (this.selectedDifficulty === d ? ' active' : '') + '" data-diff="' + d + '">' + BB.i18n.t('diff_' + d) + '</button>';
+    }
+
+    var startSub = '';
+    if (this.mmStartExpanded) {
+      startSub =
+        '<div id="mm-start-sub" class="mm-start-sub">' +
+          '<div class="mm-mode-row">' +
+            '<button id="mm-btn-vs-ai" class="' + (this.mmShowDiff || this.state.mode === 'SKIRMISH' ? 'active' : '') + '">' + BB.i18n.t('mm_btn_vs_ai') + '</button>' +
+            '<button id="mm-btn-vs-player" class="' + (this.state.mode === 'HOTSEAT' && !this.mmShowDiff ? 'active' : '') + '">' + BB.i18n.t('mm_btn_vs_player') + '</button>' +
+          '</div>' +
+          (this.mmShowDiff
+            ? '<div id="mm-diff-panel" class="mm-diff-panel">' +
+                '<div class="mm-diff-label">' + BB.i18n.t('mm_diff_title') + '</div>' +
+                '<div class="mm-diff-grid">' + diffHtml + '</div>' +
+                '<div class="mm-diff-desc">' + BB.i18n.t('diff_desc_' + this.selectedDifficulty) + '</div>' +
+                '<button id="mm-btn-enter-setup" class="mm-btn mm-primary">' + BB.i18n.t('fb_next_step') + '</button>' +
+              '</div>'
+            : '') +
+        '</div>';
+    }
+
+    var curL = BB.i18n.getLang();
+    this.dom.mainMenuContent.innerHTML =
+      '<div class="mm-hero">' +
+        (ufnLogo ? '<img class="mm-crest" src="' + ufnLogo + '" alt="UFN">' : '') +
+        '<div class="mm-hero-center">' +
+          '<h1 class="mm-title">' + BB.i18n.t('app_title') + '</h1>' +
+          '<div class="mm-subtitle">' + BB.i18n.t('mm_subtitle') + '</div>' +
+        '</div>' +
+        (crnLogo ? '<img class="mm-crest" src="' + crnLogo + '" alt="CRN">' : '') +
+      '</div>' +
+      '<div class="mm-stack">' +
+        '<button id="mm-btn-start" class="mm-btn mm-primary">' + BB.i18n.t('mm_btn_start') + '</button>' +
+        startSub +
+        '<button id="mm-btn-settings" class="mm-btn">' + BB.i18n.t('mm_btn_settings') + '</button>' +
+        '<button id="mm-btn-about" class="mm-btn">' + BB.i18n.t('mm_btn_about') + '</button>' +
+      '</div>' +
+      '<div class="mm-footer-row">' +
+        '<div class="mm-lang-group">' +
+          '<button class="mm-lang-btn' + (curL === 'en' ? ' active' : '') + '" data-mm-lang="en">EN</button>' +
+          '<button class="mm-lang-btn' + (curL === 'vi' ? ' active' : '') + '" data-mm-lang="vi">TIẾNG VIỆT</button>' +
+          '<button class="mm-lang-btn' + (curL === 'zh-CN' ? ' active' : '') + '" data-mm-lang="zh-CN">简体中文</button>' +
+        '</div>' +
+        '<span class="mm-version">VERSION ' + BB.VERSION + ' // 3D ASCII ENGINE</span>' +
+      '</div>';
+
+    document.getElementById('mm-btn-start').addEventListener('click', function () {
+      BB.Audio.playSelect();
+      self.mmStartExpanded = !self.mmStartExpanded;
+      if (self.mmStartExpanded) self.mmShowDiff = true;
+      self.renderMainMenu();
+    });
+
+    var bAi = document.getElementById('mm-btn-vs-ai');
+    if (bAi) {
+      bAi.addEventListener('click', function () {
+        BB.Audio.playClick();
+        self.state.mode = 'SKIRMISH';
+        self.mmShowDiff = true;
+        self.renderMainMenu();
+      });
+    }
+    var bPvp = document.getElementById('mm-btn-vs-player');
+    if (bPvp) {
+      bPvp.addEventListener('click', function () {
+        BB.Audio.playSelect();
+        self.state.mode = 'HOTSEAT';
+        self.state.phase = 'FLEET_BUILDER';
+        self.setupStep = 1;
+        self.refreshAllUI();
+      });
+    }
+    var diffBtns = this.dom.mainMenuContent.querySelectorAll('.mm-diff-btn');
+    for (var di = 0; di < diffBtns.length; di++) {
+      diffBtns[di].addEventListener('click', function () {
+        BB.Audio.playClick();
+        self.selectedDifficulty = this.dataset.diff;
+        BB.BattleState.setAiDifficulty(self.state, self.selectedDifficulty);
+        self.renderMainMenu();
+      });
+    }
+    var bGo = document.getElementById('mm-btn-enter-setup');
+    if (bGo) {
+      bGo.addEventListener('click', function () {
+        BB.Audio.playSelect();
+        self.state.mode = 'SKIRMISH';
+        BB.BattleState.setAiDifficulty(self.state, self.selectedDifficulty);
+        self.state.phase = 'FLEET_BUILDER';
+        self.setupStep = 1;
+        self.refreshAllUI();
+      });
+    }
+    document.getElementById('mm-btn-settings').addEventListener('click', function () { self.openMenu('GRAPHICS'); });
+    document.getElementById('mm-btn-about').addEventListener('click', function () { self.openAboutModal(); });
+    var lBtns = this.dom.mainMenuContent.querySelectorAll('[data-mm-lang]');
+    for (var li = 0; li < lBtns.length; li++) {
+      lBtns[li].addEventListener('click', function () {
+        BB.Audio.playClick();
+        BB.i18n.setLang(this.dataset.mmLang);
+        self.refreshAllUI();
+      });
+    }
+  };
+
+  BB.UIController.prototype.renderFleetStatusPanel = function () {
+    var self = this;
+    var showPanel = this.state && (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') && !this.state.handoffPending;
+    this.dom.fleetPanel.classList.toggle('hidden', !showPanel);
+    if (!showPanel) return;
+
+    var viewerSide = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : 'BLUE';
+    var sideFaction = (this.state.factions && this.state.factions[viewerSide]) || 'UFN';
+    var logoUrl = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[sideFaction]) || '';
+    if (this.dom.fspLogo) {
+      if (logoUrl) {
+        this.dom.fspLogo.src = logoUrl;
+        this.dom.fspLogo.classList.remove('hidden');
+      } else {
+        this.dom.fspLogo.classList.add('hidden');
+      }
+    }
+
+    var ships = BB.BattleState.getSideShips(this.state, viewerSide);
+    var aliveCnt = ships.filter(function (s) { return !s.sunk; }).length;
+    this.dom.fspTitle.textContent = BB.i18n.t('panel_fleet_status');
+    this.dom.fspAliveCount.textContent = aliveCnt + '/' + ships.length;
+
+    var html = '';
+    for (var i = 0; i < ships.length; i++) {
+      var s = ships[i];
+      var vDef = BB.getVariant(s.variantId);
+      var clsDef = BB.CLASSES[s.classId];
+      var typeTitle = vDef ? BB.i18n.t(vDef.nameKey) : BB.i18n.t(clsDef.nameKey);
+      var clsTitle = BB.i18n.t(clsDef.nameKey);
+      var tot = BB.getShipTotalHp(s);
+      var destroyedCnt = tot.totalCount - tot.intactCount;
+      var isSel = s.id === this.selectedShipId;
+      var thumbHtml = BB.ShipArt ? BB.ShipArt.renderThumbnailHtml(vDef.id, typeTitle, '', sideFaction) : '';
+
+      var hullBars = '';
+      for (var k = 0; k < s.sections.length; k++) {
+        var sec = s.sections[k];
+        hullBars += '<div class="fc-seg ' + (s.sunk ? 'hp-dead' : hullSegColorClass(sec)) + '" title="' + BB.i18n.t(sec.labelKey) + ': ' + sec.hp + '/' + sec.maxHp + '"></div>';
+      }
+
+      var pillsHtml = '';
+      if (s.sunk) {
+        pillsHtml = '<span class="fc-pill dead">' + BB.i18n.t('lbl_out_of_action') + '</span>';
+      } else {
+        pillsHtml += '<span class="fc-pill ' + (!s.hasMoved ? 'rdy' : '') + '">' + BB.i18n.t(!s.hasMoved ? 'act_move_rdy' : 'act_moved') + '</span>';
+        pillsHtml += '<span class="fc-pill ' + (!s.hasFired ? 'rdy' : '') + '">' + BB.i18n.t(!s.hasFired ? 'act_fire_rdy' : 'act_fired') + '</span>';
+        pillsHtml += '<span class="fc-pill ' + (!s.hasScanned ? 'rdy' : '') + '">' + BB.i18n.t(!s.hasScanned ? 'act_sensor_rdy' : 'act_scanned') + '</span>';
+        if (clsDef.canSubmerge) {
+          pillsHtml += '<span class="fc-pill sub">' + BB.i18n.t(s.submerged ? 'act_sub_down' : 'act_sub_up') + '</span>';
+        }
+        for (var wi = 0; wi < vDef.weapons.length; wi++) {
+          var wid = vDef.weapons[wi];
+          var ws = s.weaponStates[wid];
+          var wReady = !s.hasFired && (!ws || (ws.ammo !== 0 && ws.cooldown === 0));
+          if (ws && ws.ammo === 0) continue;
+          var wTxt = BB.i18n.t(BB.WEAPONS[wid].nameKey) + (ws && ws.ammo >= 0 ? ' (' + ws.ammo + ')' : '');
+          pillsHtml += '<span class="fc-pill ' + (wReady ? 'wpn' : '') + '">' + wTxt + '</span>';
+        }
+      }
+
+      html +=
+        '<div class="fleet-card' + (isSel ? ' active' : '') + (s.sunk ? ' is-sunk' : '') + '" data-sid="' + s.id + '">' +
+          '<div class="fc-thumb">' + thumbHtml + '</div>' +
+          '<div class="fc-body">' +
+            '<div class="fc-top"><span class="fc-name">' + typeTitle + '</span><span class="fc-variant">' + clsTitle + ' · ' + s.sections.length + ' ' + BB.i18n.t('lbl_sec_short') + '</span></div>' +
+            '<div class="fc-hull-meta"><span>' + BB.i18n.t('lbl_destroyed_hulls', { dead: destroyedCnt, tot: tot.totalCount }) + '</span><span>' + BB.i18n.t('lbl_hp_total', { hp: tot.hp, max: tot.maxHp }) + '</span></div>' +
+            '<div class="fc-hull-row" style="grid-template-columns:repeat(' + s.sections.length + ',1fr)">' + hullBars + '</div>' +
+            '<div class="fc-pills">' + pillsHtml + '</div>' +
+          '</div>' +
+        '</div>';
+    }
+    this.dom.fspCards.innerHTML = html;
+
+    var cards = this.dom.fspCards.querySelectorAll('.fleet-card');
+    for (var ci = 0; ci < cards.length; ci++) {
+      cards[ci].addEventListener('click', function () { self.selectShip(this.dataset.sid, false); });
+      cards[ci].addEventListener('dblclick', function () { self.selectShip(this.dataset.sid, true); });
+    }
+  };
+
+  BB.UIController.prototype.renderFleetBuilder = function () {
+    var self = this;
+    var showFb = this.state && this.state.phase === 'FLEET_BUILDER';
+    this.dom.fleetBackdrop.classList.toggle('hidden', !showFb);
+    if (!showFb) return;
+
+    var pf = (this.state.factions && this.state.factions.BLUE) || this.selectedFaction || 'UFN';
+    var curPid = this.state.mapPresetId || 'ARCHIPELAGO_CLASSIC';
+    var facObj = BB.FACTIONS && BB.FACTIONS[pf];
+    var modeBadge = this.state.mode === 'HOTSEAT'
+      ? BB.i18n.t('fb_mode_hotseat')
+      : (BB.i18n.t('fb_mode_skirmish') + ' [' + BB.i18n.t('diff_' + (this.state.aiDifficulty || 'NORMAL')) + ']');
+
+    var headerHtml =
+      '<div class="fb-header">' +
+        '<div class="fb-step-tabs">' +
+          '<button id="fb-tab-s1" class="fb-step-tab' + (this.setupStep === 1 ? ' active' : '') + '">' + BB.i18n.t('fb_step_1') + '</button>' +
+          '<button id="fb-tab-s2" class="fb-step-tab' + (this.setupStep === 2 ? ' active' : '') + '">' + BB.i18n.t('fb_step_2') + '</button>' +
+        '</div>' +
+        '<div class="fb-header-actions">' +
+          '<button id="fb-mode-bot" class="fb-mode-pill' + (this.state.mode === 'SKIRMISH' ? ' active' : '') + '">' + BB.i18n.t('fb_mode_skirmish') + '</button>' +
+          '<button id="fb-mode-hot" class="fb-mode-pill' + (this.state.mode === 'HOTSEAT' ? ' active' : '') + '">' + BB.i18n.t('fb_mode_hotseat') + '</button>' +
+          '<span class="tb-pill">' + modeBadge + '</span>' +
+        '</div>' +
+      '</div>';
+
+    if (this.setupStep === 1) {
+      var facHtml = '';
+      var fOrder = BB.FACTION_ORDER || ['UFN', 'CRN'];
+      for (var fi = 0; fi < fOrder.length; fi++) {
+        var fid = fOrder[fi];
+        var fDef = BB.FACTIONS[fid];
+        var fLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[fid]) || '';
+        facHtml +=
+          '<button class="faction-card ' + fid.toLowerCase() + (pf === fid ? ' active' : '') + '" data-fid="' + fid + '">' +
+            (fLogo ? '<img class="faction-logo-img" src="' + fLogo + '" alt="' + fid + '">' : '') +
+            '<div class="faction-meta">' +
+              '<h3>' + BB.i18n.t(fDef.nameKey) + ' (' + fDef.shortCode + ')</h3>' +
+              '<div class="faction-tag">' + BB.i18n.t(fDef.taglineKey) + '</div>' +
+              '<div class="faction-doc">' + BB.i18n.t(fDef.doctrineKey) + '</div>' +
+            '</div>' +
+          '</button>';
+      }
+
+      var mapTilesHtml = '';
+      for (var mp = 0; mp < BB.MAP_PRESET_ORDER.length; mp++) {
+        var pid = BB.MAP_PRESET_ORDER[mp];
+        mapTilesHtml += '<button class="map-tile-btn' + (pid === curPid ? ' active' : '') + '" data-pid="' + pid + '">' + BB.i18n.t('map_' + pid + '_name') + '</button>';
+      }
+      var mSt = this.state.map.stats;
+
+      this.dom.fleetContent.innerHTML = headerHtml +
+        '<div class="fb-step1-grid">' +
+          '<div class="fb-panel-box">' +
+            '<div class="fb-sec-title">' + BB.i18n.t('fb_choose_faction') + '</div>' +
+            '<div class="faction-cards">' + facHtml + '</div>' +
+          '</div>' +
+          '<div class="fb-panel-box">' +
+            '<div class="fb-sec-title" style="display:flex;justify-content:space-between;align-items:center;">' +
+              '<span>' + BB.i18n.t('fb_choose_theater') + '</span>' +
+              '<button id="fb-rand-seed" style="font-size:11px;padding:3px 10px;">SEED: ' + this.state.map.seed + ' // ' + BB.i18n.t('btn_new_map') + '</button>' +
+            '</div>' +
+            '<div class="map-theater-hero">' +
+              '<canvas id="fb-map-canvas" width="440" height="295"></canvas>' +
+              '<div class="map-hero-info">' +
+                '<h3>' + BB.i18n.t('map_' + curPid + '_name') + '</h3>' +
+                '<div class="map-hero-desc">' + BB.i18n.t('map_' + curPid + '_desc') + '</div>' +
+                '<div class="map-hero-stats">' + BB.MAP_SIZE + '×' + BB.MAP_SIZE + ' NM · ' + mSt.islands + ' ISLANDS · ' + mSt.trees + ' FOREST UNITS</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="map-preset-grid">' + mapTilesHtml + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="fb-footer-bar">' +
+          '<button id="fb-back-menu">' + BB.i18n.t('mm_back_menu') + '</button>' +
+          '<button id="fb-next-fleet" class="btn-primary fb-big-cta">' + BB.i18n.t('fb_next_step') + '</button>' +
+        '</div>';
+
+      var previewCanvas = document.getElementById('fb-map-canvas');
+      if (BB.MapPreview && previewCanvas) {
+        BB.MapPreview.renderToCanvas(previewCanvas, this.state.map, pf);
+      }
+
+      var fBtns = this.dom.fleetContent.querySelectorAll('.faction-card');
+      for (var fk = 0; fk < fBtns.length; fk++) {
+        fBtns[fk].addEventListener('click', function () {
+          self.selectedFaction = this.dataset.fid;
+          BB.BattleState.setPlayerFaction(self.state, self.selectedFaction);
+          BB.Audio.playSelect();
+          self.renderFleetBuilder();
+        });
+      }
+      var mTiles = this.dom.fleetContent.querySelectorAll('.map-tile-btn');
+      for (var mt = 0; mt < mTiles.length; mt++) {
+        mTiles[mt].addEventListener('click', function () {
+          BB.Audio.playMapGen();
+          BB.BattleState.setMapPreset(self.state, this.dataset.pid);
+          self.syncSanitizedView();
+          self.renderFleetBuilder();
+        });
+      }
+      document.getElementById('fb-rand-seed').addEventListener('click', function () {
+        BB.Audio.playMapGen();
+        BB.BattleState.setMapPreset(self.state, curPid, BB.randomSeedCode());
+        self.syncSanitizedView();
+        self.renderFleetBuilder();
+      });
+      document.getElementById('fb-back-menu').addEventListener('click', function () {
+        BB.Audio.playClick();
+        self.state.phase = 'MAIN_MENU';
+        self.refreshAllUI();
+      });
+      document.getElementById('fb-next-fleet').addEventListener('click', function () {
+        BB.Audio.playSelect();
+        self.setupStep = 2;
+        self.renderFleetBuilder();
+      });
+    } else {
+      var variants = BB.getFactionVariants ? BB.getFactionVariants(pf) : [];
+      var catalogHtml = '';
+      for (var vi = 0; vi < variants.length; vi++) {
+        var v = variants[vi];
+        var cls = BB.CLASSES[v.classId];
+        var maxHp = Math.round(v.baseSecHp * cls.sectionSpecs.length);
+        var specsHtml = '';
+        if (v.specialKeys) {
+          for (var sp = 0; sp < v.specialKeys.length; sp++) {
+            specsHtml += '<span class="fb-spec-tag">' + BB.i18n.t(v.specialKeys[sp]) + '</span>';
+          }
+        }
+        var statsTxt = BB.i18n.t('lbl_stats_compact', {
+          hp: maxHp,
+          comp: cls.sectionSpecs.length,
+          spd: v.speed,
+          rdr: v.radarRange,
+          snr: v.sonarRange
+        });
+        var thumb = BB.ShipArt ? BB.ShipArt.renderThumbnailHtml(v.id, BB.i18n.t(v.nameKey), '', pf) : '';
+        catalogHtml +=
+          '<div class="fb-card" data-vid="' + v.id + '">' +
+            '<div class="fb-card-main">' +
+              '<div class="fb-card-info">' +
+                '<div class="fb-c-top">' + BB.i18n.t(v.nameKey) + '</div>' +
+                '<div class="fb-c-role">' + BB.i18n.t(cls.nameKey) + ' · ' + BB.i18n.t(v.roleKey) + '</div>' +
+                '<div class="fb-c-stats">' + statsTxt + '</div>' +
+                '<div class="fb-c-specs">' + specsHtml + '</div>' +
+              '</div>' +
+              '<div class="fb-c-thumb">' + thumb + '</div>' +
+            '</div>' +
+            '<div class="fb-card-foot">' +
+              '<button class="fb-detail-btn" data-vid="' + v.id + '">' + BB.i18n.t('fb_btn_details') + '</button>' +
+              '<button class="fb-add-btn" data-vid="' + v.id + '">' + BB.i18n.t('fb_btn_add_ship') + '</button>' +
+            '</div>' +
+          '</div>';
+      }
+
+      var draft = this.state.drafts.BLUE;
+      var rosterHtml = '';
+      for (var r = 0; r < draft.length; r++) {
+        var dv = BB.getVariant(draft[r]);
+        rosterHtml += '<div class="fb-slot"><span>[' + (r + 1) + '] ' + BB.i18n.t(dv.nameKey) + '</span>' +
+          '<button class="fb-rem" data-idx="' + r + '">×</button></div>';
+      }
+      var facLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[pf]) || '';
+
+      this.dom.fleetContent.innerHTML = headerHtml +
+        '<div class="fb-step2-banner">' +
+          '<div class="fb-step2-fac">' +
+            (facLogo ? '<img src="' + facLogo + '" alt="' + pf + '">' : '') +
+            '<span>' + (facObj ? BB.i18n.t(facObj.nameKey) : pf) + '</span>' +
+            '<span class="tb-pill">' + BB.i18n.t('map_' + curPid + '_name') + '</span>' +
+          '</div>' +
+          '<button id="fb-prev-step">' + BB.i18n.t('fb_prev_step') + '</button>' +
+        '</div>' +
+        '<div class="fb-cols">' +
+          '<div class="fb-catalog">' + catalogHtml + '</div>' +
+          '<div class="fb-side">' +
+            '<div class="fb-count">' + BB.i18n.t('fb_roster_count', { n: draft.length }) + '</div>' +
+            '<div class="fb-roster">' + rosterHtml + '</div>' +
+            '<div class="fb-actions">' +
+              '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
+              '<button id="fb-quick">' + BB.i18n.t('fb_clear_quick') + '</button>' +
+              '<button id="fb-deploy" class="btn-primary">' + BB.i18n.t('fb_deploy_btn') + '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+
+      document.getElementById('fb-prev-step').addEventListener('click', function () {
+        BB.Audio.playClick();
+        self.setupStep = 1;
+        self.renderFleetBuilder();
+      });
+      var cards = this.dom.fleetContent.querySelectorAll('.fb-card');
+      for (var i = 0; i < cards.length; i++) {
+        cards[i].addEventListener('click', function () {
+          self.openUnitDossier(this.dataset.vid);
+        });
+      }
+      var detBtns = this.dom.fleetContent.querySelectorAll('.fb-detail-btn');
+      for (var db = 0; db < detBtns.length; db++) {
+        detBtns[db].addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          self.openUnitDossier(this.dataset.vid);
+        });
+      }
+      var addBtns = this.dom.fleetContent.querySelectorAll('.fb-add-btn');
+      for (var ab = 0; ab < addBtns.length; ab++) {
+        addBtns[ab].addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (BB.BattleState.addToDraft(self.state, 'BLUE', this.dataset.vid)) {
+            BB.Audio.playSelect();
+            self.renderFleetBuilder();
+          }
+        });
+      }
+      var rems = this.dom.fleetContent.querySelectorAll('.fb-rem');
+      for (var j = 0; j < rems.length; j++) {
+        rems[j].addEventListener('click', function () {
+          if (BB.BattleState.removeFromDraft(self.state, 'BLUE', parseInt(this.dataset.idx, 10))) {
+            BB.Audio.playClick();
+            self.renderFleetBuilder();
+          }
+        });
+      }
+      document.getElementById('fb-preset').addEventListener('click', function () {
+        var defList = (facObj && facObj.defaultDraft) ? facObj.defaultDraft.slice() : BB.BattleState.DEFAULT_BLUE_DRAFT.slice();
+        self.state.drafts.BLUE = defList;
+        BB.Audio.playClick();
+        self.renderFleetBuilder();
+      });
+      document.getElementById('fb-deploy').addEventListener('click', function () {
+        BB.BattleState.finalizeDraftsAndDeploy(self.state, 'DEPLOY');
+        self.selectedShipId = self.state.shipOrder.BLUE[0];
+        self.commandMode = 'DEPLOY';
+        self.syncSanitizedView();
+        var s0 = self.state.ships[self.selectedShipId];
+        if (s0) self.renderer.flyTo(s0.x, s0.z - 12, 46.0, 0.76, false, 0.0);
+        BB.Audio.playSelect();
+        self.refreshAllUI();
+      });
+      document.getElementById('fb-quick').addEventListener('click', function () {
+        BB.BattleState.finalizeDraftsAndDeploy(self.state, 'BATTLE');
+        BB.Audio.setBgmMode('battle');
+        self.selectedShipId = self.state.shipOrder.BLUE[0];
+        self.commandMode = 'ATTACK';
+        self.syncSanitizedView();
+        var s0 = self.state.ships[self.selectedShipId];
+        if (s0) self.renderer.flyTo(s0.x, s0.z - 12, 46.0, 0.76, false, 0.0);
+        BB.Audio.playSelect();
+        self.refreshAllUI();
+      });
+    }
+
+    document.getElementById('fb-tab-s1').addEventListener('click', function () {
+      BB.Audio.playClick(); self.setupStep = 1; self.renderFleetBuilder();
+    });
+    document.getElementById('fb-tab-s2').addEventListener('click', function () {
+      BB.Audio.playClick(); self.setupStep = 2; self.renderFleetBuilder();
+    });
+    document.getElementById('fb-mode-bot').addEventListener('click', function () {
+      self.state.mode = 'SKIRMISH'; BB.Audio.playClick(); self.renderFleetBuilder();
+    });
+    document.getElementById('fb-mode-hot').addEventListener('click', function () {
+      self.state.mode = 'HOTSEAT'; BB.Audio.playClick(); self.renderFleetBuilder();
+    });
+  };
+
+  BB.UIController.prototype.renderHandoffOrVictory = function () {
+    var self = this;
+    var show = this.state && (!!this.state.handoffPending || this.state.phase === 'GAME_OVER');
+    this.dom.handoffBackdrop.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    if (this.state.phase === 'GAME_OVER') {
+      this.dom.handoffContent.innerHTML =
+        '<h3>' + BB.i18n.t('win_title') + '</h3>' +
+        '<p>' + BB.i18n.t('win_desc', { winner: this.state.winner }) + '</p>' +
+        '<button id="btn-ho-new" class="btn-primary">' + BB.i18n.t('win_new_match') + '</button>';
+      document.getElementById('btn-ho-new').addEventListener('click', function () {
+        self.initMatch(BB.randomSeedCode(), self.state.mode, 'MAIN_MENU');
+      });
+    } else {
+      var side = this.state.handoffPending;
+      this.dom.handoffContent.innerHTML =
+        '<h3>' + BB.i18n.t('handoff_title') + '</h3>' +
+        '<p>' + BB.i18n.t('handoff_desc', { side: side }) + '</p>' +
+        '<button id="btn-ho-ready" class="btn-primary">' + BB.i18n.t('handoff_btn', { side: side }) + '</button>';
+      document.getElementById('btn-ho-ready').addEventListener('click', function () {
+        self.state.handoffPending = null;
+        if (self.state.phase === 'DEPLOY') self.commandMode = 'DEPLOY';
+        var first = BB.BattleState.getSideShips(self.state, side).filter(function (s) { return !s.sunk; })[0];
+        if (first) {
+          self.selectedShipId = first.id;
+          self.renderer.flyTo(first.x, first.z, 46.0, 0.76, true, 0.0);
+        }
+        self.syncSanitizedView();
+        self.recomputeSelectedCone();
+        self.refreshAllUI();
+      });
+    }
+  };
+
+  BB.UIController.prototype.refreshAllUI = function () {
+    if (!this.state) return;
+    var self = this;
+
+    if (this.isPlayingEnemyTurn) {
+      this.dom.phasePill.textContent = BB.i18n.t('phase_ENEMY_OBS');
+    } else if (this.state.phase === 'MAIN_MENU') {
+      this.dom.phasePill.textContent = 'MAIN MENU';
+    } else if (this.state.phase === 'BATTLE') {
+      this.dom.phasePill.textContent = BB.i18n.t('phase_BATTLE', { turn: this.state.turn, side: this.state.activeSide });
+    } else if (this.state.phase === 'GAME_OVER') {
+      this.dom.phasePill.textContent = BB.i18n.t('phase_GAME_OVER', { winner: this.state.winner });
+    } else {
+      this.dom.phasePill.textContent = BB.i18n.t('phase_' + this.state.phase);
+    }
+
+    var viewerSide = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : 'BLUE';
+    var fBadgeId = (this.state.factions && this.state.factions[viewerSide]) || this.selectedFaction || 'UFN';
+    if (this.dom.factionBadge) {
+      var showBadge = (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY');
+      this.dom.factionBadge.classList.toggle('hidden', !showBadge);
+      this.dom.factionBadge.classList.toggle('crn', fBadgeId === 'CRN');
+      this.dom.factionBadge.textContent = fBadgeId;
+    }
+
+    this.dom.btnSkipEnemy.textContent = BB.i18n.t('btn_skip_enemy');
+    this.dom.btnSkipEnemy.classList.toggle('hidden', !this.isPlayingEnemyTurn);
+
+    var sat = this.state.satellite[this.state.activeSide];
+    this.dom.btnSatHud.textContent = BB.i18n.t('btn_sat_hud', { charges: sat ? sat.charges : 0 });
+    this.dom.btnSatHud.disabled = this.isPlayingEnemyTurn || this.state.phase !== 'BATTLE' || !sat || sat.charges <= 0 || sat.cooldown > 0;
+    this.dom.btnSatHud.classList.toggle('active', this.commandMode === 'SATELLITE');
+    this.dom.btnLogToggle.textContent = BB.i18n.t('btn_log');
+    this.dom.btnMenu.textContent = BB.i18n.t('btn_menu');
+    this.dom.btnEndTurn.textContent = BB.i18n.t(this.state.phase === 'DEPLOY' ? 'btn_launch_battle' : 'btn_end_turn');
+    this.dom.btnEndTurn.disabled = this.isPlayingEnemyTurn || this.state.phase === 'MAIN_MENU' || this.state.phase === 'FLEET_BUILDER' || this.state.phase === 'GAME_OVER';
+
+    var showDeploy = this.state.phase === 'DEPLOY' && !this.state.handoffPending;
+    this.dom.deployBanner.classList.toggle('hidden', !showDeploy);
+    if (showDeploy) this.dom.deployBanner.textContent = BB.i18n.t('deploy_banner', { side: this.state.activeSide });
+
+    // Slim Bottom-Left Active Ship Command Bar
+    var showDock = (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') && !this.state.handoffPending && !this.isPlayingEnemyTurn;
+    this.dom.bottomDock.classList.toggle('hidden', !showDock);
+    if (showDock) {
+      var sel = this.selectedShipId && this.state.ships[this.selectedShipId];
+      if (sel && !sel.sunk && sel.side === this.state.activeSide) {
+        var vDef = BB.getVariant(sel.variantId);
+        this.dom.dockShipBanner.textContent = BB.i18n.t(vDef.nameKey) + ' · ' + BB.i18n.t(BB.CLASSES[sel.classId].nameKey);
+        var cHtml = '';
+        if (this.state.phase === 'BATTLE') {
+          cHtml += '<button id="cmd-move" class="' + (this.commandMode === 'MOVE' ? 'active' : '') + '" ' + (sel.hasMoved ? 'disabled' : '') + '>' + BB.i18n.t('mode_MOVE') + '</button>';
+          for (var wi = 0; wi < vDef.weapons.length; wi++) {
+            var wid = vDef.weapons[wi];
+            var wDef = BB.WEAPONS[wid];
+            var ws = sel.weaponStates[wid];
+            var wLbl = BB.i18n.t(wDef.nameKey) + (ws && ws.ammo >= 0 ? ' [' + ws.ammo + ']' : '');
+            var isArm = this.commandMode === 'ATTACK' && sel.selectedWeaponId === wid;
+            cHtml += '<button class="cmd-wpn ' + (isArm ? 'active' : '') + '" data-wid="' + wid + '" ' + (sel.hasFired || (ws && (ws.ammo === 0 || ws.cooldown > 0)) ? 'disabled' : '') + '>' + wLbl + '</button>';
+          }
+          if (!sel.submerged) {
+            cHtml += '<button id="cmd-radar" class="' + (this.commandMode === 'RADAR' ? 'active' : '') + '" ' + (sel.hasScanned ? 'disabled' : '') + '>' + BB.i18n.t('mode_RADAR') + '</button>';
+          }
+          cHtml += '<button id="cmd-sonar" ' + (sel.hasScanned ? 'disabled' : '') + '>' + BB.i18n.t('act_sonar') + '</button>';
+          cHtml += '<button id="cmd-emcon" class="' + (sel.emconSilent ? 'active' : '') + '">' + BB.i18n.t(sel.emconSilent ? 'act_emcon_on' : 'act_emcon_off') + '</button>';
+          if (BB.CLASSES[sel.classId].canSubmerge) {
+            cHtml += '<button id="cmd-sub" class="' + (sel.submerged ? 'active' : '') + '">' + BB.i18n.t(sel.submerged ? 'act_sub_down' : 'act_sub_up') + '</button>';
+          }
+        }
+        cHtml += '<button id="cmd-z">[Z]</button><button id="cmd-x">[X]</button>';
+        this.dom.commandBar.innerHTML = cHtml;
+
+        var bMv = document.getElementById('cmd-move');
+        if (bMv) bMv.addEventListener('click', function () { BB.Audio.playClick(); self.commandMode = 'MOVE'; self.recomputeSelectedCone(); self.refreshAllUI(); });
+        var wBtns = this.dom.commandBar.querySelectorAll('.cmd-wpn');
+        for (var wb = 0; wb < wBtns.length; wb++) {
+          wBtns[wb].addEventListener('click', function () {
+            BB.Audio.playSelect();
+            BB.BattleState.selectWeapon(self.state, sel.id, this.dataset.wid);
+            self.commandMode = 'ATTACK';
+            self.recomputeSelectedCone();
+            self.refreshAllUI();
+          });
+        }
+        var bRd = document.getElementById('cmd-radar');
+        if (bRd) bRd.addEventListener('click', function () {
+          BB.Audio.playClick(); self.commandMode = 'RADAR'; self.recomputeSelectedCone(); self.refreshAllUI();
+        });
+        var bSn = document.getElementById('cmd-sonar');
+        if (bSn) bSn.addEventListener('click', function () {
+          var sr = BB.BattleState.activateSonarPing(self.state, sel.id);
+          if (sr.ok) { BB.Audio.playSonarPing(); self.pushLog(BB.i18n.t('log_sonar', { callsign: sel.callsign })); self.syncSanitizedView(); self.refreshAllUI(); }
+        });
+        var bEm = document.getElementById('cmd-emcon');
+        if (bEm) bEm.addEventListener('click', function () {
+          BB.BattleState.toggleEmcon(self.state, sel.id); BB.Audio.playClick(); self.syncSanitizedView(); self.recomputeSelectedCone(); self.refreshAllUI();
+        });
+        var bSb = document.getElementById('cmd-sub');
+        if (bSb) bSb.addEventListener('click', function () {
+          BB.BattleState.toggleSubmerge(self.state, sel.id); BB.Audio.playMoveEngine('SS'); self.syncSanitizedView(); self.recomputeSelectedCone(); self.refreshAllUI();
+        });
+        document.getElementById('cmd-z').addEventListener('click', function () { self.onZoomCloseUp(); });
+        document.getElementById('cmd-x').addEventListener('click', function () { self.onZoomStrategic(); });
+      } else {
+        this.dom.dockShipBanner.textContent = '--';
+        this.dom.commandBar.innerHTML = '';
+      }
+    }
+
+    this.renderMainMenu();
+    this.renderFleetStatusPanel();
+    this.renderFleetBuilder();
+    this.renderHandoffOrVictory();
+    this.tickUpdate();
+  };
+
+  BB.UIController.prototype.tickUpdate = function () {
+    if (!this.renderer) return;
+    var tier = this.renderer.getSemanticZoomTier();
+    if (tier !== this.lastZoomTier) {
+      this.lastZoomTier = tier;
+      var k = tier === 'CLOSEUP' ? 'zoom_closeup' : (tier === 'TACTICAL' ? 'zoom_tactical' : 'zoom_strategic');
+      this.dom.zoomPill.textContent = BB.i18n.t(k);
+    }
+
+    if (this.isPlayingEnemyTurn && performance.now() >= this.nextPlaybackMs) {
+      if (this.enemyPlaybackQueue.length === 0) {
+        this.finishEnemyPlayback();
+        return;
+      }
+      var ev = this.enemyPlaybackQueue.shift();
+      this.nextPlaybackMs = performance.now() + 1350;
+      if (ev.type === 'MOVE_OBSERVED') {
+        BB.Audio.playMoveEngine(ev.classId);
+        this.renderer.startShipMoveAnim(ev.shipId, ev.path);
+      } else if (ev.type === 'MINE_HIT_OBSERVED') {
+        BB.Audio.playMineBlast();
+        this.state.fxEvents.push({ kind: 'MINE_BLAST', x1: ev.x, z1: ev.z, x2: ev.x, z2: ev.z, bornAt: Date.now() });
+      } else if (ev.type === 'PROJECTILE_OBSERVED') {
+        var wDef = BB.WEAPONS[ev.weaponId];
+        if (ev.kind === 'AIR_STRIKE' || ev.kind === 'AIR_CAP') {
+          BB.Audio.playAirStrike();
+          this.renderer.spawnAirMissionAnim({
+            kind: ev.kind, capZoneId: ev.capZoneId || null, patrolRadius: ev.patrolRadius || 18,
+            x1: ev.x1, z1: ev.z1, x2: ev.x2, z2: ev.z2,
+            carrierHeading: 1.57, dogfight: ev.dogfight, durationMs: ev.durationMs || 3600
+          });
+        } else {
+          if (wDef && wDef.tier === BB.WEAPON_TIERS.MAP_WIDE) BB.Audio.playMissileLaunch();
+          else if (wDef && wDef.silent) BB.Audio.playTorpedo();
+          else BB.Audio.playCannon();
+          this.renderer.spawnProjectileAnim({
+            kind: ev.kind, x1: ev.x1, z1: ev.z1, x2: ev.x2, z2: ev.z2,
+            segments: ev.segments, salvoCount: ev.salvoCount, durationMs: ev.durationMs || 1400,
+            intercepted: ev.intercepted,
+            onImpact: function () {
+              if (ev.intercepted) BB.Audio.playAegisIntercept();
+              else if (ev.hits && ev.hits.length > 0) BB.Audio.playExplosion(true);
+            }
+          });
+        }
+      }
+    }
+  };
+})(window.BB = window.BB || {});

@@ -4,13 +4,20 @@
   var MUTE_KEY = 'bb_sfx_muted';
   var BGM_KEY = 'bb_bgm_muted';
   var VOL_KEY = 'bb_audio_vol';
+  var BGM_VOL_KEY = 'bb_bgm_vol';
+  var SFX_VOL_KEY = 'bb_sfx_vol';
 
   var ctx = null;
   var muted = false;
   var bgmMuted = false;
-  var masterVol = 0.7;
+  var masterVol = 0.72;
+  var bgmVol = 0.34;
+  var sfxVol = 0.72;
   var currentBgmMode = 'none';
   var activeBgmEl = null;
+  var playlist = [];
+  var trackIndex = 0;
+  var unlockBound = false;
 
   try {
     if (typeof localStorage !== 'undefined') {
@@ -18,8 +25,28 @@
       bgmMuted = localStorage.getItem(BGM_KEY) === '1';
       var v = parseFloat(localStorage.getItem(VOL_KEY));
       if (Number.isFinite(v)) masterVol = BB.clamp(v, 0, 1);
+      var bv = parseFloat(localStorage.getItem(BGM_VOL_KEY));
+      if (Number.isFinite(bv)) bgmVol = BB.clamp(bv, 0, 1);
+      var sv = parseFloat(localStorage.getItem(SFX_VOL_KEY));
+      if (Number.isFinite(sv)) sfxVol = BB.clamp(sv, 0, 1);
     }
   } catch (e) { /* ignore */ }
+
+  function bindAutoplayUnlock() {
+    if (unlockBound || typeof window === 'undefined') return;
+    unlockBound = true;
+    var retry = function () {
+      if (activeBgmEl && !bgmMuted && currentBgmMode !== 'none' && activeBgmEl.paused) {
+        activeBgmEl.volume = bgmVol;
+        activeBgmEl.play().catch(function () {});
+      }
+      if (ctx && ctx.state === 'suspended') {
+        try { ctx.resume(); } catch (e) {}
+      }
+    };
+    window.addEventListener('pointerdown', retry, { passive: true });
+    window.addEventListener('keydown', retry, { passive: true });
+  }
 
   function ensureCtx() {
     if (muted) return null;
@@ -40,8 +67,8 @@
     var url = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.sfx && BB.ASSET_MANIFEST.audio.sfx[slotKey];
     if (!url) return false;
     try {
-      var el = new Audio(url);
-      el.volume = masterVol;
+      var el = new Audio(encodeURI(url));
+      el.volume = sfxVol;
       el.play().catch(function () {});
       return true;
     } catch (e) {
@@ -60,7 +87,7 @@
     if (endFreq && endFreq !== freq) {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
     }
-    var g = (vol || 0.08) * masterVol;
+    var g = (vol || 0.08) * sfxVol;
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(Math.max(0.0002, g), now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
@@ -70,15 +97,80 @@
     osc.stop(now + dur + 0.02);
   }
 
+  function stopCurrentBgmEl() {
+    if (activeBgmEl) {
+      try { activeBgmEl.pause(); activeBgmEl.src = ''; } catch (e) { /* ignore */ }
+      activeBgmEl = null;
+    }
+  }
+
+  function startTrackAt(idx) {
+    stopCurrentBgmEl();
+    if (bgmMuted || currentBgmMode === 'none' || !playlist.length || typeof Audio === 'undefined') return;
+    trackIndex = ((idx % playlist.length) + playlist.length) % playlist.length;
+    var url = playlist[trackIndex];
+    if (!url) return;
+    bindAutoplayUnlock();
+    try {
+      var el = new Audio(encodeURI(url));
+      el.volume = bgmVol;
+      el.loop = playlist.length === 1;
+      el.addEventListener('ended', function () {
+        if (!bgmMuted && currentBgmMode !== 'none' && playlist.length > 1) {
+          startTrackAt(trackIndex + 1);
+        }
+      });
+      activeBgmEl = el;
+      el.play().catch(function () {});
+    } catch (e) {
+      activeBgmEl = null;
+    }
+  }
+
   BB.Audio = {
     isMuted: function () { return muted; },
     isBgmMuted: function () { return bgmMuted; },
-    getVolume: function () { return masterVol; },
+    getBgmMode: function () { return currentBgmMode; },
+    getVolume: function () { return sfxVol; },
+    getBgmVolume: function () { return bgmVol; },
+    getSfxVolume: function () { return sfxVol; },
+
+    getCurrentTrackName: function () {
+      if (!playlist.length) return '--';
+      var u = playlist[trackIndex % playlist.length] || '';
+      var parts = u.split('/');
+      return parts[parts.length - 1].replace(/\.(ogg|mp3|wav)$/i, '');
+    },
 
     setVolume: function (v) {
       masterVol = BB.clamp(v, 0, 1);
-      try { if (typeof localStorage !== 'undefined') localStorage.setItem(VOL_KEY, String(masterVol)); } catch (e) { /* ignore */ }
-      if (activeBgmEl) activeBgmEl.volume = bgmMuted ? 0 : masterVol * 0.45;
+      bgmVol = BB.clamp(v * 0.55, 0, 1);
+      sfxVol = masterVol;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(VOL_KEY, String(masterVol));
+          localStorage.setItem(BGM_VOL_KEY, String(bgmVol));
+          localStorage.setItem(SFX_VOL_KEY, String(sfxVol));
+        }
+      } catch (e) { /* ignore */ }
+      if (activeBgmEl) activeBgmEl.volume = bgmMuted ? 0 : bgmVol;
+    },
+
+    setBgmVolume: function (v) {
+      bgmVol = BB.clamp(v, 0, 1);
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem(BGM_VOL_KEY, String(bgmVol)); } catch (e) { /* ignore */ }
+      if (activeBgmEl) activeBgmEl.volume = bgmMuted ? 0 : bgmVol;
+    },
+
+    setSfxVolume: function (v) {
+      sfxVol = BB.clamp(v, 0, 1);
+      masterVol = sfxVol;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(SFX_VOL_KEY, String(sfxVol));
+          localStorage.setItem(VOL_KEY, String(masterVol));
+        }
+      } catch (e) { /* ignore */ }
     },
 
     toggleMute: function () {
@@ -91,27 +183,30 @@
     toggleBgm: function () {
       bgmMuted = !bgmMuted;
       try { if (typeof localStorage !== 'undefined') localStorage.setItem(BGM_KEY, bgmMuted ? '1' : '0'); } catch (e) { /* ignore */ }
-      BB.Audio.setBgmMode(currentBgmMode);
+      if (bgmMuted) {
+        stopCurrentBgmEl();
+      } else {
+        BB.Audio.setBgmMode(currentBgmMode);
+      }
       return bgmMuted;
     },
 
     setBgmMode: function (mode) {
-      currentBgmMode = mode || 'none';
-      if (activeBgmEl) {
-        try { activeBgmEl.pause(); } catch (e) { /* ignore */ }
-        activeBgmEl = null;
-      }
-      if (bgmMuted || currentBgmMode === 'none' || typeof Audio === 'undefined') return;
-      var url = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.bgm && BB.ASSET_MANIFEST.audio.bgm[currentBgmMode];
-      if (!url) return;
-      try {
-        activeBgmEl = new Audio(url);
-        activeBgmEl.loop = true;
-        activeBgmEl.volume = masterVol * 0.45;
-        activeBgmEl.play().catch(function () {});
-      } catch (e) {
-        activeBgmEl = null;
-      }
+      var nextMode = mode || 'none';
+      if (nextMode === currentBgmMode && activeBgmEl && !activeBgmEl.paused && !bgmMuted) return;
+      currentBgmMode = nextMode;
+      stopCurrentBgmEl();
+      playlist = [];
+      if (bgmMuted || currentBgmMode === 'none') return;
+      var entry = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.bgm && BB.ASSET_MANIFEST.audio.bgm[currentBgmMode];
+      if (Array.isArray(entry)) playlist = entry.slice();
+      else if (typeof entry === 'string' && entry) playlist = [entry];
+      if (playlist.length) startTrackAt(trackIndex % playlist.length);
+    },
+
+    nextBgmTrack: function () {
+      if (!playlist.length || currentBgmMode === 'none') return;
+      startTrackAt(trackIndex + 1);
     },
 
     playClick: function () {

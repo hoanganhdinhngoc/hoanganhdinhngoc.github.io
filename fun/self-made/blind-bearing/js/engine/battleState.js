@@ -2,22 +2,29 @@
   'use strict';
 
   var DEFAULT_BLUE_DRAFT = [
-    'DREADNOUGHT_BB',
-    'FLEET_CV',
-    'AEGIS_CA',
-    'DDG_MISSILE',
-    'RECON_FSG',
-    'SSGN_MISSILE'
+    'UFN_DREADNOUGHT_BB',
+    'UFN_SUPERCARRIER_CV',
+    'UFN_AEGIS_CA',
+    'UFN_DDG_MISSILE',
+    'UFN_RECON_FSG',
+    'UFN_SSGN_MISSILE'
   ];
 
   var DEFAULT_RED_DRAFT = [
-    'FAST_BB',
-    'ESCORT_CV',
-    'RADAR_CA',
-    'ASW_DD',
-    'TORP_FSG',
-    'ATTACK_SS'
+    'CRN_BASTION_BB',
+    'CRN_EMALS_CV',
+    'CRN_RENHAI_CA',
+    'CRN_DDG_MISSILE',
+    'CRN_MISSILE_FSG',
+    'CRN_SSGN_MISSILE'
   ];
+
+  function getDefaultFactionDraft(factionId) {
+    if (BB.FACTIONS && BB.FACTIONS[factionId] && BB.FACTIONS[factionId].defaultDraft) {
+      return BB.FACTIONS[factionId].defaultDraft.slice();
+    }
+    return factionId === 'CRN' ? DEFAULT_RED_DRAFT.slice() : DEFAULT_BLUE_DRAFT.slice();
+  }
 
   function createEmptyIntel() {
     return {
@@ -200,6 +207,11 @@
   // Records Fog-of-War-clipped observedEvents so BLUE watches enemy activity occurring inside BLUE sensors!
   function runBasicOpponentTurn(state) {
     var view = BB.Sensors.sanitizeStateForSide(state, 'RED');
+    var diff = state.aiDifficulty || 'NORMAL';
+    var isEasy = diff === 'EASY';
+    var isHard = diff === 'HARD' || diff === 'VERY_HARD' || diff === 'ELITE';
+    var isTop = diff === 'VERY_HARD' || diff === 'ELITE';
+
     var myShips = [];
     var seenEnemies = [];
     var sKeys = Object.keys(view.ships);
@@ -212,16 +224,59 @@
 
     var logs = [];
     var observedEvents = [];
-    var midTarget = seenEnemies[0] || (view.lkps[0] || { x: 80, z: 118 });
+    var defaultFocus = { x: 80, z: 118 };
+    if (view.lkps && view.lkps.length > 0) defaultFocus = view.lkps[0];
 
     for (var k = 0; k < myShips.length; k++) {
       var ship = myShips[k];
       if (ship.sunk) continue;
-      var aimX = midTarget.x, aimZ = midTarget.z;
+
+      // Highest-priority target from AI's sanitized Fog-of-War state (zero maphacking)
+      var focus = null;
+      if (seenEnemies.length > 0) {
+        if (isTop) {
+          seenEnemies.sort(function (a, b) {
+            var aHp = 0, bHp = 0;
+            for (var si1 = 0; si1 < a.sections.length; si1++) aHp += a.sections[si1].hp;
+            for (var si2 = 0; si2 < b.sections.length; si2++) bHp += b.sections[si2].hp;
+            var aVal = (a.classId === 'CV' ? -30 : (a.classId === 'BB' ? -15 : 0)) + aHp;
+            var bVal = (b.classId === 'CV' ? -30 : (b.classId === 'BB' ? -15 : 0)) + bHp;
+            return aVal - bVal;
+          });
+        }
+        focus = seenEnemies[0];
+      } else if (view.lkps && view.lkps.length > 0) {
+        focus = view.lkps[0];
+      } else if (isHard && view.bearingClues && view.bearingClues.length > 0) {
+        var bc = view.bearingClues[view.bearingClues.length - 1];
+        var br = BB.degToRad(bc.bearingDeg || 0);
+        focus = {
+          x: BB.clamp(bc.x + Math.cos(br) * 34, 14, BB.MAP_SIZE - 14),
+          z: BB.clamp(bc.z + Math.sin(br) * 34, 14, BB.MAP_SIZE - 14)
+        };
+      } else {
+        focus = defaultFocus;
+      }
+
+      var aimX = focus.x, aimZ = focus.z;
       var dToFocus = BB.dist(ship.x, ship.z, aimX, aimZ);
 
-      // 1. Sensor sweeps
-      if (!ship.hasScanned && ship.classId !== 'SS' && ((state.turn + k) % 2 === 0)) {
+      // 1. Sensor sweeps by difficulty discipline
+      var shouldScan = false;
+      if (!ship.hasScanned) {
+        if (isEasy) {
+          shouldScan = (ship.classId !== 'SS' && ((state.turn + k) % 3 === 0));
+        } else if (diff === 'NORMAL') {
+          shouldScan = (ship.classId !== 'SS' && ((state.turn + k) % 2 === 0));
+        } else if (diff === 'ELITE') {
+          // Elite EMCON: scouts/destroyers/cruisers sweep toward contacts; heavy BBs/SS stay silent when already locked
+          shouldScan = (ship.classId !== 'SS' && (ship.classId !== 'BB' || seenEnemies.length === 0));
+        } else {
+          shouldScan = (ship.classId !== 'SS');
+        }
+      }
+
+      if (shouldScan) {
         if (ship.classId === 'DD') {
           BB.BattleState.activateSonarPing(state, ship.id);
         } else {
@@ -240,9 +295,10 @@
       // 2. Movement & FoW-sanitized movement observation
       var primaryWid = ship.selectedWeaponId;
       var primaryR = BB.getEffectiveWeaponRange(ship, primaryWid);
-      if (!ship.hasMoved && (seenEnemies.length === 0 || dToFocus > primaryR * 0.85)) {
-        var desiredZ = ship.classId === 'CV' ? BB.clamp(ship.z + 4, 18, 65) : BB.clamp(ship.z + 8, 20, 122);
-        var desiredX = BB.clamp(ship.x + (aimX - ship.x) * 0.25, 16, BB.MAP_SIZE - 16);
+      var needsApproach = seenEnemies.length === 0 || dToFocus > primaryR * (isHard ? 0.78 : 0.85);
+      if (!ship.hasMoved && needsApproach) {
+        var desiredZ = ship.classId === 'CV' ? BB.clamp(ship.z + 4, 18, 65) : BB.clamp(ship.z + (isHard ? 10 : 8), 20, 126);
+        var desiredX = BB.clamp(ship.x + (aimX - ship.x) * (isHard ? 0.34 : 0.25), 16, BB.MAP_SIZE - 16);
         var dest = BB.MapGenerator.findNearestWaterTile(state.map, desiredX, desiredZ);
         var preX = ship.x, preZ = ship.z;
         var mv = BB.BattleState.moveShip(state, ship.id, dest.x, dest.z);
@@ -281,10 +337,10 @@
       // 3. Fire weapon / launch Carrier Air & CAP + record observed trajectories
       if (!ship.hasFired) {
         var fired = false;
-        // Carrier periodically deploys defensive/forward Fighter CAP
-        if (ship.classId === 'CV' && (state.turn + k) % 2 === 1 && ship.weaponStates.CARRIER_CAP && ship.weaponStates.CARRIER_CAP.ammo > 0) {
-          var capTgtX = BB.clamp(ship.x + (aimX - ship.x) * 0.4, 24, BB.MAP_SIZE - 24);
-          var capTgtZ = BB.clamp(ship.z + 26, 28, 92);
+        var capCadence = isEasy ? 3 : 2;
+        if (ship.classId === 'CV' && ((state.turn + k) % capCadence === 1) && ship.weaponStates.CARRIER_CAP && ship.weaponStates.CARRIER_CAP.ammo > 0) {
+          var capTgtX = BB.clamp(ship.x + (aimX - ship.x) * 0.42, 24, BB.MAP_SIZE - 24);
+          var capTgtZ = BB.clamp(ship.z + 26, 28, 96);
           var capRes = BB.BattleState.fireWeapon(state, ship.id, 'CARRIER_CAP', capTgtX, capTgtZ);
           if (capRes.ok) fired = true;
         }
@@ -334,6 +390,21 @@
           }
         }
 
+        // Top AI can also probe fresh LKP coordinates with long-range strike/missiles
+        if (!fired && isTop && seenEnemies.length === 0 && view.lkps && view.lkps.length > 0) {
+          var lkpTgt = view.lkps[0];
+          if ((state.turn - lkpTgt.turn) <= 2) {
+            var topDef = BB.getVariant(ship.variantId);
+            for (var tw = 0; tw < topDef.weapons.length && !fired; tw++) {
+              var twid = topDef.weapons[tw];
+              if (BB.WEAPONS[twid].isMine || BB.WEAPONS[twid].isCap) continue;
+              if (twid !== 'CARRIER_AIR' && twid !== 'CRUISE_MISSILE') continue;
+              var lRes = BB.BattleState.fireWeapon(state, ship.id, twid, lkpTgt.x, lkpTgt.z);
+              if (lRes.ok) fired = true;
+            }
+          }
+        }
+
         if (!fired && ship.classId === 'SS' && ship.weaponStates.SEA_MINE && ship.weaponStates.SEA_MINE.ammo > 0 && ship.weaponStates.SEA_MINE.cooldown === 0) {
           var mWater = BB.MapGenerator.findNearestWaterTile(state.map, ship.x + 2, ship.z + 5);
           if (BB.dist(ship.x, ship.z, mWater.x, mWater.z) <= BB.WEAPONS.SEA_MINE.range) {
@@ -349,7 +420,11 @@
     DEFAULT_BLUE_DRAFT: DEFAULT_BLUE_DRAFT,
     DEFAULT_RED_DRAFT: DEFAULT_RED_DRAFT,
 
-    createState: function (seedStr, mode, startPhase, mapPresetId) {
+    createState: function (seedStr, mode, startPhase, mapPresetId, opts) {
+      opts = opts || {};
+      var playerFaction = opts.playerFaction === 'CRN' ? 'CRN' : 'UFN';
+      var aiFaction = playerFaction === 'UFN' ? 'CRN' : 'UFN';
+      var aiDifficulty = opts.aiDifficulty || 'NORMAL';
       var map = BB.MapGenerator.generateMap(seedStr, mapPresetId || 'ARCHIPELAGO_CLASSIC');
       var state = {
         version: BB.VERSION,
@@ -361,9 +436,14 @@
         winner: null,
         mapPresetId: map.presetId,
         map: map,
+        aiDifficulty: aiDifficulty,
+        factions: {
+          BLUE: playerFaction,
+          RED: aiFaction
+        },
         drafts: {
-          BLUE: DEFAULT_BLUE_DRAFT.slice(),
-          RED: DEFAULT_RED_DRAFT.slice()
+          BLUE: getDefaultFactionDraft(playerFaction),
+          RED: getDefaultFactionDraft(aiFaction)
         },
         ships: {},
         shipOrder: { BLUE: [], RED: [] },
@@ -385,6 +465,24 @@
         BB.BattleState.finalizeDraftsAndDeploy(state, startPhase);
       }
       return state;
+    },
+
+    setPlayerFaction: function (state, factionId) {
+      if (!state) return false;
+      var pf = factionId === 'CRN' ? 'CRN' : 'UFN';
+      var rf = pf === 'UFN' ? 'CRN' : 'UFN';
+      state.factions = { BLUE: pf, RED: rf };
+      if (state.phase === 'MAIN_MENU' || state.phase === 'FLEET_BUILDER') {
+        state.drafts.BLUE = getDefaultFactionDraft(pf);
+        state.drafts.RED = getDefaultFactionDraft(rf);
+      }
+      return true;
+    },
+
+    setAiDifficulty: function (state, difficultyId) {
+      if (!state) return false;
+      state.aiDifficulty = difficultyId || 'NORMAL';
+      return true;
     },
 
     setMapPreset: function (state, presetId, seedStr) {

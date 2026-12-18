@@ -19,6 +19,13 @@
     d.push(p3[0], p3[1], p3[2], nx, ny, nz, matBank, accent);
   };
 
+  MeshBuilder.prototype.pushTriSmooth = function (p1, n1, p2, n2, p3, n3, matBank, accent) {
+    var d = this.data;
+    d.push(p1[0], p1[1], p1[2], n1[0], n1[1], n1[2], matBank, accent);
+    d.push(p2[0], p2[1], p2[2], n2[0], n2[1], n2[2], matBank, accent);
+    d.push(p3[0], p3[1], p3[2], n3[0], n3[1], n3[2], matBank, accent);
+  };
+
   MeshBuilder.prototype.pushQuad = function (p1, p2, p3, p4, matBank, accent) {
     this.pushTri(p1, p2, p3, matBank, accent);
     this.pushTri(p1, p3, p4, matBank, accent);
@@ -621,7 +628,7 @@
       return BB.MeshLibrary.buildMissileMesh();
     },
 
-    // Silky-Smooth Marching-Squares Clipped 320x320 Island Meshes (Mountains, Cliffs, Dense Forests, Sparse Landmarks)
+    // Silky-Smooth 2D Catmull-Rom Bicubic Micro-Grid Island Meshes with Analytical Normals & Chaikin Contours
     buildIslandMeshes: function (map) {
       var N = BB.MAP_SIZE;
       var subN = N * 2;
@@ -636,49 +643,120 @@
       var subH = map.subHeight;
 
       function sampleSub(sx, sz) {
-        if (sx < 0 || sx >= subN || sz < 0 || sz >= subN) return 0;
-        return subH ? subH[sz * subN + sx] : map.heightMap[Math.floor(sz * 0.5) * N + Math.floor(sx * 0.5)];
+        var cx = sx < 0 ? 0 : (sx >= subN ? subN - 1 : sx);
+        var cz = sz < 0 ? 0 : (sz >= subN ? subN - 1 : sz);
+        return subH ? subH[cz * subN + cx] : map.heightMap[(cz >> 1) * N + (cx >> 1)];
+      }
+
+      function catmullRom(p0, p1, p2, p3, t) {
+        var t2 = t * t, t3 = t2 * t;
+        return 0.5 * (
+          2 * p1 +
+          (-p0 + p2) * t +
+          (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+          (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+        );
+      }
+
+      function sampleBicubic(wx, wz) {
+        var fx = wx * 2.0, fz = wz * 2.0;
+        var ix = Math.floor(fx), iz = Math.floor(fz);
+        var tx = fx - ix, tz = fz - iz;
+        var r0 = catmullRom(sampleSub(ix - 1, iz - 1), sampleSub(ix, iz - 1), sampleSub(ix + 1, iz - 1), sampleSub(ix + 2, iz - 1), tx);
+        var r1 = catmullRom(sampleSub(ix - 1, iz),     sampleSub(ix, iz),     sampleSub(ix + 1, iz),     sampleSub(ix + 2, iz),     tx);
+        var r2 = catmullRom(sampleSub(ix - 1, iz + 1), sampleSub(ix, iz + 1), sampleSub(ix + 1, iz + 1), sampleSub(ix + 2, iz + 1), tx);
+        var r3 = catmullRom(sampleSub(ix - 1, iz + 2), sampleSub(ix, iz + 2), sampleSub(ix + 1, iz + 2), sampleSub(ix + 2, iz + 2), tx);
+        var v = catmullRom(r0, r1, r2, r3, tz);
+        return v > 0 ? v : 0;
+      }
+
+      function sampleSmoothNormal(wx, wz) {
+        var eps = 0.14;
+        var hx0 = sampleBicubic(wx - eps, wz);
+        var hx1 = sampleBicubic(wx + eps, wz);
+        var hz0 = sampleBicubic(wx, wz - eps);
+        var hz1 = sampleBicubic(wx, wz + eps);
+        var nx = -((hx1 - hx0) / (2.0 * eps)) * elevScale;
+        var ny = 1.0;
+        var nz = -((hz1 - hz0) / (2.0 * eps)) * elevScale;
+        var len = Math.hypot(nx, ny, nz) || 1.0;
+        return [nx / len, ny / len, nz / len];
+      }
+
+      function lerpNorm(n0, n1, t) {
+        var nx = n0[0] + (n1[0] - n0[0]) * t;
+        var ny = n0[1] + (n1[1] - n0[1]) * t;
+        var nz = n0[2] + (n1[2] - n0[2]) * t;
+        var len = Math.hypot(nx, ny, nz) || 1.0;
+        return [nx / len, ny / len, nz / len];
       }
 
       var results = [];
       for (var i = 0; i < map.islands.length; i++) {
         var isl = map.islands[i];
         var tMb = new MeshBuilder();
-        var sx0 = Math.max(0, (isl.bounds.minX - 2) * 2);
-        var sx1 = Math.min(subN - 2, (isl.bounds.maxX + 2) * 2);
-        var sz0 = Math.max(0, (isl.bounds.minZ - 2) * 2);
-        var sz1 = Math.min(subN - 2, (isl.bounds.maxZ + 2) * 2);
+        var minX = Math.max(0, isl.bounds.minX - 2);
+        var maxX = Math.min(N, isl.bounds.maxX + 2);
+        var minZ = Math.max(0, isl.bounds.minZ - 2);
+        var maxZ = Math.min(N, isl.bounds.maxZ + 2);
 
-        for (var sz = sz0; sz <= sz1; sz++) {
-          var wz0 = sz * 0.5;
-          var wz1 = wz0 + 0.5;
-          for (var sx = sx0; sx <= sx1; sx++) {
-            var wx0 = sx * 0.5;
-            var wx1 = wx0 + 0.5;
-            var gx = BB.clamp(Math.floor(wx0), 0, N - 1);
-            var gz = BB.clamp(Math.floor(wz0), 0, N - 1);
-            var owner = map.islandIdMap[gz * N + gx];
+        // Adaptive micro-grid: 0.25u standard, 0.333u for mega-continents to keep frame times tiny while removing all blocky steps
+        var cellStep = (isl.cells && isl.cells.length > 1300) ? (1.0 / 3.0) : 0.25;
+        var cols = Math.max(1, Math.ceil((maxX - minX) / cellStep));
+        var rows = Math.max(1, Math.ceil((maxZ - minZ) / cellStep));
+        var stride = cols + 1;
+        var hGrid = new Float32Array(stride * (rows + 1));
+        var nGrid = new Array(stride * (rows + 1));
+
+        for (var rz = 0; rz <= rows; rz++) {
+          var wz = Math.min(maxZ, minZ + rz * cellStep);
+          for (var cx = 0; cx <= cols; cx++) {
+            var wx = Math.min(maxX, minX + cx * cellStep);
+            var idx = rz * stride + cx;
+            var hv = sampleBicubic(wx, wz);
+            hGrid[idx] = hv;
+            if (hv > ISO * 0.25) {
+              nGrid[idx] = sampleSmoothNormal(wx, wz);
+            }
+          }
+        }
+
+        for (var gz = 0; gz < rows; gz++) {
+          var z0 = minZ + gz * cellStep;
+          var z1 = Math.min(maxZ, z0 + cellStep);
+          var gridZ = BB.clamp(Math.floor((z0 + z1) * 0.5), 0, N - 1);
+          for (var gx = 0; gx < cols; gx++) {
+            var x0 = minX + gx * cellStep;
+            var x1 = Math.min(maxX, x0 + cellStep);
+            var gridX = BB.clamp(Math.floor((x0 + x1) * 0.5), 0, N - 1);
+            var owner = map.islandIdMap[gridZ * N + gridX];
             if (owner >= 0 && owner !== isl.id) continue;
 
-            var h00 = sampleSub(sx, sz);
-            var h10 = sampleSub(sx + 1, sz);
-            var h11 = sampleSub(sx + 1, sz + 1);
-            var h01 = sampleSub(sx, sz + 1);
+            var i00 = gz * stride + gx;
+            var i10 = i00 + 1;
+            var i01 = i00 + stride;
+            var i11 = i01 + 1;
+            var h00 = hGrid[i00], h10 = hGrid[i10], h11 = hGrid[i11], h01 = hGrid[i01];
             if (h00 < ISO && h10 < ISO && h11 < ISO && h01 < ISO) continue;
+
+            var n00 = nGrid[i00] || sampleSmoothNormal(x0, z0);
+            var n10 = nGrid[i10] || sampleSmoothNormal(x1, z0);
+            var n11 = nGrid[i11] || sampleSmoothNormal(x1, z1);
+            var n01 = nGrid[i01] || sampleSmoothNormal(x0, z1);
 
             var maxRaw = Math.max(h00, h10, h11, h01);
             var minRaw = Math.min(h00, h10, h11, h01);
             var span = (maxRaw - minRaw) * elevScale;
-            var isCliff = span >= (BB.CLIFF_SLOPE * elevScale * 0.65);
+            var slopeFactor = Math.max(0, 1.0 - n00[1]);
+            var isCliff = span >= (BB.CLIFF_SLOPE * elevScale * 0.48) || slopeFactor > 0.34;
             var bank = (isCliff || maxRaw > 0.96) ? CLIFF_BANK : LAND_BANK;
             var acc = isCliff ? 0.95 : (maxRaw > 1.05 ? 0.98 : (0.56 + Math.min(0.32, maxRaw * 0.25)));
 
-            // Clipped polygon above sea-level ISO so edges taper to y=0.0 without staircase steps!
             var corners = [
-              { x: wx0, z: wz0, h: h00 },
-              { x: wx1, z: wz0, h: h10 },
-              { x: wx1, z: wz1, h: h11 },
-              { x: wx0, z: wz1, h: h01 }
+              { x: x0, z: z0, h: h00, n: n00 },
+              { x: x1, z: z0, h: h10, n: n10 },
+              { x: x1, z: z1, h: h11, n: n11 },
+              { x: x0, z: z1, h: h01, n: n01 }
             ];
             var poly = [];
             for (var c = 0; c < 4; c++) {
@@ -686,15 +764,18 @@
               var b = corners[(c + 1) % 4];
               var aIn = a.h >= ISO;
               var bIn = b.h >= ISO;
-              if (aIn) poly.push([a.x, (a.h - ISO) * elevScale, a.z]);
+              if (aIn) poly.push({ p: [a.x, (a.h - ISO) * elevScale, a.z], n: a.n });
               if (aIn !== bIn) {
                 var t = (ISO - a.h) / (b.h - a.h);
-                poly.push([a.x + (b.x - a.x) * t, 0.0, a.z + (b.z - a.z) * t]);
+                poly.push({
+                  p: [a.x + (b.x - a.x) * t, 0.0, a.z + (b.z - a.z) * t],
+                  n: lerpNorm(a.n, b.n, t)
+                });
               }
             }
             if (poly.length >= 3) {
               for (var k = 1; k < poly.length - 1; k++) {
-                tMb.pushTri(poly[0], poly[k + 1], poly[k], bank, acc);
+                tMb.pushTriSmooth(poly[0].p, poly[0].n, poly[k + 1].p, poly[k + 1].n, poly[k].p, poly[k].n, bank, acc);
               }
             }
           }
@@ -759,48 +840,179 @@
       return results;
     },
 
-    // Exact Marching-Squares Interpolated Iso-Contour Coastlines matching smooth subHeight shoreline
+    // Stitched & Chaikin-Smoothed Bicubic Iso-Shorelines + Elevation Contours
     buildCoastlineLines: function (map) {
       var N = BB.MAP_SIZE;
       var subN = N * 2;
       var subH = map.subHeight;
+      var elevScale = BB.ELEV_SCALE || 3.6;
       var ISO = 0.06;
       var lb = new LineBuilder();
       var coastCol = [0.76, 0.90, 0.96, 0.92];
       var cliffCol = [0.88, 0.78, 0.62, 0.55];
 
-      if (subH) {
-        for (var sz = 0; sz < subN - 1; sz++) {
-          var wz0 = sz * 0.5, wz1 = wz0 + 0.5;
-          for (var sx = 0; sx < subN - 1; sx++) {
-            var wx0 = sx * 0.5, wx1 = wx0 + 0.5;
-            var h00 = subH[sz * subN + sx];
-            var h10 = subH[sz * subN + sx + 1];
-            var h11 = subH[(sz + 1) * subN + sx + 1];
-            var h01 = subH[(sz + 1) * subN + sx];
-            var b0 = h00 >= ISO, b1 = h10 >= ISO, b2 = h11 >= ISO, b3 = h01 >= ISO;
+      function sampleSub(sx, sz) {
+        var cx = sx < 0 ? 0 : (sx >= subN ? subN - 1 : sx);
+        var cz = sz < 0 ? 0 : (sz >= subN ? subN - 1 : sz);
+        return subH ? subH[cz * subN + cx] : map.heightMap[(cz >> 1) * N + (cx >> 1)];
+      }
+
+      function catmullRom(p0, p1, p2, p3, t) {
+        var t2 = t * t, t3 = t2 * t;
+        return 0.5 * (
+          2 * p1 +
+          (-p0 + p2) * t +
+          (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+          (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+        );
+      }
+
+      function sampleBicubic(wx, wz) {
+        var fx = wx * 2.0, fz = wz * 2.0;
+        var ix = Math.floor(fx), iz = Math.floor(fz);
+        var tx = fx - ix, tz = fz - iz;
+        var r0 = catmullRom(sampleSub(ix - 1, iz - 1), sampleSub(ix, iz - 1), sampleSub(ix + 1, iz - 1), sampleSub(ix + 2, iz - 1), tx);
+        var r1 = catmullRom(sampleSub(ix - 1, iz),     sampleSub(ix, iz),     sampleSub(ix + 1, iz),     sampleSub(ix + 2, iz),     tx);
+        var r2 = catmullRom(sampleSub(ix - 1, iz + 1), sampleSub(ix, iz + 1), sampleSub(ix + 1, iz + 1), sampleSub(ix + 2, iz + 1), tx);
+        var r3 = catmullRom(sampleSub(ix - 1, iz + 2), sampleSub(ix, iz + 2), sampleSub(ix + 1, iz + 2), sampleSub(ix + 2, iz + 2), tx);
+        var v = catmullRom(r0, r1, r2, r3, tz);
+        return v > 0 ? v : 0;
+      }
+
+      function chaikinSmooth(pts, closed) {
+        if (pts.length < 3) return pts;
+        var out = [];
+        if (!closed) out.push(pts[0]);
+        var limit = closed ? pts.length : pts.length - 1;
+        for (var i = 0; i < limit; i++) {
+          var a = pts[i];
+          var b = pts[(i + 1) % pts.length];
+          out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25, a[2] * 0.75 + b[2] * 0.25]);
+          out.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75, a[2] * 0.25 + b[2] * 0.75]);
+        }
+        if (!closed) out.push(pts[pts.length - 1]);
+        return out;
+      }
+
+      function emitSmoothContours(minX, maxX, minZ, maxZ, step, level, yElev, col, passes) {
+        var cols = Math.max(1, Math.ceil((maxX - minX) / step));
+        var rows = Math.max(1, Math.ceil((maxZ - minZ) / step));
+        var stride = cols + 1;
+        var hArr = new Float32Array(stride * (rows + 1));
+        for (var rz = 0; rz <= rows; rz++) {
+          var wz = Math.min(maxZ, minZ + rz * step);
+          for (var cx = 0; cx <= cols; cx++) {
+            var wx = Math.min(maxX, minX + cx * step);
+            hArr[rz * stride + cx] = sampleBicubic(wx, wz);
+          }
+        }
+
+        var segs = [];
+        for (var gz = 0; gz < rows; gz++) {
+          var z0 = minZ + gz * step, z1 = Math.min(maxZ, z0 + step);
+          for (var gx = 0; gx < cols; gx++) {
+            var x0 = minX + gx * step, x1 = Math.min(maxX, x0 + step);
+            var h00 = hArr[gz * stride + gx];
+            var h10 = hArr[gz * stride + gx + 1];
+            var h11 = hArr[(gz + 1) * stride + gx + 1];
+            var h01 = hArr[(gz + 1) * stride + gx];
+            var b0 = h00 >= level, b1 = h10 >= level, b2 = h11 >= level, b3 = h01 >= level;
             if (b0 === b1 && b1 === b2 && b2 === b3) continue;
 
             var hits = [];
-            if (b0 !== b1) hits.push([wx0 + 0.5 * ((ISO - h00) / (h10 - h00)), 0.03, wz0]);
-            if (b1 !== b2) hits.push([wx1, 0.03, wz0 + 0.5 * ((ISO - h10) / (h11 - h10))]);
-            if (b2 !== b3) hits.push([wx1 - 0.5 * ((ISO - h11) / (h01 - h11)), 0.03, wz1]);
-            if (b3 !== b0) hits.push([wx0, 0.03, wz1 - 0.5 * ((ISO - h01) / (h00 - h01))]);
+            if (b0 !== b1) hits.push([x0 + (x1 - x0) * ((level - h00) / (h10 - h00)), yElev, z0]);
+            if (b1 !== b2) hits.push([x1, yElev, z0 + (z1 - z0) * ((level - h10) / (h11 - h10))]);
+            if (b2 !== b3) hits.push([x1 - (x1 - x0) * ((level - h11) / (h01 - h11)), yElev, z1]);
+            if (b3 !== b0) hits.push([x0, yElev, z1 - (z1 - z0) * ((level - h01) / (h00 - h01))]);
+            if (hits.length >= 2) segs.push([hits[0], hits[1]]);
+            if (hits.length === 4) segs.push([hits[2], hits[3]]);
+          }
+        }
 
-            if (hits.length >= 2) lb.addLine(hits[0], hits[1], coastCol);
-            if (hits.length === 4) lb.addLine(hits[2], hits[3], coastCol);
+        // Stitch segments into connected polylines via quantized endpoint map
+        var adj = {};
+        function keyOf(p) { return Math.round(p[0] * 1000) + ',' + Math.round(p[2] * 1000); }
+        for (var si = 0; si < segs.length; si++) {
+          var ka = keyOf(segs[si][0]), kb = keyOf(segs[si][1]);
+          if (ka === kb) continue;
+          if (!adj[ka]) adj[ka] = [];
+          if (!adj[kb]) adj[kb] = [];
+          adj[ka].push({ seg: si, otherIdx: 1, pt: segs[si][1], key: kb });
+          adj[kb].push({ seg: si, otherIdx: 0, pt: segs[si][0], key: ka });
+        }
+        var used = new Uint8Array(segs.length);
+        for (var s = 0; s < segs.length; s++) {
+          if (used[s]) continue;
+          used[s] = 1;
+          var chain = [segs[s][0], segs[s][1]];
+          var headKey = keyOf(chain[0]);
+          var tailKey = keyOf(chain[1]);
+
+          // Extend forward
+          var guard = 0;
+          while (guard++ < 4000) {
+            var list = adj[tailKey], next = null;
+            if (list) {
+              for (var j = 0; j < list.length; j++) {
+                if (!used[list[j].seg]) { next = list[j]; break; }
+              }
+            }
+            if (!next) break;
+            used[next.seg] = 1;
+            chain.push(next.pt);
+            tailKey = next.key;
+            if (tailKey === headKey) break;
+          }
+
+          // Extend backward if open
+          if (tailKey !== headKey) {
+            var prefix = [];
+            guard = 0;
+            while (guard++ < 4000) {
+              var pList = adj[headKey], prev = null;
+              if (pList) {
+                for (var jj = 0; jj < pList.length; jj++) {
+                  if (!used[pList[jj].seg]) { prev = pList[jj]; break; }
+                }
+              }
+              if (!prev) break;
+              used[prev.seg] = 1;
+              prefix.push(prev.pt);
+              headKey = prev.key;
+              if (headKey === tailKey) break;
+            }
+            if (prefix.length > 0) {
+              prefix.reverse();
+              chain = prefix.concat(chain);
+            }
+          }
+
+          var isClosed = chain.length >= 3 && Math.hypot(chain[0][0] - chain[chain.length - 1][0], chain[0][2] - chain[chain.length - 1][2]) < step * 0.4;
+          if (isClosed && chain.length > 3) chain.pop();
+
+          var smoothed = chain;
+          for (var p = 0; p < passes; p++) smoothed = chaikinSmooth(smoothed, isClosed);
+
+          var lim = isClosed ? smoothed.length : smoothed.length - 1;
+          for (var e = 0; e < lim; e++) {
+            lb.addLine(smoothed[e], smoothed[(e + 1) % smoothed.length], col);
           }
         }
       }
 
-      // Dramatic Cliff Escarpment Crest Contour Lines
-      for (var gz = 0; gz < N - 1; gz++) {
-        for (var gx = 0; gx < N - 1; gx++) {
-          var idx = gz * N + gx;
-          if (!map.cliffMask[idx]) continue;
-          var hy = Math.max(0.05, (map.heightMap[idx] - ISO) * (BB.ELEV_SCALE || 3.6));
-          if (map.cliffMask[idx + 1]) lb.addLine([gx + 0.5, hy, gz + 0.5], [gx + 1.5, Math.max(0.05, (map.heightMap[idx + 1] - ISO) * (BB.ELEV_SCALE || 3.6)), gz + 0.5], cliffCol);
-          if (map.cliffMask[idx + N]) lb.addLine([gx + 0.5, hy, gz + 0.5], [gx + 0.5, Math.max(0.05, (map.heightMap[idx + N] - ISO) * (BB.ELEV_SCALE || 3.6)), gz + 1.5], cliffCol);
+      if (subH) {
+        for (var i = 0; i < map.islands.length; i++) {
+          var isl = map.islands[i];
+          var minX = Math.max(0, isl.bounds.minX - 2);
+          var maxX = Math.min(N, isl.bounds.maxX + 2);
+          var minZ = Math.max(0, isl.bounds.minZ - 2);
+          var maxZ = Math.min(N, isl.bounds.maxZ + 2);
+          var step = (isl.cells && isl.cells.length > 1300) ? (1.0 / 3.0) : 0.25;
+          // Waterline shoreline contour (2 Chaikin smoothing passes)
+          emitSmoothContours(minX, maxX, minZ, maxZ, step, ISO, 0.03, coastCol, 2);
+          // Smooth elevation ridge contours at 0.45 and 0.90 heights
+          emitSmoothContours(minX, maxX, minZ, maxZ, 0.5, 0.45, (0.45 - ISO) * elevScale + 0.04, cliffCol, 1);
+          emitSmoothContours(minX, maxX, minZ, maxZ, 0.5, 0.90, (0.90 - ISO) * elevScale + 0.04, cliffCol, 1);
         }
       }
 

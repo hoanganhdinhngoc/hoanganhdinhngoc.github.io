@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>BLIND BEARING — Tactical Naval ASCII Warfare</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div id="viewport-wrap">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
+    <div id="nameplate-layer"></div>
+    <div id="edge-glow-left" aria-hidden="true"></div>
+    <div id="edge-glow-right" aria-hidden="true"></div>
+  </div>
+
+  <!-- Minimalist 34px War-Room Top Bar -->
+  <header id="top-bar">
+    <div class="tb-left">
+      <span class="tb-brand">BLIND BEARING</span>
+      <span id="tb-faction-badge" class="tb-pill tb-faction-badge hidden">UFN</span>
+      <span id="hud-phase-pill" class="tb-pill">PREP</span>
+      <span id="hud-zoom-pill" class="tb-pill tb-dim">TACTICAL</span>
+    </div>
+    <div class="tb-center">
+      <span id="hud-coord-readout">--</span>
+    </div>
+    <div class="tb-right">
+      <button id="btn-skip-enemy" class="tb-btn tb-amber hidden">SKIP PLAYBACK</button>
+      <button id="btn-sat-hud" class="tb-btn">SATELLITE (3)</button>
+      <button id="btn-log-toggle" class="tb-btn">LOG</button>
+      <button id="btn-menu" class="tb-btn">MENU [ESC]</button>
+      <button id="btn-end-turn" class="tb-btn tb-primary">END TURN</button>
+    </div>
+  </header>
+
+  <div id="deploy-banner" class="hidden"></div>
+
+  <aside id="log-drawer" class="hidden">
+    <div id="wire-list"></div>
+  </aside>
+
+  <!-- Crisp High-Resolution Bottom-Right Task Force Telemetry Panel -->
+  <aside id="fleet-status-panel" class="hidden">
+    <div class="fsp-header">
+      <span class="fsp-hdr-left">
+        <img id="fsp-faction-logo" class="fsp-faction-logo hidden" alt="">
+        <span id="fsp-title">TASK FORCE TELEMETRY</span>
+      </span>
+      <span id="fsp-alive-count">6/6</span>
+    </div>
+    <div id="fsp-cards"></div>
+  </aside>
+
+  <!-- Slim Bottom-Left Command Bar for Active Selected Vessel -->
+  <footer id="bottom-dock" class="hidden">
+    <div id="dock-ship-banner"></div>
+    <div id="dock-command-bar"></div>
+  </footer>
+
+  <!-- Full-Screen Main Menu Modal -->
+  <div id="main-menu-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell mm-shell">
+      <div id="main-menu-content"></div>
+    </div>
+  </div>
+
+  <!-- Enhanced Grand 2-Step Pre-Battle Faction, Theater Map & Fleet Builder Modal -->
+  <div id="fleet-builder-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell fb-shell">
+      <div id="fleet-builder-content"></div>
+    </div>
+  </div>
+
+  <!-- Total War-Style Expandable Unit Technical Dossier Modal -->
+  <div id="unit-dossier-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell dossier-shell">
+      <div id="unit-dossier-content"></div>
+    </div>
+  </div>
+
+  <!-- About Game Modal -->
+  <div id="about-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell ho-shell about-shell">
+      <div id="about-content"></div>
+    </div>
+  </div>
+
+  <!-- Handoff / Victory Modal -->
+  <div id="handoff-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell ho-shell">
+      <div id="handoff-content"></div>
+    </div>
+  </div>
+
+  <!-- Categorized Settings & Help Menu Modal -->
+  <div id="menu-backdrop" class="modal-backdrop hidden">
+    <div id="menu-box" class="modal-shell menu-shell">
+      <div class="menu-head">
+        <span id="menu-title">CIC COMMAND MENU</span>
+        <button id="btn-menu-close" class="tb-btn">CLOSE</button>
+      </div>
+      <div id="menu-tabs"></div>
+      <div id="menu-body"></div>
+    </div>
+  </div>
+
+  <!-- Core & Catalogs -->
+  <script src="./js/core/constants.js"></script>
+  <script src="./js/data/assetManifest.js"></script>
+  <script src="./js/data/mapPresets.js"></script>
+  <script src="./js/core/i18n.js"></script>
+  <script src="./js/core/audio.js"></script>
+  <script src="./js/data/factions.js"></script>
+  <script src="./js/data/ships.js"></script>
+
+  <!-- Simulation Engine -->
+  <script src="./js/engine/mapGenerator.js"></script>
+  <script src="./js/engine/sensors.js"></script>
+  <script src="./js/engine/combat.js"></script>
+  <script src="./js/engine/battleState.js"></script>
+
+  <!-- Dual-Layer 3D ASCII Renderer & Crisp Overlay -->
+  <script src="./js/render/math3d.js"></script>
+  <script src="./js/render/glbLoader.js"></script>
+  <script src="./js/render/meshLibrary.js"></script>
+  <script src="./js/render/webglAsciiRenderer.js"></script>
+  <script src="./js/render/hudOverlay.js"></script>
+
+  <!-- UI, Ship Portraits, Map Preview & Application Entry -->
+  <script src="./js/ui/shipArt.js"></script>
+  <script src="./js/ui/mapPreview.js"></script>
+  <script src="./js/ui/inputController.js"></script>
+  <script src="./js/ui/uiController.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>

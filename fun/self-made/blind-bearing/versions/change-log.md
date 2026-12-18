@@ -6,6 +6,20 @@
 
 ---
 
+## [v0.3.0-factions-menu-ultra] — 2026-12-18
+
+- **Folder snapshot:** [`v0.3.0-factions-menu-ultra/`](./v0.3.0-factions-menu-ultra/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.3.0-factions-menu-ultra/index.html](./v0.3.0-factions-menu-ultra/index.html)
+- **Ghi chú chi tiết:** [v0.3.0-factions-menu-ultra/CHANGELOG.md](./v0.3.0-factions-menu-ultra/CHANGELOG.md)
+
+### Tóm tắt v0.3.0 — Factions (UFN/CRN), Main Menu, Total War Dossier & ULTRA Smooth Engine
+- **Hai phe UFN / CRN, Logo trong suốt & 24 Biến thể tàu ([factions.js](./v0.3.0-factions-menu-ultra/js/data/factions.js), [ships.js](./v0.3.0-factions-menu-ultra/js/data/ships.js), [ufn-logo.png](./v0.3.0-factions-menu-ultra/assets/images/factions/ufn-logo.png), [crn-logo.png](./v0.3.0-factions-menu-ultra/assets/images/factions/crn-logo.png))**: Tách nền trong suốt hai logo `512×512` từ `photo/`, xây dựng `12` tàu `UFN` + `12` tàu `CRN` kèm chỉ số, khả năng, lore & điểm mạnh/yếu (`428` khóa i18n đồng bộ EN/VI/ZH).
+- **Main Menu, Setup 2 Bước Lớn & Hồ Sơ Tàu kiểu Total War ([uiController.js](./v0.3.0-factions-menu-ultra/js/ui/uiController.js), [mapPreview.js](./v0.3.0-factions-menu-ultra/js/ui/mapPreview.js), [shipArt.js](./v0.3.0-factions-menu-ultra/js/ui/shipArt.js), [style.css](./v0.3.0-factions-menu-ultra/css/style.css))**: `START OPERATION` mở nhánh `VS AI` (5 mức khó công bằng) & `VS PLAYER`, `SETTINGS`, `ABOUT`; Bước 1 chọn phe + xem trước bản đồ trực tiếp trên `<canvas>` (`16` preset); Bước 2 mở rộng thẻ Unit Dossier có bản vẽ lớn, `8` thanh chỉ số màu + số liệu thực (`SALVO FIREPOWER`, `LOW OBSERVABILITY`, đúng `6 COMPARTMENTS` cho `CV`).
+- **ULTRA `[3,5]` Zoom Xa Rõ Dáng, Đảo Bicubic Siêu Mịn & CAP Bay Thật ([webglAsciiRenderer.js](./v0.3.0-factions-menu-ultra/js/render/webglAsciiRenderer.js), [meshLibrary.js](./v0.3.0-factions-menu-ultra/js/render/meshLibrary.js), [combat.js](./v0.3.0-factions-menu-ultra/js/engine/combat.js), [hudOverlay.js](./v0.3.0-factions-menu-ultra/js/render/hudOverlay.js))**: Mặc định `ULTRA [3,5]` kết hợp `computeDynScale`, đảo Catmull-Rom `0.25u`/`0.333u` + pháp tuyến mượt + bờ biển Chaikin `2` lượt, trì hoãn vòng bay tuần tra `CAP` tới khi phi đội `4.4s` từ tàu sân bay bay đến đích, và hiển thị **tên loại tàu đầy đủ** không cắt chữ trên bảng Telemetry lẫn nameplate `STRATEGIC`.
+- **Nhạc Nền Chiến Đấu Playlist `.ogg` Độc Lập ([audio.js](./v0.3.0-factions-menu-ultra/js/core/audio.js), [assetManifest.js](./v0.3.0-factions-menu-ultra/js/data/assetManifest.js))**: Tự động phát playlist `sounds/bgm/` (`Squadron combat 2.ogg`, `War & War.ogg`, `Possessed by Disease.ogg`), tách riêng bật/tắt & thanh âm lượng BGM / SFX kèm nút `NEXT TRACK`.
+
+---
+
 ## [v0.2.5-milestone2.5-combat-ops-overhaul] — 2026-12-17
 
 - **Folder snapshot:** [`v0.2.5-milestone2.5-combat-ops-overhaul/`](./v0.2.5-milestone2.5-combat-ops-overhaul/CHANGELOG.md)

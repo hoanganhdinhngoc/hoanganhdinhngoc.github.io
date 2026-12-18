@@ -7,8 +7,12 @@
   BB.ASSET_MANIFEST = {
     audio: {
       bgm: {
-        menu: null,   // e.g. './assets/audio/bgm/menu/menu_theme.mp3'
-        battle: null  // e.g. './assets/audio/bgm/battle/battle_tension.mp3'
+        menu: null,   // Main menu silent or optional user track
+        battle: [
+          './sounds/bgm/Squadron combat 2.ogg',
+          './sounds/bgm/War & War.ogg',
+          './sounds/bgm/Possessed by Disease.ogg'
+        ]
       },
       sfx: {
         cannon: null,
@@ -49,8 +53,12 @@
       props: {}
     },
     images: {
+      factions: {
+        UFN: './assets/images/factions/ufn-logo.png',
+        CRN: './assets/images/factions/crn-logo.png'
+      },
       ships: {
-        DREADNOUGHT_BB: null, // e.g. './assets/images/ships/dreadnought_bb.jpg'
+        DREADNOUGHT_BB: null,
         FAST_BB: null,
         FLEET_CV: null,
         ESCORT_CV: null,

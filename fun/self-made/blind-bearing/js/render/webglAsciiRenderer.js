@@ -2,8 +2,8 @@
   'use strict';
 
   var CELL_PRESETS = {
-    ULTRA:    [4, 6],
-    FINE:     [5, 8],
+    ULTRA:    [3, 5],
+    FINE:     [5, 7],
     STANDARD: [6, 10],
     COARSE:   [8, 12]
   };
@@ -143,7 +143,7 @@
     '  vec4 normC = texture2D(uNorm, centerUV);',
     '',
     '  if (litC.a < 0.02) {',
-    '    vec2 subOff = (uCellSize * 0.30) / uResolution;',
+    '    vec2 subOff = (uCellSize * 0.22) / uResolution;',
     '    vec2 sUV; vec4 s;',
     '    sUV = clamp(centerUV + vec2(subOff.x, 0.0), 0.001, 0.999); s = texture2D(uLit, sUV); if (s.a >= 0.02) { litC = s; bestUV = sUV; }',
     '    if (litC.a < 0.02) { sUV = clamp(centerUV - vec2(subOff.x, 0.0), 0.001, 0.999); s = texture2D(uLit, sUV); if (s.a >= 0.02) { litC = s; bestUV = sUV; } }',
@@ -152,7 +152,7 @@
     '    if (litC.a >= 0.02) {',
     '      normC = texture2D(uNorm, bestUV);',
     '    } else {',
-    '      vec2 halo = (uCellSize * 0.62) / uResolution;',
+    '      vec2 halo = (uCellSize * 0.45) / uResolution;',
     '      float nearObj = max(',
     '        max(texture2D(uLit, clamp(centerUV + vec2(halo.x, 0.0), 0.001, 0.999)).a,',
     '            texture2D(uLit, clamp(centerUV - vec2(halo.x, 0.0), 0.001, 0.999)).a),',
@@ -216,7 +216,7 @@
     '    if (ey > ex * 1.45) col = 0.0; else if (ex > ey * 1.45) col = 2.0;',
     '    else if ((extU > 0.5 && extL > 0.5) || (extD > 0.5 && extR > 0.5)) col = 4.0; else col = 5.0;',
     '    brightness = isFlatTerrain ? 0.74 : 0.98;',
-    '  } else if (sameBreak > 0.42 && bank < 0.80 && !isFlatTerrain) {',
+    '  } else if (sameBreak > 0.36 && bank < 0.80 && !isFlatTerrain) {',
     '    row = 1.0;',
     '    if (intGrad.y > intGrad.x * 1.45) col = 0.0; else if (intGrad.x > intGrad.y * 1.45) col = 2.0; else col = 4.0;',
     '    brightness = clamp(0.84 + sameBreak * 0.22, 0.85, 1.0);',
@@ -383,7 +383,8 @@
     this.canvas = canvas;
     this.gl = null;
     this.fallback2d = false;
-    this.density = 'FINE';
+    this.density = 'ULTRA';
+    this.userDensityOverride = false;
     this.accentMode = true;
     this.showGrid = false;
     this.showWeather = true;
@@ -408,6 +409,7 @@
     this.spin360ShipId = null;
     this.activeProjectiles = [];
     this.activeAirMissions = [];
+    this.inTransitCapIds = {};
     this.allyPosUniform = new Float32Array(18);
     this.allyCount = 0;
 
@@ -434,6 +436,24 @@
     this.init();
   };
 
+  BB.WebGLAsciiRenderer.prototype.detectOptimalDensity = function (gl) {
+    var maxTex = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 2048;
+    var pxArea = (window.innerWidth || 1280) * (window.innerHeight || 720) * (window.devicePixelRatio || 1);
+    if (maxTex >= 2048 && pxArea <= 9500000) return 'ULTRA';
+    return 'FINE';
+  };
+
+  BB.WebGLAsciiRenderer.prototype.computeDynScale = function (camDist) {
+    if (camDist <= 18.0) return 1.0;
+    if (camDist <= 115.0) return 1.0 + (camDist - 18.0) * 0.0195;
+    if (camDist <= 165.0) return 2.8915 + (camDist - 115.0) * 0.0028;
+    return Math.max(1.85, 3.0315 - (camDist - 165.0) * 0.02);
+  };
+
+  BB.WebGLAsciiRenderer.prototype.isCapZoneInTransit = function (capId) {
+    return !!(capId && this.inTransitCapIds && this.inTransitCapIds[capId]);
+  };
+
   BB.WebGLAsciiRenderer.prototype.init = function () {
     var opts = { alpha: false, antialias: false, depth: true, preserveDrawingBuffer: false };
     var gl = this.canvas.getContext('webgl', opts) || this.canvas.getContext('experimental-webgl', opts);
@@ -443,6 +463,9 @@
       return;
     }
     this.gl = gl;
+    if (!this.userDensityOverride) {
+      this.density = this.detectOptimalDensity(gl);
+    }
 
     this.litProg = createProgram(gl, VS_SCENE, FS_LIT);
     this.normProg = createProgram(gl, VS_SCENE, FS_NORM);
@@ -669,6 +692,8 @@
   BB.WebGLAsciiRenderer.prototype.spawnAirMissionAnim = function (ev) {
     this.activeAirMissions.push({
       isCap: ev.kind === 'AIR_CAP',
+      capZoneId: ev.capZoneId || null,
+      patrolRadius: ev.patrolRadius || 18,
       carrierId: ev.attackerId,
       cx: ev.x1,
       cz: ev.z1,
@@ -677,7 +702,7 @@
       tz: ev.z2,
       dogfight: ev.dogfight || null,
       startTime: performance.now(),
-      durationMs: ev.durationMs || (ev.kind === 'AIR_CAP' ? 3200 : 7600),
+      durationMs: ev.durationMs || (ev.kind === 'AIR_CAP' ? 4400 : 7600),
       onImpact: ev.onImpact || null,
       impacted: false,
       tracers: []
@@ -941,7 +966,7 @@
     var M = BB.Math3D;
     var cam = this.camera;
     var camDist = cam.distance;
-    var dynScale = camDist <= 18.0 ? 1.0 : Math.min(1.65, 1.0 + (camDist - 18.0) * 0.012);
+    var dynScale = this.computeDynScale(camDist);
     var depthNear = Math.max(0.30, camDist * 0.20);
     var depthSpan = Math.max(8.0, camDist * 2.10);
     var cullRadius = camDist * 1.75 + 22.0;
@@ -1129,10 +1154,14 @@
       }
     };
 
+    var inTransitCapIds = {};
     for (var ai = 0; ai < this.activeAirMissions.length; ai++) {
       var am = this.activeAirMissions[ai];
       var prog = BB.clamp((nowMs - am.startTime) / am.durationMs, 0, 1);
       am.tracers = [];
+      if (am.isCap && am.capZoneId && prog < 0.995) {
+        inTransitCapIds[am.capZoneId] = true;
+      }
 
       // Keep carrier deck updated if ship still alive
       var carShip = am.carrierId && sanitizedState.ships[am.carrierId];
@@ -1147,17 +1176,31 @@
       var climbDist = Math.min(3.2, Math.max(0.8, targetDist * 0.35));
 
       for (var wIdx = 0; wIdx < 3; wIdx++) {
-        var stagger = wIdx * 0.09;
-        var activeSpan = 1.0 - 0.18;
-        if (prog < stagger || prog > stagger + activeSpan) continue;
-        var p = (prog - stagger) / activeSpan;
+        var stagger = wIdx * 0.08;
+        var activeSpan = 1.0 - 0.16;
+        if (prog < stagger) continue;
+        if (!am.isCap && prog > stagger + activeSpan) continue;
+        var p = BB.clamp((prog - stagger) / activeSpan, 0, 1);
         var x = curCx, y = 0.45, z = curCz, yaw = curHeading, pitch = 0, bank = 0, flamePow = 1.0;
         var latOff = (wIdx - 1) * 1.4;
         var pxPerp = -Math.sin(aimAng), pzPerp = Math.cos(aimAng);
 
         if (am.isCap) {
-          if (p < 0.28) {
-            var uCap = p / 0.28;
+          var orbR0 = Math.min((am.patrolRadius || 18) * 0.58, 7.5);
+          var ringAng = aimAng + (wIdx / 3) * Math.PI * 2;
+          var ringX = am.tx + Math.cos(ringAng) * orbR0;
+          var ringZ = am.tz + Math.sin(ringAng) * orbR0;
+          if (prog >= stagger + activeSpan) {
+            var holdSec = (prog - (stagger + activeSpan)) * (am.durationMs * 0.001);
+            var hAng = ringAng + holdSec * 0.55;
+            x = am.tx + Math.cos(hAng) * orbR0;
+            z = am.tz + Math.sin(hAng) * orbR0;
+            y = 3.8 + wIdx * 0.15;
+            yaw = hAng + Math.PI * 0.5;
+            bank = 0.32;
+            flamePow = 0.85;
+          } else if (p < 0.24) {
+            var uCap = p / 0.24;
             if (uCap < 0.42) {
               var rollT = uCap / 0.42;
               var deckX = -1.55 + rollT * (1.55 + bowX);
@@ -1181,14 +1224,17 @@
               flamePow = 1.15;
             }
           } else {
-            var u2 = (p - 0.28) / 0.72;
+            var u2 = (p - 0.24) / 0.76;
             var startX = curCx + cosH * (bowX + climbDist) + pxPerp * latOff;
             var startZ = curCz + sinH * (bowX + climbDist) + pzPerp * latOff;
-            x = startX + (am.tx + pxPerp * latOff - startX) * u2;
-            z = startZ + (am.tz + pzPerp * latOff - startZ) * u2;
+            var destX = am.tx + pxPerp * latOff + (ringX - (am.tx + pxPerp * latOff)) * Math.max(0, (u2 - 0.65) / 0.35);
+            var destZ = am.tz + pzPerp * latOff + (ringZ - (am.tz + pzPerp * latOff)) * Math.max(0, (u2 - 0.65) / 0.35);
+            x = startX + (destX - startX) * u2;
+            z = startZ + (destZ - startZ) * u2;
             y = 3.8 + Math.sin(u2 * Math.PI) * 0.4;
-            yaw = aimAng;
-            bank = (wIdx - 1) * 0.16;
+            var entryYaw = ringAng + Math.PI * 0.5;
+            yaw = u2 < 0.75 ? aimAng : (aimAng + BB.angleDiff(aimAng, entryYaw) * ((u2 - 0.75) / 0.25));
+            bank = u2 < 0.75 ? ((wIdx - 1) * 0.14) : 0.32 * ((u2 - 0.75) / 0.25);
             flamePow = 0.90;
           }
         } else {
@@ -1213,7 +1259,7 @@
               yaw = curHeading + BB.angleDiff(curHeading, aimAng) * clT;
               pitch = 0.46;
               bank = BB.clamp(BB.angleDiff(curHeading, aimAng) * 0.35, -0.45, 0.45) * (1 - clT * 0.5);
-              flamePow = 1.20;
+              flamePow = 1.15;
             }
           } else if (p < 0.38) {
             var u1 = (p - 0.18) / 0.20;
@@ -1295,11 +1341,13 @@
         drawJetFlames(plMat, wIdx + ai * 3, flamePow);
       }
     }
+    this.inTransitCapIds = inTransitCapIds;
 
-    // 7. Continuous Circling Fighter CAP Patrols inside active CAP Zones
+    // 7. Continuous Circling Fighter CAP Patrols inside active CAP Zones (delayed cleanly until launched CAP jets finish flying out!)
     var capZones = sanitizedState.capZones || [];
     for (var czI = 0; czI < capZones.length; czI++) {
       var cap = capZones[czI];
+      if (cap.id && inTransitCapIds[cap.id]) continue;
       if (BB.dist(cam.targetX, cam.targetZ, cap.x, cap.z) > cullRadius + cap.radius) continue;
       var capEnemy = cap.side !== sanitizedState.viewerSide;
       for (var cp = 0; cp < 3; cp++) {
@@ -1422,7 +1470,7 @@
 
     var sxScreen = clientX - rect.left, syScreen = clientY - rect.top;
     var bestShip = null, bestScore = Infinity;
-    var dynScale = this.camera.distance <= 18.0 ? 1.0 : Math.min(1.65, 1.0 + (this.camera.distance - 18.0) * 0.012);
+    var dynScale = this.computeDynScale(this.camera.distance);
 
     var keys = Object.keys(sanitizedState.ships);
     for (var i = 0; i < keys.length; i++) {

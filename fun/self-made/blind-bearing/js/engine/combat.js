@@ -121,7 +121,7 @@
       var isUnder = projKind === 'TORPEDO' || projKind === 'MINE';
       var isAir = projKind === 'MISSILE' || projKind === 'AIR_STRIKE' || projKind === 'AIR_CAP';
       var durationMs = projKind === 'AIR_STRIKE' ? 7600 :
-        (projKind === 'AIR_CAP' ? 3200 :
+        (projKind === 'AIR_CAP' ? 4400 :
         (projKind === 'TORPEDO' ? 3400 :
         (projKind === 'MISSILE' ? 2800 : 1800)));
 
@@ -185,6 +185,8 @@
         state.intel[attacker.side].capZones.push(capZone);
         result.capDeployed = true;
         result.capZone = capZone;
+        result.trajectoryMeta.capZoneId = capZone.id;
+        result.trajectoryMeta.patrolRadius = capZone.radius;
         return result;
       }
 

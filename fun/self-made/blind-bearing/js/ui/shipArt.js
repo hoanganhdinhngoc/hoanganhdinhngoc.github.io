@@ -3,7 +3,7 @@
 
   var PROFILES = {
     BB: function (vId, accent) {
-      var isFast = vId === 'FAST_BB';
+      var isFast = /FAST|MISSILE_BB/.test(vId || '');
       return '<g stroke="' + accent + '" stroke-width="1.35" fill="none">' +
         '<polygon points="6,36 22,42 132,42 154,30 144,29 128,32 18,32" fill="#0d1822"/>' +
         '<rect x="34" y="26" width="22" height="6" fill="#132230"/>' +
@@ -20,7 +20,7 @@
       '</g>';
     },
     CV: function (vId, accent) {
-      var isFleet = vId === 'FLEET_CV';
+      var isFleet = /FLEET|SUPERCARRIER|EMALS/.test(vId || '');
       return '<g stroke="' + accent + '" stroke-width="1.35" fill="none">' +
         '<polygon points="8,36 18,42 138,42 148,34 152,27 10,27" fill="#0d1822"/>' +
         '<rect x="8" y="24" width="' + (isFleet ? '144' : '136') + '" height="4" fill="#192e40"/>' +
@@ -33,7 +33,7 @@
       '</g>';
     },
     CA: function (vId, accent) {
-      var isAegis = vId === 'AEGIS_CA';
+      var isAegis = /AEGIS|RENHAI/.test(vId || '');
       return '<g stroke="' + accent + '" stroke-width="1.35" fill="none">' +
         '<polygon points="10,36 20,42 130,42 150,28 134,31 18,32" fill="#0d1822"/>' +
         '<rect x="34" y="27" width="18" height="5" fill="#132230"/>' +
@@ -48,7 +48,7 @@
       '</g>';
     },
     DD: function (vId, accent) {
-      var isDdg = vId === 'DDG_MISSILE';
+      var isDdg = /DDG_MISSILE/.test(vId || '');
       return '<g stroke="' + accent + '" stroke-width="1.35" fill="none">' +
         '<polygon points="14,36 24,42 128,42 146,29 124,32 22,33" fill="#0d1822"/>' +
         '<polygon points="56,32 64,17 86,17 92,32" fill="#162838"/>' +
@@ -72,7 +72,7 @@
       '</g>';
     },
     SS: function (vId, accent) {
-      var isSsgn = vId === 'SSGN_MISSILE';
+      var isSsgn = /SSGN/.test(vId || '');
       return '<g stroke="' + accent + '" stroke-width="1.35" fill="none">' +
         '<rect x="14" y="29" width="130" height="11" rx="5.5" fill="#0f1d28"/>' +
         '<rect x="64" y="16" width="22" height="13" rx="2" fill="#162838"/>' +
@@ -85,24 +85,62 @@
     }
   };
 
+  function resolveAccent(v, factionId) {
+    var fac = factionId || (v && v.faction) || 'UFN';
+    if (fac === 'CRN') return '#ff7b7e';
+    if (!v) return '#7adcff';
+    var classId = v.classId || 'BB';
+    return classId === 'CV' ? '#7adcff' : (classId === 'SS' ? '#57f2c7' : (classId === 'BB' ? '#ffd15c' : '#88ffee'));
+  }
+
   BB.ShipArt = {
     getImageUrl: function (variantId) {
       return (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.ships &&
         BB.ASSET_MANIFEST.images.ships[variantId]) || null;
     },
 
-    renderThumbnailHtml: function (variantId, altText, extraClass) {
+    renderThumbnailHtml: function (variantId, altText, extraClass, factionId) {
       var imgUrl = BB.ShipArt.getImageUrl(variantId);
       if (imgUrl) {
         return '<img class="ship-thumb-img ' + (extraClass || '') + '" src="' + imgUrl + '" alt="' + (altText || variantId) + '">';
       }
       var v = BB.getVariant(variantId);
       var classId = v ? v.classId : 'BB';
-      var accent = classId === 'CV' ? '#7adcff' : (classId === 'SS' ? '#57f2c7' : (classId === 'BB' ? '#ffd15c' : '#88ffee'));
+      var accent = resolveAccent(v, factionId);
       var body = (PROFILES[classId] || PROFILES.BB)(variantId, accent);
       return '<svg class="ship-thumb-svg ' + (extraClass || '') + '" viewBox="0 0 160 52" xmlns="http://www.w3.org/2000/svg" aria-label="' + (altText || variantId) + '">' +
         '<rect x="0.5" y="0.5" width="159" height="51" fill="#04080d" stroke="rgba(136,255,238,0.22)"/>' +
         body +
+      '</svg>';
+    },
+
+    renderShowcaseHtml: function (variantId, altText, factionId) {
+      var imgUrl = BB.ShipArt.getImageUrl(variantId);
+      if (imgUrl) {
+        return '<img class="dossier-showcase-img" src="' + imgUrl + '" alt="' + (altText || variantId) + '">';
+      }
+      var v = BB.getVariant(variantId);
+      var classId = v ? v.classId : 'BB';
+      var clsDef = BB.CLASSES[classId] || { length: 5.0, sections: 3 };
+      var accent = resolveAccent(v, factionId);
+      var body = (PROFILES[classId] || PROFILES.BB)(variantId, accent);
+      var secCount = (clsDef.sectionSpecs && clsDef.sectionSpecs.length) || clsDef.sections || 3;
+      var secMarks = '';
+      for (var i = 1; i < secCount; i++) {
+        var xDiv = 14 + (132 / secCount) * i;
+        secMarks += '<line x1="' + xDiv.toFixed(1) + '" y1="10" x2="' + xDiv.toFixed(1) + '" y2="46" stroke="rgba(255,255,255,0.16)" stroke-dasharray="2 2"/>';
+      }
+      return '<svg class="dossier-showcase-svg" viewBox="0 0 160 56" xmlns="http://www.w3.org/2000/svg" aria-label="' + (altText || variantId) + '">' +
+        '<defs>' +
+          '<radialGradient id="dshGlow" cx="50%" cy="55%" r="55%"><stop offset="0%" stop-color="' + accent + '" stop-opacity="0.16"/><stop offset="100%" stop-color="#04080d" stop-opacity="0"/></radialGradient>' +
+        '</defs>' +
+        '<rect x="0.5" y="0.5" width="159" height="55" fill="#050b12" stroke="rgba(136,255,238,0.28)"/>' +
+        '<rect x="1" y="1" width="158" height="54" fill="url(#dshGlow)"/>' +
+        '<path d="M20 0 V56 M40 0 V56 M60 0 V56 M80 0 V56 M100 0 V56 M120 0 V56 M140 0 V56 M0 14 H160 M0 28 H160 M0 42 H160" stroke="rgba(136,255,238,0.06)" stroke-width="0.6"/>' +
+        secMarks +
+        '<g transform="translate(0, 4)">' + body + '</g>' +
+        '<text x="6" y="10" fill="rgba(136,255,238,0.62)" font-family="monospace" font-size="4.4">CLASS // ' + classId + ' · ' + secCount + ' COMPARTMENTS</text>' +
+        '<text x="154" y="10" text-anchor="end" fill="' + accent + '" font-family="monospace" font-size="4.4">' + ((v && v.faction) || 'UFN') + '</text>' +
       '</svg>';
     }
   };

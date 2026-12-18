@@ -1,7 +1,7 @@
 (function (BB) {
   'use strict';
 
-  BB.VERSION = '0.2.5-milestone2.5-combat-ops-overhaul';
+  BB.VERSION = '0.3.0-factions-menu-ultra';
   BB.MAP_SIZE = 160;          // 160x160 tactical theater (80 km x 80 km)
   BB.UNIT_METERS = 500;       // 500 m per unit
   BB.LOS_BLOCK_HEIGHT = 0.38; // Terrain elevation >= 0.38 blocks direct cannon & radar LoS

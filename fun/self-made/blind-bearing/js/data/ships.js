@@ -469,11 +469,76 @@
   };
 
   BB.getVariant = function (variantId) {
+    if (BB.FACTION_VARIANTS && BB.FACTION_VARIANTS[variantId]) {
+      return BB.FACTION_VARIANTS[variantId];
+    }
+    var mappedId = BB.LEGACY_VARIANT_ALIAS && BB.LEGACY_VARIANT_ALIAS[variantId];
+    if (mappedId && BB.FACTION_VARIANTS && BB.FACTION_VARIANTS[mappedId]) {
+      return BB.FACTION_VARIANTS[mappedId];
+    }
     for (var i = 0; i < BB.CLASS_ORDER.length; i++) {
       var cls = BB.CLASSES[BB.CLASS_ORDER[i]];
       if (cls.variants[variantId]) return cls.variants[variantId];
     }
-    return BB.CLASSES.BB.variants.DREADNOUGHT_BB;
+    return (BB.FACTION_VARIANTS && BB.FACTION_VARIANTS.UFN_DREADNOUGHT_BB) || BB.CLASSES.BB.variants.DREADNOUGHT_BB;
+  };
+
+  BB.getFactionVariants = function (factionId) {
+    var fid = (factionId === 'CRN') ? 'CRN' : 'UFN';
+    var out = [];
+    if (!BB.FACTION_VARIANTS) {
+      for (var c = 0; c < BB.CLASS_ORDER.length; c++) {
+        var cls = BB.CLASSES[BB.CLASS_ORDER[c]];
+        var vk = Object.keys(cls.variants);
+        for (var j = 0; j < vk.length; j++) out.push(cls.variants[vk[j]]);
+      }
+      return out;
+    }
+    var allKeys = Object.keys(BB.FACTION_VARIANTS);
+    for (var ci = 0; ci < BB.CLASS_ORDER.length; ci++) {
+      var cid = BB.CLASS_ORDER[ci];
+      for (var k = 0; k < allKeys.length; k++) {
+        var v = BB.FACTION_VARIANTS[allKeys[k]];
+        if (v.faction === fid && v.classId === cid) out.push(v);
+      }
+    }
+    return out;
+  };
+
+  BB.getVariantStats = function (variantId) {
+    var v = BB.getVariant(variantId);
+    var cls = BB.CLASSES[v.classId];
+    var totalHp = Math.round(v.baseSecHp * cls.sectionSpecs.length);
+    var maxWpnRange = 0;
+    var alphaDamage = 0;
+    var isMapWide = false;
+    for (var i = 0; i < v.weapons.length; i++) {
+      var wDef = BB.WEAPONS[v.weapons[i]];
+      if (!wDef) continue;
+      if (wDef.tier === BB.WEAPON_TIERS.MAP_WIDE) isMapWide = true;
+      var effR = wDef.range;
+      if (wDef.id === 'HEAVY_BROADSIDE' || wDef.id === 'NAVAL_CANNON') effR += (v.artilleryRangeBonus || 0);
+      if (wDef.id === 'CARRIER_AIR' || wDef.id === 'CARRIER_CAP') effR += (v.airRangeBonus || 0);
+      if (effR > maxWpnRange && !wDef.isCap) maxWpnRange = effR;
+      if (wDef.sectionDamage > alphaDamage) alphaDamage = wDef.sectionDamage;
+    }
+    var armor = v.armor !== undefined ? v.armor : Math.min(96, Math.round((v.baseSecHp / 122) * 95));
+    var stealthPct = Math.round(BB.clamp((1.4 - (v.signature || 1.0)) * 90, 8, 98));
+    return {
+      totalHp: totalHp,
+      compartments: cls.sectionSpecs.length,
+      armor: armor,
+      speed: v.speed,
+      radarRange: v.radarRange,
+      radarArcDeg: v.radarArcDeg,
+      sonarRange: v.sonarRange,
+      visualRange: v.visualRange,
+      maxWeaponRange: maxWpnRange,
+      isMapWide: isMapWide,
+      alphaDamage: alphaDamage,
+      stealthPct: stealthPct,
+      aegisRadius: v.aegisRadius || 0
+    };
   };
 
   BB.buildSectionsForVariant = function (variantId) {
