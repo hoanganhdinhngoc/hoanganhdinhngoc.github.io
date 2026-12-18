@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BLIND BEARING — 3D ASCII Naval Model Studio</title>
+  <title>BLIND BEARING — 3D ASCII Model Studio</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="viewer/style.css">
 </head>
@@ -21,11 +21,16 @@
         <button data-cam="TACTICAL" data-i18n="cam_tact">Tactical</button>
         <button data-cam="SIDE" data-i18n="cam_side">Side</button>
         <button data-cam="TOP" data-i18n="cam_top">Top</button>
-        <button data-cam="BOW" data-i18n="cam_bow">Bow</button>
+        <button data-cam="BOW" data-i18n="cam_bow">Front</button>
         <button data-cam="RESET" class="primary" data-i18n="cam_reset">Reset</button>
       </div>
       <div class="tb-right">
-        <button id="btn-lang" class="primary">VI / EN</button>
+        <label for="sel-lang" class="lang-lbl" data-i18n="lbl_lang">Language</label>
+        <select id="sel-lang" class="lang-select" aria-label="Language">
+          <option value="en">English</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="zh-CN">简体中文</option>
+        </select>
       </div>
     </header>
 
@@ -51,7 +56,7 @@
         <section class="panel-sec">
           <div class="sec-head" data-i18n="sec_telem">MODEL TELEMETRY</div>
           <div class="telem-grid">
-            <span class="telem-k" data-i18n="lbl_arch">Archetype</span><span id="val-arch" class="telem-v">--</span>
+            <span class="telem-k" data-i18n="lbl_arch">Type</span><span id="val-arch" class="telem-v">--</span>
             <span class="telem-k" data-i18n="lbl_tris">Triangles</span><span id="val-tris" class="telem-v">0</span>
             <span class="telem-k" data-i18n="lbl_verts">Vertices</span><span id="val-verts" class="telem-v">0</span>
             <span class="telem-k" data-i18n="lbl_dims">Raw (X·Y·Z)</span><span id="val-dims" class="telem-v">--</span>
@@ -59,7 +64,7 @@
           </div>
         </section>
 
-        <section class="panel-sec" style="flex:1; min-height:110px;">
+        <section class="panel-sec" style="flex:1; min-height:105px;">
           <div class="sec-head">
             <span data-i18n="sec_nodes">MESH NODES</span>
             <span id="node-count-lbl">0</span>
@@ -76,20 +81,92 @@
           <span id="hud-fps-pill" class="hud-pill">60 FPS</span>
         </div>
         <div id="hud-bottom" data-i18n="hint_controls">
-          Left-Drag: Orbit 360° · Right-Drag / Shift-Drag: Pan · Wheel: Zoom · Hover Sea: Cursor Aim
+          Left-Drag: Orbit 360° · Right-Drag: Pan · Wheel: Zoom · Arrow Keys: Pitch &amp; Turn Model
         </div>
         <div id="drop-overlay" data-i18n="drop_prompt">DROP .GLB / .GPB / .GLTF / .OBJ / .STL / .PLY HERE</div>
         <div id="error-banner"></div>
       </section>
 
-      <!-- RIGHT: MOVABLE SHIP COMPONENTS & ASCII CONTROLS -->
+      <!-- RIGHT: CONTEXT-AWARE COMPONENTS, CAMERA & ASCII CONTROLS -->
       <aside id="right-panel" class="side-panel">
-        <!-- 1. RADAR TOWER -->
+        <!-- CAMERA & MODEL PAD (ALWAYS VISIBLE) -->
         <section class="panel-sec">
-          <div class="sec-head" data-i18n="sec_radar">1. RADAR TOWER</div>
+          <div class="sec-head">
+            <span data-i18n="sec_cam_pad">CAMERA &amp; MODEL ORIENTATION</span>
+            <span id="val-model-orient" class="mi-meta">0° · 0°</span>
+          </div>
           <div class="btn-row">
-            <button data-radar="OFF">OFF</button>
-            <button data-radar="SPIN" class="active">SPIN</button>
+            <button data-hold="ZOOM_IN" class="primary" data-i18n="btn_zoom_in">Zoom +</button>
+            <button data-hold="ZOOM_OUT" class="primary" data-i18n="btn_zoom_out">Zoom -</button>
+            <button data-hold="CAM_LEFT">Cam ↶</button>
+            <button data-hold="CAM_RIGHT">Cam ↷</button>
+          </div>
+          <div class="btn-row">
+            <button data-hold="CAM_UP">Cam ▲</button>
+            <button data-hold="CAM_DOWN">Cam ▼</button>
+            <button data-cam="RESET" data-i18n="btn_cam_reset">Reset Cam</button>
+          </div>
+          <div class="btn-row">
+            <button data-hold="PITCH_UP" data-i18n="btn_nose_up">Nose ↑</button>
+            <button data-hold="PITCH_DOWN" data-i18n="btn_nose_down">Nose ↓</button>
+            <button data-hold="YAW_LEFT" data-i18n="btn_turn_left">Turn ←</button>
+            <button data-hold="YAW_RIGHT" data-i18n="btn_turn_right">Turn →</button>
+          </div>
+          <div class="btn-row">
+            <button id="btn-rot90">+90°</button>
+            <button id="btn-flip180">Flip 180°</button>
+            <button id="btn-level-model" data-i18n="btn_level">Level Model</button>
+          </div>
+        </section>
+
+        <!-- AIRCRAFT SYSTEMS (SHOWN FOR PROP_AIRCRAFT & FIGHTER_JET) -->
+        <section id="sec-aircraft" class="panel-sec hidden">
+          <div class="sec-head" data-i18n="sec_aircraft">AIRCRAFT SYSTEMS</div>
+          <div id="grp-prop">
+            <div class="sub-lbl" data-i18n="lbl_propellers">Propeller Rotation</div>
+            <div class="btn-row">
+              <button data-prop="OFF">OFF</button>
+              <button data-prop="IDLE">IDLE</button>
+              <button data-prop="CRUISE" class="active">CRUISE</button>
+              <button data-prop="FULL">FULL</button>
+            </div>
+            <div class="ctrl-line">
+              <span data-i18n="lbl_prop_rpm">Prop RPM</span>
+              <input id="rng-prop-rpm" type="range" min="0.2" max="2.0" step="0.1" value="1.0">
+              <span id="val-prop-rpm">1.0x</span>
+            </div>
+          </div>
+          <div id="grp-flame">
+            <div class="sub-lbl" data-i18n="lbl_afterburner">Jet Afterburner Flame</div>
+            <div class="btn-row">
+              <button data-flame="OFF">OFF</button>
+              <button data-flame="CRUISE">CRUISE</button>
+              <button data-flame="AFTERBURNER" class="active" data-i18n="btn_burner">AFTERBURNER</button>
+            </div>
+            <div class="ctrl-line">
+              <span data-i18n="lbl_flame_pow">Flame Power</span>
+              <input id="rng-flame" type="range" min="0.3" max="2.0" step="0.1" value="1.0">
+              <span id="val-flame">1.0x</span>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; gap:6px;">
+            <label class="check-line">
+              <input id="chk-wing-trails" type="checkbox" checked>
+              <span data-i18n="chk_trails">Wingtip Trails</span>
+            </label>
+            <label class="check-line">
+              <input id="chk-flight-bob" type="checkbox" checked>
+              <span data-i18n="chk_bob">Flight Motion</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- SHIP-ONLY SECTIONS (DEFAULT OFF, HIDDEN WHEN AIRCRAFT IS LOADED) -->
+        <section id="sec-radar" class="panel-sec ship-only">
+          <div class="sec-head" data-i18n="sec_radar">RADAR TOWER (OPTIONAL)</div>
+          <div class="btn-row">
+            <button data-radar="OFF" class="active">OFF</button>
+            <button data-radar="SPIN">SPIN</button>
             <button data-radar="CURSOR" data-i18n="btn_cursor">CURSOR</button>
           </div>
           <div class="ctrl-line">
@@ -98,14 +175,13 @@
             <span id="val-radar">0°</span>
           </div>
           <label class="check-line">
-            <input id="chk-radar-cone" type="checkbox" checked>
+            <input id="chk-radar-cone" type="checkbox">
             <span data-i18n="chk_cone">Show Radar Sweep Cone</span>
           </label>
         </section>
 
-        <!-- 2. NAVAL TURRETS -->
-        <section class="panel-sec">
-          <div class="sec-head" data-i18n="sec_turret">2. TURRETS &amp; GUNNERY</div>
+        <section id="sec-turret" class="panel-sec ship-only">
+          <div class="sec-head" data-i18n="sec_turret">TURRETS &amp; GUNNERY (OPTIONAL)</div>
           <div class="btn-row">
             <button data-turret="OFF" class="active">OFF</button>
             <button data-turret="SWEEP">SWEEP</button>
@@ -119,9 +195,8 @@
           <button id="btn-fire-salvo" class="fire-btn" data-i18n="btn_fire">Fire Broadside Salvo</button>
         </section>
 
-        <!-- 3. TORPEDOES & SUBSURFACE -->
-        <section class="panel-sec">
-          <div class="sec-head" data-i18n="sec_torp">3. TORPEDOES &amp; SUBSURFACE</div>
+        <section id="sec-torpedo" class="panel-sec ship-only">
+          <div class="sec-head" data-i18n="sec_torp">TORPEDOES &amp; SUBSURFACE</div>
           <div class="btn-row">
             <button id="btn-launch-torp" class="torp-btn" data-i18n="btn_torp">Launch Torpedo</button>
           </div>
@@ -137,12 +212,11 @@
           </div>
         </section>
 
-        <!-- 4. CARRIER AIRCRAFT OPS -->
-        <section class="panel-sec">
-          <div class="sec-head" data-i18n="sec_air">4. CARRIER AIR WING</div>
+        <section id="sec-carrier-air" class="panel-sec ship-only">
+          <div class="sec-head" data-i18n="sec_air">CARRIER AIR WING</div>
           <label class="check-line">
             <input id="chk-deck-jets" type="checkbox">
-            <span data-i18n="chk_jets">Show Carrier Jets</span>
+            <span data-i18n="chk_jets">Show Off-Runway Fighters</span>
           </label>
           <div class="btn-row">
             <button data-air="PARKED" class="active" data-i18n="air_parked">Parked</button>
@@ -153,9 +227,9 @@
           <button id="btn-air-pause" data-i18n="air_pause">Pause Animation</button>
         </section>
 
-        <!-- 5. ASCII RENDER & ALIGNMENT -->
+        <!-- ASCII STYLE & HEIGHT ALIGNMENT (ALWAYS VISIBLE) -->
         <section class="panel-sec">
-          <div class="sec-head" data-i18n="sec_ascii">5. ASCII STYLE &amp; ALIGNMENT</div>
+          <div class="sec-head" data-i18n="sec_ascii">ASCII RENDER &amp; HEIGHT</div>
           <div class="btn-row">
             <button data-rmode="ASCII_COLOR" class="active">ASCII Color</button>
             <button data-rmode="ASCII_MONO">ASCII B&amp;W</button>
@@ -168,9 +242,7 @@
             <button data-dens="COARSE">COARSE</button>
           </div>
           <div class="btn-row">
-            <button id="btn-normals" data-i18n="btn_normals">Normals: Smooth</button>
-            <button id="btn-rot90">+90°</button>
-            <button id="btn-flip180">Flip 180°</button>
+            <button id="btn-normals">Normals: Smooth</button>
           </div>
           <div class="ctrl-line">
             <span data-i18n="lbl_deck_y">Deck Y</span>

@@ -413,6 +413,11 @@
 
     this.shipPartCache = {};
     this.sharedMeshes = {};
+    this.carrierFighterLoaded = false;
+    this.fighterExhausts = [
+      { x: -0.32, y: 0.055, z: 0.045 },
+      { x: -0.32, y: 0.055, z: -0.045 }
+    ];
     this.islandMeshes = [];
     this.weatherMeshes = { fog: null, storm: null };
     this.lineBuffers = {
@@ -510,7 +515,38 @@
     this.sharedMeshes.torpedo = this.uploadMesh(BB.MeshLibrary.buildTorpedoMesh());
     this.sharedMeshes.rocket = this.uploadMesh(BB.MeshLibrary.buildRocketMesh());
     this.sharedMeshes.aircraft = this.uploadMesh(BB.MeshLibrary.buildAircraftMesh());
+    this.sharedMeshes.afterburner = this.uploadMesh(BB.MeshLibrary.buildJetAfterburnerMesh());
     this.sharedMeshes.bomb = this.uploadMesh(BB.MeshLibrary.buildBombMesh());
+    this.loadManifestAssets();
+  };
+
+  BB.WebGLAsciiRenderer.prototype.loadManifestAssets = function () {
+    var self = this;
+    if (typeof fetch !== 'function' || typeof location === 'undefined' || !/^https?:$/i.test(location.protocol)) return;
+    var models = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.models && BB.ASSET_MANIFEST.models.aircraft;
+    var url = models && (models.CARRIER_FIGHTER || models.CARRIER_PLANE);
+    if (!url || !BB.GLBLoader || !BB.GLBLoader.parseGLB) return;
+
+    fetch(url)
+      .then(function (res) { return res.ok ? res.arrayBuffer() : null; })
+      .then(function (buf) {
+        if (!buf || !self.gl) return;
+        var parsed = BB.GLBLoader.parseGLB(buf, {
+          targetSize: 0.82,
+          matBank: 0.08,
+          accent: 0.96,
+          isAircraft: true,
+          autoAlignForwardX: true
+        });
+        if (!parsed || !parsed.vertices || parsed.vertices.length === 0) return;
+        self.deleteMesh(self.sharedMeshes.aircraft);
+        self.sharedMeshes.aircraft = self.uploadMesh(parsed.vertices);
+        if (parsed.exhaustAnchors && parsed.exhaustAnchors.length) {
+          self.fighterExhausts = parsed.exhaustAnchors;
+        }
+        self.carrierFighterLoaded = true;
+      })
+      .catch(function () { /* keep proportional procedural fallback when offline or blocked */ });
   };
 
   BB.WebGLAsciiRenderer.prototype.setCustomShipMesh = function (classId, float32) {
@@ -973,6 +1009,16 @@
     }
 
     // 4. Surviving Friendly & Visible Enemy Warships (Half-Submerged Surface vs -2.2 Subsurface Layer!)
+    var nowMs = performance.now();
+    var busyCarrierIds = {};
+    for (var bmi = 0; bmi < this.activeAirMissions.length; bmi++) {
+      var bam = this.activeAirMissions[bmi];
+      if (!bam || !bam.carrierId) continue;
+      if (nowMs >= bam.startTime && nowMs <= bam.startTime + bam.durationMs) {
+        busyCarrierIds[bam.carrierId] = true;
+      }
+    }
+
     var selId = uiContext && uiContext.selectedShipId;
     var shipKeys = Object.keys(sanitizedState.ships);
     for (var si = 0; si < shipKeys.length; si++) {
@@ -1025,6 +1071,19 @@
         var rd = parts.radarDish;
         var rWorld = M.mat4Multiply(hullMat, M.mat4Multiply(M.mat4Translate(ident, rd.ox, rd.oy, rd.oz), M.mat4RotateY(BB.angleDiff(syaw, srYaw))));
         this.drawMesh(gl, loc, rd.meshItem, rWorld, viewMat, projMat, depthNear, depthSpan, shipObjId, baseColor, secFlag(rd.secIdx));
+
+        // Idle Carrier Jets parked strictly off-runway on port apron; 100% hidden when flight ops are active!
+        if (s.classId === 'CV' && !busyCarrierIds[s.id] && this.sharedMeshes.aircraft && this.sharedMeshes.aircraft.buf) {
+          var parkedSpots = [
+            { x:  1.15, z: -0.34, yaw:  0.22 },
+            { x: -1.18, z: -0.34, yaw: -0.20 }
+          ];
+          for (var pki = 0; pki < parkedSpots.length; pki++) {
+            var sp = parkedSpots[pki];
+            var apMat = M.mat4Multiply(hullMat, M.mat4FromPosYawPitchRoll(sp.x, 0.45, sp.z, sp.yaw, 0, 0, 1.0));
+            this.drawMesh(gl, loc, this.sharedMeshes.aircraft, apMat, viewMat, projMat, depthNear, depthSpan, shipObjId, 0.82, isEnemy ? 0.74 : (isSel ? 0.94 : 0.70));
+          }
+        }
       }
 
       for (var sk = 0; sk < s.sections.length; sk++) {
@@ -1038,7 +1097,6 @@
     }
 
     // 5. Distinct Live 3D Projectiles (Shells, Cruise Missiles, Underwater Torpedoes, ASW Rockets)
-    var nowMs = performance.now();
     for (var pi = 0; pi < this.activeProjectiles.length; pi++) {
       var pj = this.activeProjectiles[pi];
       if (nowMs < pj.startTime) continue;
@@ -1056,7 +1114,21 @@
       this.drawMesh(gl, loc, meshItem, pMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, pBank, 0.94);
     }
 
-    // 6. Live Multi-Stage Carrier Air Wing Squadrons (Takeoff -> Dogfight -> Dive Bomb -> RTB)
+    // 6. Live Multi-Stage Carrier Air Wing Squadrons (Catapult Launch -> Dogfight -> Dive Bomb -> Clear-Runway RTB)
+    var self = this;
+    var jetScale = Math.max(0.85, dynScale);
+    var drawJetFlames = function (jetMat, seed, power) {
+      if (!self.sharedMeshes.afterburner || !self.sharedMeshes.afterburner.buf || power <= 0.05) return;
+      for (var ei = 0; ei < self.fighterExhausts.length; ei++) {
+        var ez = self.fighterExhausts[ei];
+        var flk = (0.85 + 0.30 * Math.sin(timeSec * 38.0 + seed * 2.3 + ei)) * power;
+        var fMat = M.mat4Multiply(jetMat, M.mat4Translate(ident, ez.x, ez.y, ez.z));
+        // Scale flame length along -X cleanly without skewing nozzle attachment
+        fMat[0] *= flk; fMat[1] *= flk; fMat[2] *= flk;
+        self.drawMesh(gl, loc, self.sharedMeshes.afterburner, fMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.88, 1.0);
+      }
+    };
+
     for (var ai = 0; ai < this.activeAirMissions.length; ai++) {
       var am = this.activeAirMissions[ai];
       var prog = BB.clamp((nowMs - am.startTime) / am.durationMs, 0, 1);
@@ -1064,61 +1136,108 @@
 
       // Keep carrier deck updated if ship still alive
       var carShip = am.carrierId && sanitizedState.ships[am.carrierId];
-      var curCx = carShip ? carShip.x : am.cx;
-      var curCz = carShip ? carShip.z : am.cz;
+      var carVis = carShip && this.shipVisuals[carShip.id];
+      var curCx = carVis ? carVis.x : (carShip ? carShip.x : am.cx);
+      var curCz = carVis ? carVis.z : (carShip ? carShip.z : am.cz);
+      var curHeading = carVis ? carVis.yaw : (carShip ? carShip.heading : am.carrierHeading);
+      var cosH = Math.cos(curHeading), sinH = Math.sin(curHeading);
       var aimAng = Math.atan2(am.tz - curCz, am.tx - curCx);
+      var targetDist = Math.max(1.0, BB.dist(curCx, curCz, am.tx, am.tz));
+      var bowX = Math.min(2.15 * dynScale, targetDist * 0.45);
+      var climbDist = Math.min(3.2, Math.max(0.8, targetDist * 0.35));
 
       for (var wIdx = 0; wIdx < 3; wIdx++) {
-        var stagger = wIdx * 0.04;
-        var p = BB.clamp((prog - stagger) / (1.0 - 0.08), 0, 1);
-        var x = curCx, y = 0.52, z = curCz, yaw = am.carrierHeading, pitch = 0, bank = 0;
+        var stagger = wIdx * 0.09;
+        var activeSpan = 1.0 - 0.18;
+        if (prog < stagger || prog > stagger + activeSpan) continue;
+        var p = (prog - stagger) / activeSpan;
+        var x = curCx, y = 0.45, z = curCz, yaw = curHeading, pitch = 0, bank = 0, flamePow = 1.0;
         var latOff = (wIdx - 1) * 1.4;
         var pxPerp = -Math.sin(aimAng), pzPerp = Math.cos(aimAng);
 
         if (am.isCap) {
-          if (p < 0.25) {
-            var u = p / 0.25;
-            x = curCx + Math.cos(am.carrierHeading) * u * 3.5;
-            z = curCz + Math.sin(am.carrierHeading) * u * 3.5;
-            y = 0.52 + u * 3.2;
-            yaw = am.carrierHeading + BB.angleDiff(am.carrierHeading, aimAng) * u;
-            pitch = 0.42;
+          if (p < 0.28) {
+            var uCap = p / 0.28;
+            if (uCap < 0.42) {
+              var rollT = uCap / 0.42;
+              var deckX = -1.55 + rollT * (1.55 + bowX);
+              var deckZ = 0.02 * dynScale;
+              x = curCx + cosH * deckX - sinH * deckZ;
+              z = curCz + sinH * deckX + cosH * deckZ;
+              y = 0.45 * dynScale + rollT * 0.02;
+              yaw = curHeading;
+              pitch = rollT * 0.08;
+              flamePow = 1.25;
+            } else {
+              var climbT = (uCap - 0.42) / 0.58;
+              var distOut = bowX + climbT * climbDist;
+              var deckZ2 = 0.02 * dynScale * (1 - climbT);
+              x = curCx + cosH * distOut - sinH * deckZ2 + pxPerp * latOff * climbT;
+              z = curCz + sinH * distOut + cosH * deckZ2 + pzPerp * latOff * climbT;
+              y = 0.47 * dynScale + climbT * 3.4;
+              yaw = curHeading + BB.angleDiff(curHeading, aimAng) * climbT;
+              pitch = 0.42;
+              bank = BB.clamp(BB.angleDiff(curHeading, aimAng) * 0.35, -0.45, 0.45) * (1 - climbT * 0.5);
+              flamePow = 1.15;
+            }
           } else {
-            var u2 = (p - 0.25) / 0.75;
-            x = curCx + (am.tx - curCx) * u2 + pxPerp * latOff;
-            z = curCz + (am.tz - curCz) * u2 + pzPerp * latOff;
-            y = 3.7 + Math.sin(u2 * Math.PI) * 0.5;
+            var u2 = (p - 0.28) / 0.72;
+            var startX = curCx + cosH * (bowX + climbDist) + pxPerp * latOff;
+            var startZ = curCz + sinH * (bowX + climbDist) + pzPerp * latOff;
+            x = startX + (am.tx + pxPerp * latOff - startX) * u2;
+            z = startZ + (am.tz + pzPerp * latOff - startZ) * u2;
+            y = 3.8 + Math.sin(u2 * Math.PI) * 0.4;
             yaw = aimAng;
-            bank = (wIdx - 1) * 0.18;
+            bank = (wIdx - 1) * 0.16;
+            flamePow = 0.90;
           }
         } else {
-          if (p < 0.14) {
-            var u0 = p / 0.14;
-            x = curCx + Math.cos(am.carrierHeading) * u0 * 3.2;
-            z = curCz + Math.sin(am.carrierHeading) * u0 * 3.2;
-            y = 0.52 + u0 * 3.8;
-            yaw = am.carrierHeading + BB.angleDiff(am.carrierHeading, aimAng) * u0;
-            pitch = 0.48;
-          } else if (p < 0.36) {
-            var u1 = (p - 0.14) / 0.22;
-            x = curCx + (am.tx - curCx) * u1 + pxPerp * latOff;
-            z = curCz + (am.tz - curCz) * u1 + pzPerp * latOff;
+          if (p < 0.18) {
+            var u0 = p / 0.18;
+            if (u0 < 0.42) {
+              var catT = u0 / 0.42;
+              var dX = -1.55 + catT * (1.55 + bowX);
+              var dZ = 0.02 * dynScale;
+              x = curCx + cosH * dX - sinH * dZ;
+              z = curCz + sinH * dX + cosH * dZ;
+              y = 0.45 * dynScale + catT * 0.02;
+              yaw = curHeading;
+              pitch = catT * 0.09;
+              flamePow = 1.30;
+            } else {
+              var clT = (u0 - 0.42) / 0.58;
+              var launchDist = bowX + clT * climbDist;
+              x = curCx + cosH * launchDist + pxPerp * latOff * clT;
+              z = curCz + sinH * launchDist + pzPerp * latOff * clT;
+              y = 0.47 * dynScale + clT * 3.9;
+              yaw = curHeading + BB.angleDiff(curHeading, aimAng) * clT;
+              pitch = 0.46;
+              bank = BB.clamp(BB.angleDiff(curHeading, aimAng) * 0.35, -0.45, 0.45) * (1 - clT * 0.5);
+              flamePow = 1.20;
+            }
+          } else if (p < 0.38) {
+            var u1 = (p - 0.18) / 0.20;
+            var sX = curCx + cosH * (bowX + climbDist) + pxPerp * latOff;
+            var sZ = curCz + sinH * (bowX + climbDist) + pzPerp * latOff;
+            x = sX + (am.tx + pxPerp * latOff - sX) * u1;
+            z = sZ + (am.tz + pzPerp * latOff - sZ) * u1;
             y = 4.3;
             yaw = aimAng;
-          } else if (p < 0.65) {
-            var u2b = (p - 0.36) / 0.29;
+            flamePow = 0.95;
+          } else if (p < 0.68) {
+            var u2b = (p - 0.38) / 0.30;
             var orbA = aimAng + u2b * Math.PI * 1.4 + wIdx * 2.1;
-            var orbR = 3.8;
+            var orbR = Math.min(3.8, Math.max(1.4, targetDist * 0.45));
             x = am.tx + Math.cos(orbA) * orbR;
             z = am.tz + Math.sin(orbA) * orbR;
             yaw = orbA + Math.PI * 0.5;
             bank = 0.45;
-            // Dive bombing dip at u2b ~ 0.65..0.90
+            flamePow = 1.05;
+            // Dive bombing dip at u2b ~ 0.55..1.00
             if (u2b > 0.55) {
               var dive = Math.sin(((u2b - 0.55) / 0.45) * Math.PI);
               y = 4.3 - dive * 2.1;
               pitch = u2b < 0.78 ? -0.45 : 0.35;
-              // Visible dropping 3D bomb heading straight to target!
               var bFrac = BB.clamp((u2b - 0.62) / 0.30, 0, 1);
               var bx = x + (am.tx - x) * bFrac;
               var bz = z + (am.tz - z) * bFrac;
@@ -1135,26 +1254,45 @@
               var ex = am.dogfight.capX + Math.cos(eOrbA) * 3.4;
               var ez = am.dogfight.capZ + Math.sin(eOrbA) * 3.4;
               slotCounter++;
-              var eMat = M.mat4FromPosYawPitchRoll(ex, 4.1, ez, eOrbA - Math.PI * 0.5, 0.1, -0.5, Math.max(0.8, dynScale * 0.95));
-              this.drawMesh(gl, loc, this.sharedMeshes.aircraft, eMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.06, 0.74);
+              var eMat = M.mat4FromPosYawPitchRoll(ex, 4.1, ez, eOrbA - Math.PI * 0.5, 0.1, -0.5, jetScale);
+              this.drawMesh(gl, loc, this.sharedMeshes.aircraft, eMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, 0.74);
+              drawJetFlames(eMat, wIdx + 7, 1.0);
               if (Math.sin(timeSec * 18 + wIdx * 2.5) > 0.2) {
                 am.tracers.push({ p0: [x, y, z], p1: [ex, 4.1, ez], col: [1.0, 0.85, 0.35, 0.9] });
               }
             }
           } else {
-            var u3 = (p - 0.65) / 0.35;
-            var rtbAng = Math.atan2(curCz - am.tz, curCx - am.tx);
-            x = am.tx + (curCx - am.tx) * u3 + pxPerp * latOff * (1 - u3);
-            z = am.tz + (curCz - am.tz) * u3 + pzPerp * latOff * (1 - u3);
-            y = 4.3 * (1 - u3) + 0.52 * u3;
-            yaw = rtbAng;
-            pitch = -0.30 * Math.sin(u3 * Math.PI);
+            var u3 = (p - 0.68) / 0.32;
+            var sternX = curCx - cosH * 3.6;
+            var sternZ = curCz - sinH * 3.6;
+            if (u3 < 0.72) {
+              var qApp = u3 / 0.72;
+              var rtbAng = Math.atan2(sternZ - am.tz, sternX - am.tx);
+              var rtbOff = Math.sin(qApp * Math.PI) * 2.6;
+              x = am.tx + (sternX - am.tx) * qApp + pxPerp * latOff * (1 - qApp) + sinH * rtbOff;
+              z = am.tz + (sternZ - am.tz) * qApp + pzPerp * latOff * (1 - qApp) - cosH * rtbOff;
+              y = 4.3 * (1 - qApp) + (0.62 * dynScale) * qApp;
+              yaw = qApp > 0.75 ? (rtbAng + BB.angleDiff(rtbAng, curHeading) * ((qApp - 0.75) / 0.25)) : rtbAng;
+              pitch = -0.22 * (1 - qApp);
+              flamePow = 0.65 * (1 - qApp * 0.4);
+            } else {
+              var qArr = (u3 - 0.72) / 0.28;
+              var landX = -2.1 + qArr * 2.0;
+              var landZ = 0.02 * dynScale;
+              x = curCx + cosH * landX * dynScale - sinH * landZ;
+              z = curCz + sinH * landX * dynScale + cosH * landZ;
+              y = (0.62 * (1 - qArr) + 0.45 * qArr) * dynScale;
+              yaw = curHeading;
+              pitch = 0.06 * (1 - qArr);
+              flamePow = 0.0; // idle thrust for arrested deck trap
+            }
           }
         }
 
         slotCounter++;
-        var plMat = M.mat4FromPosYawPitchRoll(x, y, z, yaw, pitch, bank, Math.max(0.85, dynScale * 0.95));
-        this.drawMesh(gl, loc, this.sharedMeshes.aircraft, plMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.06, 0.94);
+        var plMat = M.mat4FromPosYawPitchRoll(x, y, z, yaw, pitch, bank, jetScale);
+        this.drawMesh(gl, loc, this.sharedMeshes.aircraft, plMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, 0.94);
+        drawJetFlames(plMat, wIdx + ai * 3, flamePow);
       }
     }
 
@@ -1170,8 +1308,9 @@
         var cpx = cap.x + Math.cos(cAng) * cR;
         var cpz = cap.z + Math.sin(cAng) * cR;
         slotCounter++;
-        var capMat = M.mat4FromPosYawPitchRoll(cpx, 3.8 + cp * 0.15, cpz, cAng + Math.PI * 0.5, 0, 0.32, Math.max(0.8, dynScale * 0.85));
-        this.drawMesh(gl, loc, this.sharedMeshes.aircraft, capMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.06, capEnemy ? 0.74 : 0.94);
+        var capMat = M.mat4FromPosYawPitchRoll(cpx, 3.8 + cp * 0.15, cpz, cAng + Math.PI * 0.5, 0, 0.32, jetScale);
+        this.drawMesh(gl, loc, this.sharedMeshes.aircraft, capMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, capEnemy ? 0.74 : 0.94);
+        drawJetFlames(capMat, cp + czI * 5, 0.85);
       }
     }
 

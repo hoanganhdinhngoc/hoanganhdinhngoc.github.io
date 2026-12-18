@@ -306,9 +306,6 @@
             { x: 1.80, pts: hullCross(0.02, 0.36, 0.44, 0.65) }
           ], HULL, 0.85);
           secBuilders[1].addBox(1.35, 0.36, 0.04, 0.90, 0.08, 1.18, DECK, 0.96);
-          // 2 parked carrier planes
-          secBuilders[1].addBox(1.35, 0.45, -0.26, 0.34, 0.08, 0.10, DETAIL, 0.98, 0.3);
-          secBuilders[1].addBox(1.32, 0.47, -0.26, 0.14, 0.04, 0.38, DETAIL, 1.00, 0.3);
 
           // [2] ISLAND (0.0..+0.9) — Main Island Superstructure + Bridge + Stacked Aircraft
           secBuilders[2].addLoftX([
@@ -318,8 +315,6 @@
           secBuilders[2].addBox(0.45, 0.36, 0.05, 0.90, 0.08, 1.32, DECK, 0.96);
           secBuilders[2].addBox(0.32, 0.44, 0.44, 0.76, 0.42, 0.24, DETAIL, 1.00);
           secBuilders[2].addBox(0.38, 0.86, 0.44, 0.34, 0.22, 0.18, DETAIL, 1.00);
-          secBuilders[2].addBox(0.35, 0.45, -0.32, 0.34, 0.08, 0.10, DETAIL, 0.98, 0.2);
-          secBuilders[2].addBox(0.32, 0.47, -0.32, 0.14, 0.04, 0.38, DETAIL, 1.00, 0.2);
 
           // [3] REACTOR (-0.9..0.0)
           secBuilders[3].addLoftX([
@@ -335,8 +330,6 @@
             { x: -0.90, pts: hullCross(0.02, 0.36, 0.48, 0.72) }
           ], HULL, 0.85);
           secBuilders[4].addBox(-1.35, 0.36, 0.02, 0.90, 0.08, 1.18, DECK, 0.95);
-          secBuilders[4].addBox(-1.35, 0.45, -0.22, 0.34, 0.08, 0.10, DETAIL, 0.98, -0.2);
-          secBuilders[4].addBox(-1.37, 0.47, -0.22, 0.14, 0.04, 0.38, DETAIL, 1.00, -0.2);
 
           // [5] STERN_PROP (-2.7..-1.8)
           secBuilders[5].addLoftX([
@@ -579,22 +572,40 @@
       var mb = new MeshBuilder();
       var AIR = 0.82;
       var WING = 0.08;
-      // Sleek twin-engine swept-wing naval jet oriented along +X nose
+      // Sleek twin-engine swept-wing naval jet oriented along +X nose, scaled (~0.68u) to match fighter.glb
       mb.addLoftX([
-        { x: -0.58, pts: hullCross(-0.04, 0.10, 0.12, 0.8) },
-        { x:  0.08, pts: hullCross(-0.05, 0.12, 0.15, 0.8) },
-        { x:  0.55, pts: hullCross(-0.02, 0.09, 0.07, 0.7) },
-        { x:  0.82, pts: hullCross(0.01, 0.05, 0.015, 0.6) }
+        { x: -0.34, pts: hullCross(0.01, 0.08, 0.06, 0.8) },
+        { x:  0.04, pts: hullCross(0.00, 0.10, 0.075, 0.8) },
+        { x:  0.24, pts: hullCross(0.01, 0.07, 0.04, 0.7) },
+        { x:  0.34, pts: hullCross(0.02, 0.045, 0.01, 0.6) }
       ], AIR, 0.98);
       // Canopy
-      mb.addEllipsoid(0.36, 0.13, 0, 0.22, 0.06, 0.06, 4, 6, 0.26, 1.00);
-      // Swept Main Wings
-      mb.addBox(-0.06, 0.03, -0.44, 0.36, 0.03, 0.68, WING, 0.98, 0.32);
-      mb.addBox(-0.06, 0.03,  0.44, 0.36, 0.03, 0.68, WING, 0.98, -0.32);
-      // Horizontal & Vertical Stabilizers
-      mb.addBox(-0.46, 0.04, -0.20, 0.18, 0.025, 0.28, WING, 0.95, 0.25);
-      mb.addBox(-0.46, 0.04,  0.20, 0.18, 0.025, 0.28, WING, 0.95, -0.25);
-      mb.addBox(-0.45, 0.16, 0, 0.20, 0.24, 0.03, AIR, 1.00, 0, -0.25);
+      mb.addEllipsoid(0.14, 0.10, 0, 0.11, 0.032, 0.032, 4, 6, 0.26, 1.00);
+      // Swept Main Wings (~0.55u wingspan)
+      mb.addBox(-0.04, 0.045, -0.17, 0.18, 0.015, 0.24, WING, 0.98, 0.34);
+      mb.addBox(-0.04, 0.045,  0.17, 0.18, 0.015, 0.24, WING, 0.98, -0.34);
+      // Twin canted tails & horizontal stabilizers
+      mb.addBox(-0.26, 0.048, -0.09, 0.10, 0.014, 0.13, WING, 0.95, 0.28);
+      mb.addBox(-0.26, 0.048,  0.09, 0.10, 0.014, 0.13, WING, 0.95, -0.28);
+      mb.addBox(-0.25, 0.11, -0.06, 0.10, 0.11, 0.016, AIR, 1.00, 0, -0.22);
+      mb.addBox(-0.25, 0.11,  0.06, 0.10, 0.11, 0.016, AIR, 1.00, 0, -0.22);
+      return mb.toFloat32();
+    },
+
+    buildJetAfterburnerMesh: function () {
+      var mb = new MeshBuilder();
+      // Tapered hot core + outer plume oriented backward along -X from nozzle origin (0,0,0)
+      mb.addLoftX([
+        { x: -0.46, pts: hullCross(-0.002, 0.002, 0.002, 0.9) },
+        { x: -0.22, pts: hullCross(-0.018, 0.018, 0.018, 0.9) },
+        { x: -0.08, pts: hullCross(-0.026, 0.026, 0.026, 0.9) },
+        { x:  0.00, pts: hullCross(-0.016, 0.016, 0.016, 0.9) }
+      ], 0.88, 1.00);
+      mb.addLoftX([
+        { x: -0.26, pts: hullCross(-0.002, 0.002, 0.002, 0.9) },
+        { x: -0.09, pts: hullCross(-0.013, 0.013, 0.013, 0.9) },
+        { x:  0.00, pts: hullCross(-0.011, 0.011, 0.011, 0.9) }
+      ], 0.88, 1.00);
       return mb.toFloat32();
     },
 

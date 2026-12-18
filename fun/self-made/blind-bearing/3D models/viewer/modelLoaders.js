@@ -41,6 +41,8 @@
   function detectArchetype(filename) {
     var fn = (filename || '').toLowerCase();
     if (/carrier|cv/.test(fn)) return 'CARRIER';
+    if (/bomber|cargo-plane|prop|b-17|b-29|dauntless|mustang|spitfire/.test(fn)) return 'PROP_AIRCRAFT';
+    if (/fighter|jet|aircraft|plane|f-14|f-15|f-16|f-18|f-22|f-35/.test(fn)) return 'FIGHTER_JET';
     if (/sub|u-boat|ss/.test(fn)) return 'SUBMARINE';
     if (/landing|amphibious|lpd|lst|lhd/.test(fn)) return 'LANDING';
     if (/pirate|galleon|schooner|tall-ship|sail|frigate-sail/.test(fn)) return 'SAIL';
@@ -579,6 +581,51 @@
     throw new Error('Proprietary binary .gpb detected (not glTF/OBJ/STL/PLY). Please export/convert to .glb, .obj, .stl, or .ply.');
   }
 
+  function estimateAircraftAlignYaw(rawNodes) {
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (var n = 0; n < rawNodes.length; n++) {
+      var ts = rawNodes[n].tris;
+      for (var i = 0; i < ts.length; i++) {
+        var pts = [ts[i].p0, ts[i].p1, ts[i].p2];
+        for (var k = 0; k < 3; k++) {
+          var p = pts[k];
+          if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+          if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+          if (p[2] < minZ) minZ = p[2]; if (p[2] > maxZ) maxZ = p[2];
+        }
+      }
+    }
+    var midX = (minX + maxX) * 0.5, midZ = (minZ + maxZ) * 0.5;
+    var dx = Math.max(1e-5, maxX - minX), dz = Math.max(1e-5, maxZ - minZ);
+    var posXMaxY = -Infinity, negXMaxY = -Infinity, posXCnt = 0, negXCnt = 0;
+    var posZMaxY = -Infinity, negZMaxY = -Infinity, posZCnt = 0, negZCnt = 0;
+    var total = 0;
+    for (var n2 = 0; n2 < rawNodes.length; n2++) {
+      var ts2 = rawNodes[n2].tris;
+      for (var j = 0; j < ts2.length; j++) {
+        var pts2 = [ts2[j].p0, ts2[j].p1, ts2[j].p2];
+        for (var q = 0; q < 3; q++) {
+          var pt = pts2[q];
+          total++;
+          var nx = (pt[0] - midX) / (dx * 0.5);
+          var nz = (pt[2] - midZ) / (dz * 0.5);
+          if (nx > 0.35) { if (pt[1] > posXMaxY) posXMaxY = pt[1]; posXCnt++; }
+          else if (nx < -0.35) { if (pt[1] > negXMaxY) negXMaxY = pt[1]; negXCnt++; }
+          if (nz > 0.35) { if (pt[1] > posZMaxY) posZMaxY = pt[1]; posZCnt++; }
+          else if (nz < -0.35) { if (pt[1] > negZMaxY) negZMaxY = pt[1]; negZCnt++; }
+        }
+      }
+    }
+    var asymX = Math.abs(posXMaxY - negXMaxY) + Math.abs(posXCnt - negXCnt) / Math.max(1, total);
+    var asymZ = Math.abs(posZMaxY - negZMaxY) + Math.abs(posZCnt - negZCnt) / Math.max(1, total);
+    if (asymZ >= asymX) {
+      // Fuselage is along raw Z; put tall tail fin at -X and nose at +X
+      return (negZMaxY >= posZMaxY) ? (-Math.PI * 0.5) : (Math.PI * 0.5);
+    }
+    // Fuselage is already along raw X
+    return (posXMaxY > negXMaxY) ? Math.PI : 0;
+  }
+
   function estimateBowSignAfterRotY90(rawNodes) {
     // Check average lateral |X| width near the top/bottom ends of raw Z (which becomes +X after +90 deg rotY)
     var minZ = Infinity, maxZ = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -617,7 +664,145 @@
     return Math.PI * 0.5;
   }
 
+  function computeAircraftAnchors(nodes, bounds, archetype) {
+    var length = Math.max(0.5, bounds.max[0] - bounds.min[0]);
+    var height = Math.max(0.2, bounds.max[1] - bounds.min[1]);
+    var beam   = Math.max(0.2, bounds.max[2] - bounds.min[2]);
+    var halfB  = beam * 0.5;
+
+    var propAnchors = [];
+    var exhaustAnchors = [];
+
+    if (archetype === 'PROP_AIRCRAFT') {
+      var SLICES = 36;
+      var zMin = halfB * 0.12, zMax = halfB * 0.72;
+      var zSpan = Math.max(0.05, zMax - zMin);
+      var sliceMaxX = new Float32Array(SLICES);
+      for (var si = 0; si < SLICES; si++) sliceMaxX[si] = -Infinity;
+      var noseMaxX = -Infinity, noseSumY = 0, noseCnt = 0;
+
+      for (var ni = 0; ni < nodes.length; ni++) {
+        var sv = nodes[ni].smoothVerts;
+        for (var i = 0; i + 7 < sv.length; i += 8) {
+          var vx = sv[i], vy = sv[i + 1], vz = sv[i + 2];
+          if (Math.abs(vz) <= halfB * 0.08 && vx > bounds.max[0] - length * 0.12) {
+            if (vx > noseMaxX) noseMaxX = vx;
+            noseSumY += vy; noseCnt++;
+          }
+          if (vz >= zMin && vz <= zMax) {
+            var sl = Math.min(SLICES - 1, Math.floor(((vz - zMin) / zSpan) * SLICES));
+            if (vx > sliceMaxX[sl]) sliceMaxX[sl] = vx;
+          }
+        }
+      }
+
+      var sliceSumY = new Float32Array(SLICES);
+      var sliceCntY = new Float32Array(SLICES);
+      for (var ni2 = 0; ni2 < nodes.length; ni2++) {
+        var sv2 = nodes[ni2].smoothVerts;
+        for (var j = 0; j + 7 < sv2.length; j += 8) {
+          var px = sv2[j], py = sv2[j + 1], pz = sv2[j + 2];
+          if (pz >= zMin && pz <= zMax) {
+            var sl2 = Math.min(SLICES - 1, Math.floor(((pz - zMin) / zSpan) * SLICES));
+            if (px >= sliceMaxX[sl2] - 0.12) {
+              sliceSumY[sl2] += py;
+              sliceCntY[sl2]++;
+            }
+          }
+        }
+      }
+
+      var rawPeaks = [];
+      for (var s = 2; s < SLICES - 2; s++) {
+        var cur = sliceMaxX[s];
+        if (!Number.isFinite(cur)) continue;
+        var baseL = sliceMaxX[Math.max(0, s - 3)];
+        var baseR = sliceMaxX[Math.min(SLICES - 1, s + 3)];
+        if (!Number.isFinite(baseL) || !Number.isFinite(baseR)) continue;
+        if (cur >= sliceMaxX[s - 1] && cur >= sliceMaxX[s + 1] && cur > baseL + 0.04 && cur > baseR + 0.04) {
+          var cz = zMin + ((s + 0.5) / SLICES) * zSpan;
+          var cy = sliceCntY[s] > 0 ? (sliceSumY[s] / sliceCntY[s]) : height * 0.44;
+          if (!rawPeaks.length || (cz - rawPeaks[rawPeaks.length - 1].z) > 0.30) {
+            rawPeaks.push({ x: cur + 0.03, y: cy, z: cz, maxX: cur });
+          } else if (cur > rawPeaks[rawPeaks.length - 1].maxX) {
+            rawPeaks[rawPeaks.length - 1] = { x: cur + 0.03, y: cy, z: cz, maxX: cur };
+          }
+        }
+      }
+
+      for (var pk = 0; pk < rawPeaks.length; pk++) {
+        var pObj = rawPeaks[pk];
+        propAnchors.push({ x: pObj.x, y: pObj.y, z:  pObj.z, radius: 0.36 });
+        propAnchors.push({ x: pObj.x, y: pObj.y, z: -pObj.z, radius: 0.36 });
+      }
+      if (!propAnchors.length) {
+        propAnchors.push({
+          x: (Number.isFinite(noseMaxX) ? noseMaxX : bounds.max[0]) + 0.04,
+          y: noseCnt > 0 ? (noseSumY / noseCnt) : height * 0.45,
+          z: 0,
+          radius: 0.45
+        });
+      }
+    } else if (archetype === 'FIGHTER_JET') {
+      // Detect twin fuselage engine nozzles inside |z| <= 0.14*halfB & engine deck height (avoiding outer vertical tails)
+      var portMinX = Infinity, portSumY = 0, portSumZ = 0, portCnt = 0;
+      var stbdMinX = Infinity, stbdSumY = 0, stbdSumZ = 0, stbdCnt = 0;
+      var aftCut = bounds.min[0] + length * 0.20;
+      var yLowCut = height * 0.06, yHighCut = height * 0.46;
+
+      for (var fi = 0; fi < nodes.length; fi++) {
+        var fsv = nodes[fi].smoothVerts;
+        for (var k = 0; k + 7 < fsv.length; k += 8) {
+          var fx = fsv[k], fy = fsv[k + 1], fz = fsv[k + 2];
+          if (fx > aftCut || fy < yLowCut || fy > yHighCut) continue;
+          if (fz > 0.02 && fz <= halfB * 0.14 && fx < stbdMinX) stbdMinX = fx;
+          if (fz < -0.02 && fz >= -halfB * 0.14 && fx < portMinX) portMinX = fx;
+        }
+      }
+      for (var fi2 = 0; fi2 < nodes.length; fi2++) {
+        var fsv2 = nodes[fi2].smoothVerts;
+        for (var m = 0; m + 7 < fsv2.length; m += 8) {
+          var qx = fsv2[m], qy = fsv2[m + 1], qz = fsv2[m + 2];
+          if (qy < yLowCut || qy > yHighCut) continue;
+          if (qz > 0.02 && qz <= halfB * 0.14 && qx <= stbdMinX + 0.12) { stbdSumY += qy; stbdSumZ += qz; stbdCnt++; }
+          if (qz < -0.02 && qz >= -halfB * 0.14 && qx <= portMinX + 0.12) { portSumY += qy; portSumZ += qz; portCnt++; }
+        }
+      }
+
+      if (stbdCnt > 0 && portCnt > 0) {
+        var avgExX = Math.min(stbdMinX, portMinX) + 0.02;
+        var avgExY = ((stbdSumY / stbdCnt) + (portSumY / portCnt)) * 0.5;
+        var avgOffZ = ((stbdSumZ / stbdCnt) + Math.abs(portSumZ / portCnt)) * 0.5;
+        exhaustAnchors.push({ x: avgExX, y: avgExY, z:  avgOffZ });
+        exhaustAnchors.push({ x: avgExX, y: avgExY, z: -avgOffZ });
+      } else {
+        exhaustAnchors.push({ x: bounds.min[0] + 0.10, y: height * 0.34, z: 0 });
+      }
+    }
+
+    return {
+      deckY: height * 0.5,
+      bowDeckY: height * 0.5,
+      midDeckY: height * 0.5,
+      sternDeckY: height * 0.5,
+      waterlineY: height * 0.25,
+      hullLength: length,
+      hullBeam: beam,
+      hullHeight: height,
+      radarAnchor: null,
+      turretAnchors: [],
+      torpedoAnchors: [],
+      propAnchors: propAnchors,
+      exhaustAnchors: exhaustAnchors,
+      flightDeck: { minX: -1, maxX: 1, y: height * 0.5, centerZ: 0, width: beam, islandZ: 0 }
+    };
+  }
+
   function computeAnchors(nodes, bounds, archetype) {
+    if (archetype === 'PROP_AIRCRAFT' || archetype === 'FIGHTER_JET') {
+      return computeAircraftAnchors(nodes, bounds, archetype);
+    }
+
     var length = Math.max(0.5, bounds.max[0] - bounds.min[0]);
     var height = Math.max(0.2, bounds.max[1] - bounds.min[1]);
     var beam   = Math.max(0.2, bounds.max[2] - bounds.min[2]);
@@ -717,6 +902,8 @@
       radarAnchor: [radarX, radarY, radarZ],
       turretAnchors: turretAnchors,
       torpedoAnchors: torpedoAnchors,
+      propAnchors: [],
+      exhaustAnchors: [],
       flightDeck: {
         minX: -halfL * 0.78,
         maxX: halfL * 0.82,
@@ -751,7 +938,9 @@
     var cx = (minX + maxX) * 0.5;
     var cz = (minZ + maxZ) * 0.5;
 
-    var autoAlignYaw = (dz > dx * 1.15) ? estimateBowSignAfterRotY90(rawNodes) : 0;
+    var autoAlignYaw = (archetype === 'PROP_AIRCRAFT' || archetype === 'FIGHTER_JET')
+      ? estimateAircraftAlignYaw(rawNodes)
+      : ((dz > dx * 1.15) ? estimateBowSignAfterRotY90(rawNodes) : 0);
     var alignCos = Math.cos(-autoAlignYaw), alignSin = Math.sin(-autoAlignYaw);
 
     var nMinX = Infinity, nMinY = Infinity, nMinZ = Infinity;
