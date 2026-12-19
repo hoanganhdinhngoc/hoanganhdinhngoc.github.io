@@ -59,6 +59,7 @@
       else if (k === 'z') self.ui.onZoomCloseUp();
       else if (k === 'x') self.ui.onZoomStrategic();
       else if (k === 'v') self.ui.onToggleSpin360();
+      else if (k === 'f') self.ui.onToggleAnimSpeed();
       else if (k === 'g') self.ui.onToggleGrid();
       else if (k === 'r') self.ui.onResetFleetCam();
       else if (k === 'n') self.ui.onNewSeedMap();

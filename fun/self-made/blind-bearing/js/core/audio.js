@@ -17,7 +17,43 @@
   var activeBgmEl = null;
   var playlist = [];
   var trackIndex = 0;
+  var menuIntroPlayed = false;
+  var lastPlayedUrl = null;
   var unlockBound = false;
+
+  function shuffleArray(arr) {
+    var out = arr.slice();
+    for (var i = out.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
+    }
+    return out;
+  }
+
+  function buildPlaylistForMode(mode, isInitialMenu) {
+    var entry = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.bgm && BB.ASSET_MANIFEST.audio.bgm[mode];
+    var raw = [];
+    if (Array.isArray(entry)) raw = entry.slice();
+    else if (typeof entry === 'string' && entry) raw = [entry];
+    if (raw.length <= 1 || mode !== 'menu') return raw;
+
+    if (isInitialMenu) {
+      // Strictly keep index 0 ("Iron Radar.wav") first when the game opens, shuffle the rest!
+      var first = raw[0];
+      var rest = shuffleArray(raw.slice(1));
+      return [first].concat(rest);
+    }
+
+    var reshuffled = shuffleArray(raw);
+    if (lastPlayedUrl && reshuffled.length > 1 && reshuffled[0] === lastPlayedUrl) {
+      var swap = reshuffled[0];
+      reshuffled[0] = reshuffled[1];
+      reshuffled[1] = swap;
+    }
+    return reshuffled;
+  }
 
   try {
     if (typeof localStorage !== 'undefined') {
@@ -104,12 +140,26 @@
     }
   }
 
+  function advancePlaylistTrack() {
+    if (!playlist.length || currentBgmMode === 'none') return;
+    if (trackIndex + 1 >= playlist.length) {
+      if (currentBgmMode === 'menu' && playlist.length > 1) {
+        playlist = buildPlaylistForMode('menu', false);
+      }
+      startTrackAt(0);
+    } else {
+      startTrackAt(trackIndex + 1);
+    }
+  }
+
   function startTrackAt(idx) {
     stopCurrentBgmEl();
-    if (bgmMuted || currentBgmMode === 'none' || !playlist.length || typeof Audio === 'undefined') return;
+    if (!playlist.length || currentBgmMode === 'none') return;
     trackIndex = ((idx % playlist.length) + playlist.length) % playlist.length;
     var url = playlist[trackIndex];
     if (!url) return;
+    lastPlayedUrl = url;
+    if (bgmMuted || typeof Audio === 'undefined') return;
     bindAutoplayUnlock();
     try {
       var el = new Audio(encodeURI(url));
@@ -117,7 +167,7 @@
       el.loop = playlist.length === 1;
       el.addEventListener('ended', function () {
         if (!bgmMuted && currentBgmMode !== 'none' && playlist.length > 1) {
-          startTrackAt(trackIndex + 1);
+          advancePlaylistTrack();
         }
       });
       activeBgmEl = el;
@@ -131,6 +181,7 @@
     isMuted: function () { return muted; },
     isBgmMuted: function () { return bgmMuted; },
     getBgmMode: function () { return currentBgmMode; },
+    getBgmQueue: function () { return playlist.slice(); },
     getVolume: function () { return sfxVol; },
     getBgmVolume: function () { return bgmVol; },
     getSfxVolume: function () { return sfxVol; },
@@ -186,27 +237,37 @@
       if (bgmMuted) {
         stopCurrentBgmEl();
       } else {
-        BB.Audio.setBgmMode(currentBgmMode);
+        startTrackAt(trackIndex);
       }
       return bgmMuted;
     },
 
     setBgmMode: function (mode) {
       var nextMode = mode || 'none';
+      // Keep menu playlist uninterrupted when navigating MAIN_MENU -> FLEET_BUILDER -> DEPLOY
+      if (nextMode === 'menu' && currentBgmMode === 'menu' && playlist.length > 0) {
+        if (!bgmMuted && (!activeBgmEl || activeBgmEl.paused)) {
+          startTrackAt(trackIndex);
+        }
+        return;
+      }
       if (nextMode === currentBgmMode && activeBgmEl && !activeBgmEl.paused && !bgmMuted) return;
+
       currentBgmMode = nextMode;
       stopCurrentBgmEl();
       playlist = [];
-      if (bgmMuted || currentBgmMode === 'none') return;
-      var entry = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.bgm && BB.ASSET_MANIFEST.audio.bgm[currentBgmMode];
-      if (Array.isArray(entry)) playlist = entry.slice();
-      else if (typeof entry === 'string' && entry) playlist = [entry];
-      if (playlist.length) startTrackAt(trackIndex % playlist.length);
+      trackIndex = 0;
+      if (currentBgmMode === 'none') return;
+
+      var isInitialMenu = (currentBgmMode === 'menu' && !menuIntroPlayed);
+      playlist = buildPlaylistForMode(currentBgmMode, isInitialMenu);
+      if (isInitialMenu && playlist.length > 0) menuIntroPlayed = true;
+      if (playlist.length) startTrackAt(0);
     },
 
     nextBgmTrack: function () {
       if (!playlist.length || currentBgmMode === 'none') return;
-      startTrackAt(trackIndex + 1);
+      advancePlaylistTrack();
     },
 
     playClick: function () {

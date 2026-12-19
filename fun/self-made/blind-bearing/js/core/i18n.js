@@ -57,6 +57,9 @@
       btn_weather_off: 'WEATHER: OFF',
       btn_edge_on: 'EDGE ROTATE: ON',
       btn_edge_off: 'EDGE ROTATE: OFF',
+      btn_speed_slow: 'SPEED: SLOW (1X)',
+      btn_speed_fast: 'SPEED: FAST (3.5X)',
+      grp_anim_speed: 'MOVEMENT & BALLISTICS PACE',
       btn_sfx_on: 'EFFECTS: ON',
       btn_sfx_off: 'EFFECTS: OFF',
       btn_bgm_on: 'MUSIC: ON',
@@ -77,13 +80,13 @@
       fb_deploy_btn: 'PROCEED TO SECRET DEPLOYMENT >>',
       fb_roster_count: 'SELECTED VESSELS: {n}/6',
       lbl_map_preset: 'THEATER PRESET',
-      lbl_stats_compact: 'HP {hp} · {comp} COMPARTMENTS · SPD {spd} · RDR {rdr} · SNR {snr}',
+      lbl_stats_compact: 'HP {hp} · {comp} COMP · {spd} KM/H · RDR {rdr} KM · SNR {snr} KM',
       deploy_banner: 'SECRET DEPLOYMENT ({side}) — Left-Click vessel to select, Right-Click southern waters to position, or click START BATTLE.',
       handoff_title: 'PRIVACY HANDOFF // FOG OF WAR SHIELD',
       handoff_desc: 'Pass controls to Commander {side}. Confirm ready to unmask your side.',
       handoff_btn: 'I AM {side} — READY',
       win_title: 'ENGAGEMENT CONCLUDED',
-      win_desc: 'Commander {winner} controls the 80x80 KM theater.',
+      win_desc: 'Commander {winner} controls the 300x300 KM theater.',
       win_new_match: 'NEW ENGAGEMENT',
       panel_fleet_status: 'TASK FORCE TELEMETRY',
       lbl_destroyed_hulls: '{dead}/{tot} HULLS DESTROYED',
@@ -176,10 +179,10 @@
       lbl_rmb_fire: 'RIGHT-CLICK · FIRE {wpn} ({km})',
       lbl_rmb_blocked: 'BLOCKED ({reason})',
       lbl_rmb_radar: 'RIGHT-CLICK · RADAR SWEEP {brg}',
-      lbl_rmb_sat: 'RIGHT-CLICK · SATELLITE SCAN (8 KM)',
+      lbl_rmb_sat: 'RIGHT-CLICK · SATELLITE SCAN (36 KM)',
       lbl_rmb_deploy: 'RIGHT-CLICK · DEPLOY {callsign}',
-      lbl_sat_zone: 'SATELLITE · 8 KM',
-      lbl_air_zone: 'AIR RECON · 8 KM',
+      lbl_sat_zone: 'SATELLITE · 36 KM',
+      lbl_air_zone: 'AIR RECON · 34 KM',
       lbl_cap_zone: 'FIGHTER CAP PATROL',
       lbl_esm_clue: 'ESM BEARING {brg}',
       lbl_msl_clue: 'INCOMING TRAJECTORY {brg}',
@@ -238,7 +241,8 @@
         '<li><b>Left-Click</b>: Select ship or coordinate ONLY (swipe-back locked)</li>' +
         '<li><b>Right-Click</b>: 100% Action ONLY — Attack / Launch CAP / Satellite / Radar / Sail</li>' +
         '<li><b>Arrow Keys / Middle-Drag / Q,E / Left-Right Edge</b>: Rotate Left/Right &amp; Tilt Camera Up/Down</li>' +
-        '<li><b>WASD / Left-Drag / Wheel</b>: Pan &amp; Semantic Zoom across 160x160 sea</li>' +
+        '<li><b>WASD / Left-Drag / Wheel</b>: Pan &amp; Semantic Zoom across 300x300 km sea (1 hr/turn)</li>' +
+        '<li><b>[F] Key / Top Bar Speed</b>: Toggle Total War Slow (1x) vs Fast (3.5x) animation pace</li>' +
         '</ul></div>' +
         '<div><h4>TACTICAL SYSTEMS</h4><ul>' +
         '<li><b>Decoupled Radar vs Turrets</b>: Radar mode turns the dish; Weapon mode turns gun turrets</li>' +
@@ -500,6 +504,9 @@
       btn_weather_off: 'THỜI TIẾT: TẮT',
       btn_edge_on: 'XOAY MÉP MÀN: BẬT',
       btn_edge_off: 'XOAY MÉP MÀN: TẮT',
+      btn_speed_slow: 'TỐC ĐỘ: CHẬM (1X)',
+      btn_speed_fast: 'TỐC ĐỘ: NHANH (3.5X)',
+      grp_anim_speed: 'NHỊP DI CHUYỂN & ĐƯỜNG ĐẠN',
       btn_sfx_on: 'ÂM THANH HIỆU ỨNG: BẬT',
       btn_sfx_off: 'ÂM THANH HIỆU ỨNG: TẮT',
       btn_bgm_on: 'NHẠC NỀN: BẬT',
@@ -520,13 +527,13 @@
       fb_deploy_btn: 'SANG BƯỚC BỐ TRÍ BÍ MẬT >>',
       fb_roster_count: 'ĐÃ CHỌN: {n}/6 CHIẾN HẠM',
       lbl_map_preset: 'CHỌN DẠNG BẢN ĐỒ',
-      lbl_stats_compact: 'MÁU {hp} · {comp} KHOANG · TỐC {spd} · RADAR {rdr} · SONAR {snr}',
+      lbl_stats_compact: 'MÁU {hp} · {comp} KHOANG · {spd} KM/H · RADAR {rdr} KM · SONAR {snr} KM',
       deploy_banner: 'BỐ TRÍ BÍ MẬT ({side}) — Chuột trái chọn tàu, Chuột phải lên vùng biển Nam để xếp vị trí, rồi bấm BẮT ĐẦU TRẬN ĐẤU.',
       handoff_title: 'CHUYỂN LƯỢT BÍ MẬT // BẢO MẬT SƯƠNG MÙ CHIẾN TRANH',
       handoff_desc: 'Giao máy cho Chỉ huy {side}. Bấm sẵn sàng để mở tầm nhìn phe bạn.',
       handoff_btn: 'TÔI LÀ {side} — SẴN SÀNG',
       win_title: 'TRẬN HẢI CHIẾN KẾT THÚC',
-      win_desc: 'Chỉ huy {winner} đã làm chủ toàn bộ vùng biển 80x80 KM.',
+      win_desc: 'Chỉ huy {winner} đã làm chủ toàn bộ vùng biển 300x300 KM.',
       win_new_match: 'TRẬN ĐẤU MỚI',
       panel_fleet_status: 'TRẠNG THÁI HẠM ĐỘI',
       lbl_destroyed_hulls: 'HỎNG {dead}/{tot} KHOANG',
@@ -619,10 +626,10 @@
       lbl_rmb_fire: 'CHUỘT PHẢI · BẮN {wpn} ({km})',
       lbl_rmb_blocked: 'BỊ CHẶN ({reason})',
       lbl_rmb_radar: 'CHUỘT PHẢI · QUÉT RADAR {brg}',
-      lbl_rmb_sat: 'CHUỘT PHẢI · SOI VỆ TINH (8 KM)',
+      lbl_rmb_sat: 'CHUỘT PHẢI · SOI VỆ TINH (36 KM)',
       lbl_rmb_deploy: 'CHUỘT PHẢI · ĐẶT {callsign}',
-      lbl_sat_zone: 'VỆ TINH · 8 KM',
-      lbl_air_zone: 'TRINH SÁT KHÔNG QUÂN · 8 KM',
+      lbl_sat_zone: 'VỆ TINH · 36 KM',
+      lbl_air_zone: 'TRINH SÁT KHÔNG QUÂN · 34 KM',
       lbl_cap_zone: 'VÙNG TUẦN TRA TIÊM KÍCH',
       lbl_esm_clue: 'TÍN HIỆU ESM {brg}',
       lbl_msl_clue: 'QUỸ ĐẠO BAY TỚI {brg}',
@@ -681,7 +688,8 @@
         '<li><b>Chuột trái</b>: CHỈ chọn tàu / tọa độ (đã khóa swipe Back trình duyệt)</li>' +
         '<li><b>Chuột phải</b>: CHỈ hành động (Bắn / Phóng CAP / Vệ tinh / Radar / Chạy)</li>' +
         '<li><b>Phím Mũi Tên / Chuột giữa / Q,E / Mép Trái-Phải</b>: Xoay Trái/Phải &amp; Ngước Lên/Cúi Xuống</li>' +
-        '<li><b>WASD / Kéo trái / Cuộn chuột</b>: Di chuyển bản đồ &amp; Semantic Zoom 160x160</li>' +
+        '<li><b>WASD / Kéo trái / Cuộn chuột</b>: Di chuyển bản đồ &amp; Semantic Zoom 300x300 km (1 giờ/lượt)</li>' +
+        '<li><b>Phím [F] / Nút Tốc Độ</b>: Chuyển đổi nhịp di chuyển Chậm (1x) / Nhanh (3.5x) kiểu Total War</li>' +
         '</ul></div>' +
         '<div><h4>CƠ CHẾ MỚI MILESTONE 2.5</h4><ul>' +
         '<li><b>Tách riêng Radar & Pháo</b>: Quét Radar chỉ xoay đĩa Radar; chọn Vũ khí mới xoay Tháp Pháo</li>' +
@@ -943,6 +951,9 @@
       btn_weather_off: '天气: 关',
       btn_edge_on: '屏幕边缘旋转: 开',
       btn_edge_off: '屏幕边缘旋转: 关',
+      btn_speed_slow: '速度: 慢速 (1X)',
+      btn_speed_fast: '速度: 快速 (3.5X)',
+      grp_anim_speed: '航行与弹道演示节奏',
       btn_sfx_on: '音效: 开',
       btn_sfx_off: '音效: 关',
       btn_bgm_on: '背景音乐: 开',
@@ -963,13 +974,13 @@
       fb_deploy_btn: '进入秘密部署阶段 >>',
       fb_roster_count: '已选战舰: {n}/6',
       lbl_map_preset: '海战地图类型',
-      lbl_stats_compact: '生命 {hp} · {comp} 舱段 · 航速 {spd} · 雷达 {rdr} · 声呐 {snr}',
+      lbl_stats_compact: '生命 {hp} · {comp} 舱段 · {spd} KM/H · 雷达 {rdr} KM · 声呐 {snr} KM',
       deploy_banner: '秘密部署 ({side}) — 左键选舰，右键点击南方海域布阵，或直接点击开始战斗。',
       handoff_title: '回合交接 // 战争迷雾隔离',
       handoff_desc: '请将控制权交给指挥官 {side}，确认就绪后显示己方视野。',
       handoff_btn: '我是 {side} — 确认就绪',
       win_title: '海战决出胜负',
-      win_desc: '指挥官 {winner} 完全控制了 80x80 公里战区。',
+      win_desc: '指挥官 {winner} 完全控制了 300x300 公里战区。',
       win_new_match: '开启新战局',
       panel_fleet_status: '舰队实时状态监控',
       lbl_destroyed_hulls: '已毁 {dead}/{tot} 舱',
@@ -1062,10 +1073,10 @@
       lbl_rmb_fire: '右键 · 发射 {wpn} ({km})',
       lbl_rmb_blocked: '受阻 ({reason})',
       lbl_rmb_radar: '右键 · 定向扫描 {brg}',
-      lbl_rmb_sat: '右键 · 卫星侦察 (8 KM)',
+      lbl_rmb_sat: '右键 · 卫星侦察 (36 KM)',
       lbl_rmb_deploy: '右键 · 部署 {callsign}',
-      lbl_sat_zone: '卫星侦察 · 8 KM',
-      lbl_air_zone: '空中侦察 · 8 KM',
+      lbl_sat_zone: '卫星侦察 · 36 KM',
+      lbl_air_zone: '空中侦察 · 34 KM',
       lbl_cap_zone: '战斗机空中巡逻区',
       lbl_esm_clue: 'ESM 方位 {brg}',
       lbl_msl_clue: '来袭轨迹 {brg}',
@@ -1124,7 +1135,8 @@
         '<li><b>左键</b>: 仅选中舰艇或坐标（已锁定左滑后退）</li>' +
         '<li><b>右键</b>: 仅执行战术操作（攻击 / 巡逻机 / 卫星 / 雷达 / 航行）</li>' +
         '<li><b>方向键 / 中键拖拽 / Q,E / 屏幕左右边缘</b>: 左右旋转视角 &amp; 上下俯仰镜头</li>' +
-        '<li><b>WASD / 左键拖拽 / 滚轮</b>: 移动地图与语义缩放 160x160 海域</li>' +
+        '<li><b>WASD / 左键拖拽 / 滚轮</b>: 移动地图与语义缩放 300x300 公里海域 (1小时/回合)</li>' +
+        '<li><b>[F] 键 / 顶栏速度按钮</b>: 切换慢速写实 (1x) / 快速 (3.5x) 演示节奏</li>' +
         '</ul></div>' +
         '<div><h4>核心战术升级</h4><ul>' +
         '<li><b>雷达与炮塔分离</b>: 雷达模式仅转雷达天线，武器模式才旋转主炮塔</li>' +

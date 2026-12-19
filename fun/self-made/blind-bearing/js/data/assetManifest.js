@@ -7,7 +7,14 @@
   BB.ASSET_MANIFEST = {
     audio: {
       bgm: {
-        menu: null,   // Main menu silent or optional user track
+        menu: [
+          './sounds/bgm/menu bgm/Iron Radar.wav',
+          './sounds/bgm/menu bgm/Abyssal Depth.wav',
+          './sounds/bgm/menu bgm/Depth Pressure.wav',
+          './sounds/bgm/menu bgm/Iron Depths.wav',
+          './sounds/bgm/menu bgm/Iron Victory.wav',
+          "./sounds/bgm/menu bgm/Leviathan's Ruin.wav"
+        ],
         battle: [
           './sounds/bgm/Squadron combat 2.ogg',
           './sounds/bgm/War & War.ogg',

@@ -110,16 +110,16 @@
     ctx.font = 'bold 10px "JetBrains Mono", Consolas, monospace';
 
     // === 1. Unobstructed Coordinate Rulers along clear Top & Left margins ===
-    var step = cam.distance > 125 ? 20 : (cam.distance > 70 ? 10 : (cam.distance > 28 ? 5 : 2));
+    var step = cam.distance > 210 ? 30 : (cam.distance > 125 ? 20 : (cam.distance > 70 ? 10 : (cam.distance > 28 ? 5 : 2)));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     var lastTopX = -999;
     for (var col = 0; col < BB.MAP_SIZE; col += step) {
       var ptTop = BB.Math3D.projectPoint([col + 0.5, 0.02, cam.targetZ], vp, w, h);
-      if (ptTop && ptTop.x >= 44 && ptTop.x <= w - 20 && Math.abs(ptTop.x - lastTopX) >= 30) {
+      if (ptTop && ptTop.x >= 44 && ptTop.x <= w - 20 && Math.abs(ptTop.x - lastTopX) >= 32) {
         lastTopX = ptTop.x;
         ctx.fillStyle = 'rgba(0,0,0,0.82)';
-        ctx.fillRect(ptTop.x - 12, 36, 24, 14);
+        ctx.fillRect(ptTop.x - 13, 36, 26, 14);
         ctx.fillStyle = '#8aa0b0';
         ctx.fillText(BB.colToLetters(col), ptTop.x, 43);
       }
@@ -131,7 +131,7 @@
       if (ptSide && ptSide.y >= 56 && ptSide.y <= h - 94 && Math.abs(ptSide.y - lastSideY) >= 18) {
         lastSideY = ptSide.y;
         ctx.fillStyle = 'rgba(0,0,0,0.82)';
-        ctx.fillRect(4, ptSide.y - 7, 26, 14);
+        ctx.fillRect(4, ptSide.y - 7, 30, 14);
         ctx.fillStyle = '#8aa0b0';
         ctx.fillText(BB.rowToNumber(row), 6, ptSide.y);
       }
@@ -259,7 +259,9 @@
           bgCol = '#88FFEE';
         } else if (uCtx.commandMode === 'ATTACK' && selShip && !selShip.sunk) {
           var wId = selShip.selectedWeaponId;
-          var chk = BB.Combat.validateShot(sanitizedState, selShip, wId, hp.rawX, hp.rawZ);
+          var aimX = (hp.ship && hp.ship.side !== sanitizedState.viewerSide) ? hp.x : hp.rawX;
+          var aimZ = (hp.ship && hp.ship.side !== sanitizedState.viewerSide) ? hp.z : hp.rawZ;
+          var chk = BB.Combat.validateShot(sanitizedState, selShip, wId, aimX, aimZ);
           if (chk.ok) {
             badgeStr = BB.i18n.t('lbl_rmb_fire', { wpn: BB.i18n.t(BB.WEAPONS[wId].nameKey), km: BB.formatKm(chk.dist) });
             bgCol = '#FFB86C';
@@ -272,7 +274,8 @@
           for (var pi = 0; pi < uCtx.previewPath.length - 1; pi++) {
             pDist += BB.dist(uCtx.previewPath[pi].x, uCtx.previewPath[pi].z, uCtx.previewPath[pi + 1].x, uCtx.previewPath[pi + 1].z);
           }
-          badgeStr = BB.i18n.t('lbl_rmb_sail', { km: BB.formatKm(pDist) });
+          badgeStr = BB.i18n.t('lbl_rmb_sail', { km: BB.formatKm(pDist) }) + (uCtx.previewClamped ? ' (MAX 1H)' : '');
+          bgCol = uCtx.previewClamped ? '#FFE084' : '#88FFEE';
         }
         if (badgeStr) {
           ctx.font = 'bold 10px "JetBrains Mono", Consolas, monospace';
@@ -342,7 +345,7 @@
       for (var bi = 0; bi < badges.length; bi++) bHtml += '<span class="np-badge ' + badges[bi].cls + '">' + badges[bi].txt + '</span>';
       if (card._lastBadges !== bHtml) { card.badgesEl.innerHTML = bHtml; card._lastBadges = bHtml; }
 
-      var cardW = tier === 'STRATEGIC' ? 158 : 112;
+      var cardW = tier === 'STRATEGIC' ? 196 : 112;
       var cardH = tier === 'STRATEGIC' ? 48 : 28;
       var basePx = BB.clamp(pt.x - cardW * 0.5, 42, rightLimit - cardW);
       var basePy = BB.clamp(pt.y - cardH - 12, 54, h - cardH - 94);

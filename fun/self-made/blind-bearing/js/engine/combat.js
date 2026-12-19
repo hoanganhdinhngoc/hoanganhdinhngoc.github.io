@@ -97,7 +97,8 @@
       return { ok: true, dist: d, maxRange: effR };
     },
 
-    fireWeapon: function (state, attackerId, weaponId, tx, tz) {
+    fireWeapon: function (state, attackerId, weaponId, tx, tz, opts) {
+      opts = opts || {};
       var attacker = state.ships[attackerId];
       var check = BB.Combat.validateShot(state, attacker, weaponId, tx, tz);
       if (!check.ok) return check;
@@ -120,10 +121,13 @@
       var projKind = wpn.projectileKind || 'SHELL';
       var isUnder = projKind === 'TORPEDO' || projKind === 'MINE';
       var isAir = projKind === 'MISSILE' || projKind === 'AIR_STRIKE' || projKind === 'AIR_CAP';
-      var durationMs = projKind === 'AIR_STRIKE' ? 7600 :
-        (projKind === 'AIR_CAP' ? 4400 :
-        (projKind === 'TORPEDO' ? 3400 :
-        (projKind === 'MISSILE' ? 2800 : 1800)));
+      var dFlight = BB.dist(attacker.x, attacker.z, tx, tz);
+      var durationMs = projKind === 'AIR_STRIKE' ? BB.clamp(4800 + dFlight * 18, 5200, 8200) :
+        (projKind === 'AIR_CAP' ? BB.clamp(3400 + dFlight * 14, 3800, 5600) :
+        (projKind === 'TORPEDO' ? BB.clamp(1700 + dFlight * 42, 1800, 3800) :
+        (projKind === 'MISSILE' ? BB.clamp(1900 + dFlight * 14, 2100, 4800) :
+        (projKind === 'ROCKET' ? BB.clamp(1400 + dFlight * 24, 1500, 2600) :
+        BB.clamp(1150 + dFlight * 18, 1200, 2200)))));
 
       var result = {
         ok: true,
@@ -132,6 +136,8 @@
         tz: tz,
         hits: [],
         intercepted: false,
+        deferred: false,
+        pendingImpact: null,
         dogfight: null,
         capDeployed: false,
         mineLaid: null,
@@ -152,7 +158,7 @@
         }
       };
 
-      // 1. Submarine Covert Sea Mine Deployment
+      // 1. Submarine Covert Sea Mine Deployment (instant)
       if (wpn.isMine) {
         var mineId = 'MINE-' + state.nextMineSeq++;
         var mine = {
@@ -160,7 +166,7 @@
           side: attacker.side,
           x: tx,
           z: tz,
-          triggerRadius: wpn.triggerRadius || 2.5,
+          triggerRadius: wpn.triggerRadius || 4.5,
           damage: wpn.sectionDamage,
           splashFactor: wpn.splashFactor,
           turnPlaced: state.turn
@@ -178,7 +184,7 @@
           carrierId: attacker.id,
           x: tx,
           z: tz,
-          radius: wpn.patrolRadius || 18,
+          radius: wpn.patrolRadius || 34,
           turn: state.turn,
           isCap: true
         };
@@ -197,7 +203,7 @@
         for (var ci = 0; ci < foeCaps.length; ci++) {
           var fCap = foeCaps[ci];
           var capSegD = distPointToSeg(fCap.x, fCap.z, attacker.x, attacker.z, tx, tz);
-          if (capSegD <= (fCap.radius || 18) + 4) {
+          if (capSegD <= (fCap.radius || 34) + 6) {
             aegisDmgMul *= 0.45;
             result.dogfight = {
               capX: fCap.x,
@@ -212,6 +218,10 @@
       }
 
       // 4. Aegis AA / CIWS Interception along flight corridor
+      var intercepted = false;
+      var interceptorCallsign = null;
+      var interceptX = (attacker.x + tx) * 0.5;
+      var interceptZ = (attacker.z + tz) * 0.5;
       if (wpn.aegisInterceptable) {
         var shipKeys = Object.keys(state.ships);
         for (var a = 0; a < shipKeys.length; a++) {
@@ -223,79 +233,142 @@
             var hVal = BB.hashSeed(state.map.seed + ':' + state.turn + ':' + attackerId + ':' + Math.round(tx + tz));
             if (weaponId === 'CRUISE_MISSILE') {
               if ((hVal % 100) < 72) {
+                intercepted = true;
+                interceptorCallsign = aegisShip.callsign;
+                interceptX = aegisShip.x;
+                interceptZ = aegisShip.z;
                 result.intercepted = true;
-                result.interceptorCallsign = aegisShip.callsign;
+                result.interceptorCallsign = interceptorCallsign;
                 result.trajectoryMeta.intercepted = true;
-                result.trajectoryMeta.interceptX = aegisShip.x;
-                result.trajectoryMeta.interceptZ = aegisShip.z;
-                state.fxEvents.push({
-                  kind: 'AEGIS_INTERCEPT',
-                  x1: aegisShip.x, z1: aegisShip.z,
-                  x2: (attacker.x + tx) * 0.5, z2: (attacker.z + tz) * 0.5,
-                  bornAt: Date.now()
-                });
-                return result;
+                result.trajectoryMeta.interceptX = interceptX;
+                result.trajectoryMeta.interceptZ = interceptZ;
+                break;
               }
             } else if (weaponId === 'CARRIER_AIR') {
               aegisDmgMul *= 0.45;
-              result.interceptorCallsign = aegisShip.callsign;
+              interceptorCallsign = aegisShip.callsign;
+              result.interceptorCallsign = interceptorCallsign;
             }
           }
         }
       }
 
-      // 5. Line FX Event
+      // Launch trajectory line FX (non-destructive)
       state.fxEvents.push({
         kind: projKind,
         x1: attacker.x, z1: attacker.z,
-        x2: tx, z2: tz,
+        x2: intercepted ? interceptX : tx,
+        z2: intercepted ? interceptZ : tz,
         color: wpn.color,
         bornAt: Date.now()
       });
 
-      // 6. Carrier Air Strike Recon Reveal
-      if (wpn.reconRadius > 0) {
-        var vAtt = BB.getVariant(attacker.variantId);
-        state.intel[attacker.side].reconZones.push({
+      var pendingImpact = {
+        attackerId: attacker.id,
+        attackerCallsign: attacker.callsign,
+        attackerSide: attacker.side,
+        weaponId: weaponId,
+        x1: attacker.x,
+        z1: attacker.z,
+        tx: tx,
+        tz: tz,
+        intercepted: intercepted,
+        interceptorCallsign: interceptorCallsign,
+        interceptX: interceptX,
+        interceptZ: interceptZ,
+        dogfight: result.dogfight,
+        aegisDmgMul: aegisDmgMul,
+        committed: false
+      };
+
+      if (opts.deferImpact) {
+        // Strictly DO NOT mutate target HP, sunk, reconZones, bearingClues, or blast FX until physical impact!
+        result.deferred = true;
+        result.pendingImpact = pendingImpact;
+        return result;
+      }
+
+      var resolved = BB.Combat.resolvePendingImpact(state, pendingImpact);
+      result.hits = resolved.hits;
+      result.reconAdded = resolved.reconAdded;
+      result.intercepted = resolved.intercepted;
+      return result;
+    },
+
+    resolvePendingImpact: function (state, pi) {
+      if (!state || !pi || pi.committed) {
+        return { ok: false, alreadyCommitted: true, hits: [], reconAdded: false, intercepted: false, impactX: 0, impactZ: 0 };
+      }
+      pi.committed = true;
+
+      var attacker = state.ships[pi.attackerId];
+      var attackerSide = pi.attackerSide || (attacker && attacker.side) || 'BLUE';
+      var foeSide = attackerSide === 'BLUE' ? 'RED' : 'BLUE';
+      var wpn = BB.WEAPONS[pi.weaponId];
+      var tx = pi.tx, tz = pi.tz;
+
+      if (pi.intercepted) {
+        state.fxEvents.push({
+          kind: 'AEGIS_INTERCEPT',
+          x1: pi.interceptX, z1: pi.interceptZ,
+          x2: (pi.x1 + tx) * 0.5, z2: (pi.z1 + tz) * 0.5,
+          bornAt: Date.now()
+        });
+        return {
+          ok: true,
+          intercepted: true,
+          interceptorCallsign: pi.interceptorCallsign,
+          hits: [],
+          reconAdded: false,
+          impactX: pi.interceptX,
+          impactZ: pi.interceptZ
+        };
+      }
+
+      var reconAdded = false;
+      if (wpn && wpn.reconRadius > 0) {
+        var vAtt = attacker ? BB.getVariant(attacker.variantId) : {};
+        state.intel[attackerSide].reconZones.push({
           x: tx, z: tz,
           radius: wpn.reconRadius + (vAtt.airReconBonus || 0),
           turn: state.turn,
           isSatellite: false
         });
-        result.reconAdded = true;
+        reconAdded = true;
       }
 
-      // 7. Map-Wide Cruise Missile Incoming Bearing Clue
-      if (weaponId === 'CRUISE_MISSILE') {
+      if (pi.weaponId === 'CRUISE_MISSILE' && attacker) {
         BB.Sensors.emitIncomingMissileBearing(state, attacker, tx, tz);
       }
 
-      // 8. Impact & Compartment Damage Calculation
-      var hitRadius = wpn.overIslands ? 2.6 : 2.1;
+      var hitRadius = (wpn && wpn.overIslands) ? 3.8 : 3.2;
+      var hits = [];
       var foeKeys = Object.keys(state.ships);
       for (var e = 0; e < foeKeys.length; e++) {
         var target = state.ships[foeKeys[e]];
         if (target.side !== foeSide || target.sunk) continue;
-        if (target.submerged && !wpn.antiSub) continue;
+        if (target.submerged && (!wpn || !wpn.antiSub)) continue;
 
         var dt = BB.dist(target.x, target.z, tx, tz);
         if (dt <= hitRadius + target.length * 0.45) {
           var relX = (tx - target.x) * Math.cos(target.heading) + (tz - target.z) * Math.sin(target.heading);
           var fracFromBow = BB.clamp(0.5 - (relX / Math.max(1.0, target.length)), 0.0, 0.999);
           var secIdx = Math.floor(fracFromBow * target.sections.length);
-          var rawDmg = Math.round(wpn.sectionDamage * aegisDmgMul);
-          if (BB.MapGenerator.getWeatherAt(state.map, tx, tz) === BB.WEATHER.STORM && wpn.tier === BB.WEAPON_TIERS.MID_ARTILLERY) {
+          var rawDmg = Math.round((wpn ? wpn.sectionDamage : 40) * (pi.aegisDmgMul !== undefined ? pi.aegisDmgMul : 1.0));
+          if (BB.MapGenerator.getWeatherAt(state.map, tx, tz) === BB.WEATHER.STORM && wpn && wpn.tier === BB.WEAPON_TIERS.MID_ARTILLERY) {
             rawDmg = Math.round(rawDmg * 0.85);
           }
 
-          var outcome = BB.Combat.applyHullDamage(target, secIdx, rawDmg, wpn.splashFactor);
-          result.hits.push({
+          var outcome = BB.Combat.applyHullDamage(target, secIdx, rawDmg, wpn ? wpn.splashFactor : 0.35);
+          hits.push({
             targetId: target.id,
             callsign: target.callsign,
+            x: target.x,
+            z: target.z,
             sectionId: target.sections[secIdx].id,
             damage: rawDmg,
             sunk: outcome.sunk,
-            wasDetected: !!state.intel[attacker.side].visibleShipIds[target.id]
+            wasDetected: !!state.intel[attackerSide].visibleShipIds[target.id]
           });
           state.fxEvents.push({
             kind: outcome.sunk ? 'SINK_BLAST' : 'HIT_BLAST',
@@ -305,10 +378,18 @@
         }
       }
 
-      if (result.hits.length === 0) {
+      if (hits.length === 0) {
         state.fxEvents.push({ kind: 'SPLASH', x1: tx, z1: tz, x2: tx, z2: tz, bornAt: Date.now() });
       }
-      return result;
+
+      return {
+        ok: true,
+        intercepted: false,
+        hits: hits,
+        reconAdded: reconAdded,
+        impactX: tx,
+        impactZ: tz
+      };
     },
 
     checkMineTriggers: function (state, movingShip, path) {

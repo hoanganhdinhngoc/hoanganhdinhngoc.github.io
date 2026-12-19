@@ -1007,12 +1007,12 @@
           var maxX = Math.min(N, isl.bounds.maxX + 2);
           var minZ = Math.max(0, isl.bounds.minZ - 2);
           var maxZ = Math.min(N, isl.bounds.maxZ + 2);
-          var step = (isl.cells && isl.cells.length > 1300) ? (1.0 / 3.0) : 0.25;
+          var step = (isl.cells && isl.cells.length > 1600) ? 0.50 : ((isl.cells && isl.cells.length > 700) ? 0.35 : 0.28);
           // Waterline shoreline contour (2 Chaikin smoothing passes)
           emitSmoothContours(minX, maxX, minZ, maxZ, step, ISO, 0.03, coastCol, 2);
           // Smooth elevation ridge contours at 0.45 and 0.90 heights
-          emitSmoothContours(minX, maxX, minZ, maxZ, 0.5, 0.45, (0.45 - ISO) * elevScale + 0.04, cliffCol, 1);
-          emitSmoothContours(minX, maxX, minZ, maxZ, 0.5, 0.90, (0.90 - ISO) * elevScale + 0.04, cliffCol, 1);
+          emitSmoothContours(minX, maxX, minZ, maxZ, 0.65, 0.45, (0.45 - ISO) * elevScale + 0.04, cliffCol, 1);
+          emitSmoothContours(minX, maxX, minZ, maxZ, 0.65, 0.90, (0.90 - ISO) * elevScale + 0.04, cliffCol, 1);
         }
       }
 
@@ -1075,14 +1075,14 @@
 
     buildGridLines: function () {
       var lb = new LineBuilder();
-      var colMajor = [0.22, 0.32, 0.42, 0.40];
-      var colMinor = [0.12, 0.18, 0.24, 0.22];
+      var colMajor = [0.22, 0.34, 0.45, 0.40];
+      var colMinor = [0.11, 0.18, 0.25, 0.20];
       var N = BB.MAP_SIZE;
-      for (var x = 0; x <= N; x += 4) {
-        lb.addLine([x, 0.008, 0], [x, 0.008, N], (x % 20 === 0) ? colMajor : colMinor);
+      for (var x = 0; x <= N; x += 10) {
+        lb.addLine([x, 0.008, 0], [x, 0.008, N], (x % 30 === 0) ? colMajor : colMinor);
       }
-      for (var z = 0; z <= N; z += 4) {
-        lb.addLine([0, 0.008, z], [N, 0.008, z], (z % 20 === 0) ? colMajor : colMinor);
+      for (var z = 0; z <= N; z += 10) {
+        lb.addLine([0, 0.008, z], [N, 0.008, z], (z % 30 === 0) ? colMajor : colMinor);
       }
       return lb.toFloat32();
     },
@@ -1093,28 +1093,79 @@
       var map = sanitizedState.map;
       var subY = BB.SUBSURFACE_Y || -2.2;
 
-      // 1. Subtle Ocean Wave Crests
-      var viewSpan = Math.min(62, Math.max(16, (cam ? cam.distance : 40) * 0.78));
-      var minWX = Math.max(1, Math.floor((cam ? cam.targetX : 80) - viewSpan));
-      var maxWX = Math.min(BB.MAP_SIZE - 1, Math.ceil((cam ? cam.targetX : 80) + viewSpan));
-      var minWZ = Math.max(1, Math.floor((cam ? cam.targetZ : 120) - viewSpan));
-      var maxWZ = Math.min(BB.MAP_SIZE - 1, Math.ceil((cam ? cam.targetZ : 120) + viewSpan));
-      var waveStep = viewSpan > 38 ? 6 : 3;
-      var waveCol = [0.24, 0.44, 0.58, 0.28];
-      var drift = (timeSec * 0.55) % 2.0;
-      for (var wz = minWZ; wz <= maxWZ; wz += waveStep) {
-        for (var wx = minWX; wx <= maxWX; wx += waveStep) {
-          if (BB.MapGenerator.isLand(map, wx, wz)) continue;
-          if (Math.sin(wx * 0.5 + wz * 0.4 + timeSec * 1.4) > 0.0) {
-            var ox = wx + drift * 0.3;
-            lb.addLine([ox - 0.36, 0.014, wz], [ox + 0.36, 0.014, wz], waveCol);
-          }
+      // 1. Living Animated Ocean Waves (Multi-frequency curved drifting swells & whitecap crests)
+      var camDistW = cam ? cam.distance : 72;
+      var viewSpan = Math.min(118, Math.max(24, camDistW * 0.92));
+      var minWX = Math.max(2, Math.floor((cam ? cam.targetX : 150) - viewSpan));
+      var maxWX = Math.min(BB.MAP_SIZE - 2, Math.ceil((cam ? cam.targetX : 150) + viewSpan));
+      var minWZ = Math.max(2, Math.floor((cam ? cam.targetZ : 240) - viewSpan));
+      var maxWZ = Math.min(BB.MAP_SIZE - 2, Math.ceil((cam ? cam.targetZ : 240) + viewSpan));
+      var waveStep = viewSpan > 82 ? 10 : (viewSpan > 48 ? 7 : 4);
+      var crestHalfLen = waveStep * 0.36;
+      var driftX = Math.cos(0.52) * timeSec * 1.45;
+      var driftZ = Math.sin(0.52) * timeSec * 1.45;
+      var baseWX = Math.floor(minWX / waveStep) * waveStep;
+      var baseWZ = Math.floor(minWZ / waveStep) * waveStep;
+      for (var wz = baseWZ; wz <= maxWZ; wz += waveStep) {
+        for (var wx = baseWX; wx <= maxWX; wx += waveStep) {
+          var stagger = ((Math.round(wz / waveStep) & 1) === 1) ? waveStep * 0.5 : 0;
+          var pxW = wx + stagger + ((driftX + wz * 0.13) % waveStep) - waveStep * 0.5;
+          var pzW = wz + ((driftZ + wx * 0.11) % waveStep) - waveStep * 0.5;
+          if (pxW < 2 || pxW > BB.MAP_SIZE - 2 || pzW < 2 || pzW > BB.MAP_SIZE - 2) continue;
+          if (BB.MapGenerator.isLand(map, pxW, pzW)) continue;
+
+          var dCamW = cam ? Math.hypot(pxW - cam.targetX, pzW - cam.targetZ) : 0;
+          var edgeFade = BB.clamp(1.0 - (dCamW / (viewSpan * 1.25)), 0.0, 1.0);
+          var swell = Math.sin((pxW * 0.09 + pzW * 0.055) - timeSec * 1.25) +
+            0.55 * Math.sin((pxW * 0.05 - pzW * 0.11) - timeSec * 0.85);
+          if (swell < 0.08) continue;
+
+          var isFoam = swell > 0.96;
+          var alphaW = (isFoam ? 0.50 : (0.18 + swell * 0.18)) * edgeFade;
+          var waveCol = isFoam ? [0.56, 0.88, 0.98, alphaW] : [0.22, 0.48, 0.66, alphaW];
+          var ampZ = 0.24 + swell * 0.16;
+          var yW = 0.015 + swell * 0.03;
+
+          // 3-segment curved swell crest ribbon
+          var p0x = pxW - crestHalfLen, p0z = pzW + ampZ * 0.55;
+          var p1x = pxW - crestHalfLen * 0.35, p1z = pzW - ampZ * 0.50;
+          var p2x = pxW + crestHalfLen * 0.35, p2z = pzW - ampZ * 0.50;
+          var p3x = pxW + crestHalfLen, p3z = pzW + ampZ * 0.55;
+          lb.addLine([p0x, yW * 0.6, p0z], [p1x, yW, p1z], waveCol);
+          lb.addLine([p1x, yW, p1z], [p2x, yW, p2z], waveCol);
+          lb.addLine([p2x, yW, p2z], [p3x, yW * 0.6, p3z], waveCol);
+        }
+      }
+
+      // 1b. Expanding Kelvin Bow/Stern Wakes behind moving Surface Warships
+      var shipKeys = Object.keys(sanitizedState.ships || {});
+      for (var wki = 0; wki < shipKeys.length; wki++) {
+        var wsp = sanitizedState.ships[shipKeys[wki]];
+        if (wsp.sunk || wsp.submerged) continue;
+        var wvis = shipVisuals && shipVisuals[wsp.id];
+        if (!wvis || !wvis.wakeTrail || wvis.wakeTrail.length < 2) continue;
+        var wt = wvis.wakeTrail;
+        for (var tiW = 0; tiW < wt.length - 1; tiW++) {
+          var wa = wt[tiW], wb = wt[tiW + 1];
+          var ageA = timeSec - wa.t;
+          if (ageA > 5.5 || ageA < 0) continue;
+          var fadeW = BB.clamp(1.0 - ageA / 5.5, 0.0, 1.0);
+          var dirX = wb.x - wa.x, dirZ = wb.z - wa.z;
+          var segLenW = Math.hypot(dirX, dirZ) || 1;
+          var nxW = -dirZ / segLenW, nzW = dirX / segLenW;
+          var spA = 0.24 + (ageA / 5.5) * 1.45;
+          var spB = 0.24 + (Math.max(0, timeSec - wb.t) / 5.5) * 1.45;
+          var colArm = [0.58, 0.90, 0.98, fadeW * 0.56];
+          var colMid = [0.76, 0.96, 1.0, fadeW * 0.28];
+          // Port & Starboard V-wake ribbons + faint centerline propwash
+          lb.addLine([wa.x + nxW * spA, 0.024, wa.z + nzW * spA], [wb.x + nxW * spB, 0.024, wb.z + nzW * spB], colArm);
+          lb.addLine([wa.x - nxW * spA, 0.024, wa.z - nzW * spA], [wb.x - nxW * spB, 0.024, wb.z - nzW * spB], colArm);
+          lb.addLine([wa.x, 0.02, wa.z], [wb.x, 0.02, wb.z], colMid);
         }
       }
 
       // 2. Underwater Subsurface Layer (-2.2) Tethers for Submerged Submarines
       var subRingCol = [0.26, 0.78, 0.85, 0.62];
-      var shipKeys = Object.keys(sanitizedState.ships || {});
       for (var si = 0; si < shipKeys.length; si++) {
         var sp = sanitizedState.ships[shipKeys[si]];
         if (sp.sunk || !sp.submerged) continue;
@@ -1124,8 +1175,8 @@
         var sy = svis && svis.depthY !== undefined ? svis.depthY : subY;
         if (sy < -0.3) {
           lb.addLine([sx, sy + 0.25, sz], [sx, 0.02, sz], [0.26, 0.78, 0.85, 0.48]);
-          lb.addClippedCircle(sx, 0.02, sz, 0.85, 16, subRingCol, true);
-          lb.addClippedCircle(sx, sy, sz, sp.length * 0.62, 20, [0.34, 0.95, 0.78, 0.45], false);
+          lb.addClippedCircle(sx, 0.02, sz, 1.25, 16, subRingCol, true);
+          lb.addClippedCircle(sx, sy, sz, sp.length * 0.68, 20, [0.34, 0.95, 0.78, 0.45], false);
         }
       }
 
@@ -1145,8 +1196,8 @@
         var zn = rZones[rz];
         var zc = zn.isSatellite ? [0.46, 0.96, 1.0, 0.72] : [0.48, 0.82, 1.0, 0.65];
         lb.addClippedCircle(zn.x, 0.08, zn.z, zn.radius, 72, zc, zn.isSatellite);
-        lb.addLine([zn.x - 1.2, 0.1, zn.z], [zn.x + 1.2, 0.1, zn.z], zc);
-        lb.addLine([zn.x, 0.1, zn.z - 1.2], [zn.x, 0.1, zn.z + 1.2], zc);
+        lb.addLine([zn.x - 1.8, 0.1, zn.z], [zn.x + 1.8, 0.1, zn.z], zc);
+        lb.addLine([zn.x, 0.1, zn.z - 1.8], [zn.x, 0.1, zn.z + 1.8], zc);
       }
 
       var cZones = sanitizedState.capZones || [];
@@ -1163,7 +1214,7 @@
         var cl = clues[ci];
         var isMsl = cl.kind === 'MISSILE_BEARING';
         var bCol = isMsl ? [1.0, 0.42, 0.36, 0.78] : [1.0, 0.78, 0.32, 0.68];
-        var steps = 28;
+        var steps = 32;
         for (var s = 0; s < steps; s += 2) {
           var t0 = (s / steps) * cl.length;
           var t1 = ((s + 1.15) / steps) * cl.length;
@@ -1194,7 +1245,7 @@
         var mn = mines[mi];
         var mCol = mn.side === sanitizedState.viewerSide ? [0.95, 0.52, 0.86, 0.70] : [1.0, 0.32, 0.32, 0.92];
         lb.addClippedCircle(mn.x, subY + 0.65, mn.z, mn.triggerRadius, 24, mCol, true);
-        lb.addClippedCircle(mn.x, 0.05, mn.z, 0.8, 12, [mCol[0], mCol[1], mCol[2], 0.35], true);
+        lb.addClippedCircle(mn.x, 0.05, mn.z, 1.1, 12, [mCol[0], mCol[1], mCol[2], 0.35], true);
         lb.addLine([mn.x, subY - 0.3, mn.z], [mn.x, subY + 0.65, mn.z], mCol);
       }
 
@@ -1204,18 +1255,21 @@
       if (selShip && !selShip.sunk) {
         var pulse = 0.78 + 0.22 * Math.sin(timeSec * 5.0);
         var selVis = shipVisuals && shipVisuals[selShip.id];
+        var selX = selVis ? selVis.x : selShip.x;
+        var selZ = selVis ? selVis.z : selShip.z;
+        var selYaw = selVis ? selVis.yaw : selShip.heading;
         var selDepthY = selVis && selVis.depthY !== undefined ? selVis.depthY : (selShip.submerged ? subY : 0);
-        lb.addCornerBrackets(selShip.x, Math.max(0.06, selDepthY + 0.06), selShip.z, selShip.length, selShip.beam, selShip.heading, [0.35, 1.0, 0.90, pulse]);
+        lb.addCornerBrackets(selX, Math.max(0.06, selDepthY + 0.06), selZ, selShip.length, selShip.beam, selYaw, [0.35, 1.0, 0.90, pulse]);
 
         // Decoupled Turret Aim Ray: ONLY visible in ATTACK mode with a turreted weapon (NEVER in RADAR mode!)
         var selWpn = BB.WEAPONS[selShip.selectedWeaponId];
         if (ctx.commandMode === 'ATTACK' && selWpn && selWpn.turreted) {
           var curTurret = selVis ? selVis.turretYaw : selShip.turretYaw;
           var aimCol = [1.0, 0.86, 0.38, 0.72];
-          var rLen = Math.min(20, BB.getEffectiveWeaponRange(selShip, selShip.selectedWeaponId) || 12);
-          var ax = BB.clamp(selShip.x + Math.cos(curTurret) * rLen, 0.2, BB.MAP_SIZE - 0.2);
-          var az = BB.clamp(selShip.z + Math.sin(curTurret) * rLen, 0.2, BB.MAP_SIZE - 0.2);
-          lb.addLine([selShip.x, selDepthY + 0.45, selShip.z], [ax, selWpn.projectileKind === 'TORPEDO' ? subY + 0.2 : 0.14, az], aimCol);
+          var rLen = Math.min(34, BB.getEffectiveWeaponRange(selShip, selShip.selectedWeaponId) || 20);
+          var ax = BB.clamp(selX + Math.cos(curTurret) * rLen, 0.2, BB.MAP_SIZE - 0.2);
+          var az = BB.clamp(selZ + Math.sin(curTurret) * rLen, 0.2, BB.MAP_SIZE - 0.2);
+          lb.addLine([selX, selDepthY + 0.45, selZ], [ax, selWpn.projectileKind === 'TORPEDO' ? subY + 0.2 : 0.14, az], aimCol);
         }
 
         // Occluded Directional Radar Cone
@@ -1228,7 +1282,7 @@
           lb.addLine([selShip.x, 0.07, selShip.z], [cone[cone.length - 1].x, 0.07, cone[cone.length - 1].z], clearCol);
           for (var c = 0; c < cone.length - 1; c++) {
             var pA = cone[c], pB = cone[c + 1];
-            if (BB.dist(pA.x, pA.z, pB.x, pB.z) <= 5.5) {
+            if (BB.dist(pA.x, pA.z, pB.x, pB.z) <= 8.5) {
               lb.addLine([pA.x, 0.07, pA.z], [pB.x, 0.07, pB.z], (pA.blocked || pB.blocked) ? [1.0, 0.76, 0.32, 0.92] : clearCol);
             }
             if (pA.blocked && c % 4 === 0) {
@@ -1244,19 +1298,19 @@
         // Move Radius OR Weapon Range Ring
         if (ctx.commandMode === 'MOVE') {
           var spd = BB.getEffectiveSpeed(selShip);
-          lb.addClippedCircle(selShip.x, Math.max(0.06, selDepthY), selShip.z, spd, 88, [0.42, 1.0, 0.88, 0.72], true);
+          lb.addClippedCircle(selShip.x, Math.max(0.06, selDepthY), selShip.z, spd, 112, [0.42, 1.0, 0.88, 0.72], true);
         } else if (ctx.commandMode === 'ATTACK' && selWpn) {
           var effR = BB.getEffectiveWeaponRange(selShip, selWpn.id);
           if (selWpn.tier === BB.WEAPON_TIERS.MAP_WIDE) {
             var mwCol = [1.0, 0.62, 0.25, 0.70];
-            lb.addClippedCircle(selShip.x, 0.06, selShip.z, 40, 96, mwCol, true);
-            lb.addClippedCircle(selShip.x, 0.06, selShip.z, 85, 128, mwCol, true);
+            lb.addClippedCircle(selShip.x, 0.06, selShip.z, 100, 112, mwCol, true);
+            lb.addClippedCircle(selShip.x, 0.06, selShip.z, 200, 144, mwCol, true);
           } else {
-            lb.addClippedCircle(selShip.x, Math.max(0.06, selDepthY), selShip.z, effR, 128, selWpn.color, selWpn.silent);
+            lb.addClippedCircle(selShip.x, Math.max(0.06, selDepthY), selShip.z, effR, 144, selWpn.color, selWpn.silent);
             if (selWpn.losBlocked) {
               var fireLos = BB.MapGenerator.computeOccludedRadarCone(map, selShip.x, selShip.z, 0, Math.PI, effR, 96);
               for (var fl = 0; fl < fireLos.length - 1; fl++) {
-                if (BB.dist(fireLos[fl].x, fireLos[fl].z, fireLos[fl + 1].x, fireLos[fl + 1].z) <= 4.5) {
+                if (BB.dist(fireLos[fl].x, fireLos[fl].z, fireLos[fl + 1].x, fireLos[fl + 1].z) <= 7.5) {
                   lb.addLine([fireLos[fl].x, 0.07, fireLos[fl].z], [fireLos[fl + 1].x, 0.07, fireLos[fl + 1].z], [1.0, 0.84, 0.36, 0.44]);
                 }
               }
@@ -1265,20 +1319,30 @@
         }
       }
 
-      // 8. Hover Previews
+      // 8. Hover Previews (Smooth Parabolic / C2 Missile Arcs & Beyond-Range Clamped Move Line)
       if (ctx.hoverPos && ctx.hoverPos.inBounds) {
         var hp = ctx.hoverPos;
         if (ctx.commandMode === 'SATELLITE') {
-          lb.addClippedCircle(hp.rawX, 0.12, hp.rawZ, BB.SATELLITE.RADIUS, 64, [0.46, 0.96, 1.0, 0.88], true);
+          lb.addClippedCircle(hp.rawX, 0.12, hp.rawZ, BB.SATELLITE.RADIUS, 72, [0.46, 0.96, 1.0, 0.88], true);
         } else if (ctx.commandMode === 'ATTACK' && selShip) {
           var wpnH = BB.WEAPONS[selShip.selectedWeaponId];
           if (wpnH) {
-            var arcCol = wpnH.color;
-            var y0 = wpnH.projectileKind === 'TORPEDO' ? (selShip.submerged ? subY + 0.2 : 0.1) : 0.35;
-            var y1 = wpnH.projectileKind === 'TORPEDO' ? (subY + 0.2) : 0.15;
-            lb.addLine([selShip.x, y0, selShip.z], [hp.rawX, y1, hp.rawZ], [arcCol[0], arcCol[1], arcCol[2], 0.65]);
-            var ringR = wpnH.patrolRadius || (wpnH.reconRadius > 0 ? wpnH.reconRadius : 2.5);
-            lb.addClippedCircle(hp.rawX, 0.12, hp.rawZ, ringR, 40, arcCol, wpnH.reconRadius > 0 || wpnH.isCap);
+            var aimHX = (hp.ship && hp.ship.side !== sanitizedState.viewerSide) ? hp.x : hp.rawX;
+            var aimHZ = (hp.ship && hp.ship.side !== sanitizedState.viewerSide) ? hp.z : hp.rawZ;
+            var chkH = BB.Combat.validateShot(sanitizedState, selShip, wpnH.id, aimHX, aimHZ);
+            var arcCol = chkH.ok ? wpnH.color : [1.0, 0.38, 0.38, 0.50];
+            var arcKind = wpnH.projectileKind || 'SHELL';
+            var arcSteps = 32;
+            var prevPt = BB.Math3D.sampleTrajectoryPoint(arcKind, selShip.x, selShip.z, aimHX, aimHZ, 0);
+            for (var as = 1; as <= arcSteps; as++) {
+              var curPt = BB.Math3D.sampleTrajectoryPoint(arcKind, selShip.x, selShip.z, aimHX, aimHZ, as / arcSteps);
+              if (chkH.ok || (as % 2 === 1)) {
+                lb.addLine(prevPt, curPt, [arcCol[0], arcCol[1], arcCol[2], chkH.ok ? 0.84 : 0.45]);
+              }
+              prevPt = curPt;
+            }
+            var ringR = wpnH.patrolRadius || (wpnH.reconRadius > 0 ? wpnH.reconRadius : 3.6);
+            lb.addClippedCircle(aimHX, 0.12, aimHZ, ringR, 44, arcCol, wpnH.reconRadius > 0 || wpnH.isCap);
           }
         } else if (ctx.previewPath && ctx.previewPath.length >= 2) {
           var pCol = [0.42, 1.0, 0.88, 0.92];
@@ -1287,7 +1351,22 @@
             lb.addLine([ctx.previewPath[pi].x, py, ctx.previewPath[pi].z], [ctx.previewPath[pi + 1].x, py, ctx.previewPath[pi + 1].z], pCol);
           }
           var lastP = ctx.previewPath[ctx.previewPath.length - 1];
-          lb.addClippedCircle(lastP.x, py, lastP.z, 1.1, 24, pCol, false);
+          lb.addClippedCircle(lastP.x, py, lastP.z, 1.6, 24, pCol, false);
+
+          // Beyond-range extension dashed line showing where the ship is aiming vs its 1-hour clamped reach
+          if (ctx.previewClamped && ctx.previewRawTarget) {
+            var extCol = [1.0, 0.78, 0.36, 0.56];
+            var extSteps = 16;
+            for (var ex = 0; ex < extSteps; ex += 2) {
+              var et0 = ex / extSteps, et1 = Math.min(1, (ex + 1) / extSteps);
+              lb.addLine(
+                [lastP.x + (ctx.previewRawTarget.x - lastP.x) * et0, py, lastP.z + (ctx.previewRawTarget.z - lastP.z) * et0],
+                [lastP.x + (ctx.previewRawTarget.x - lastP.x) * et1, py, lastP.z + (ctx.previewRawTarget.z - lastP.z) * et1],
+                extCol
+              );
+            }
+            lb.addClippedCircle(ctx.previewRawTarget.x, py, ctx.previewRawTarget.z, 1.1, 16, extCol, true);
+          }
         }
       }
 
@@ -1296,7 +1375,7 @@
         var projs = animContext.activeProjectiles || [];
         for (var pr = 0; pr < projs.length; pr++) {
           var pj = projs[pr];
-          var tailCol = pj.kind === 'TORPEDO' ? [0.40, 0.98, 0.86, 0.72] : [1.0, 0.72, 0.34, 0.78];
+          var tailCol = pj.kind === 'TORPEDO' ? [0.40, 0.98, 0.86, 0.76] : [1.0, 0.72, 0.34, 0.82];
           if (pj.trail && pj.trail.length >= 2) {
             for (var ti = 0; ti < pj.trail.length - 1; ti++) {
               lb.addLine(pj.trail[ti], pj.trail[ti + 1], tailCol);
@@ -1319,17 +1398,17 @@
       for (var fi = fxs.length - 1; fi >= 0; fi--) {
         var fx = fxs[fi];
         var age = (nowMs - fx.bornAt) * 0.001;
-        if (age > 2.4) {
+        if (age > 2.6) {
           fxs.splice(fi, 1);
           continue;
         }
-        var alpha = Math.max(0, 1.0 - age / 2.4);
+        var alpha = Math.max(0, 1.0 - age / 2.6);
         if (fx.kind === 'HIT_BLAST' || fx.kind === 'SINK_BLAST' || fx.kind === 'MINE_BLAST' || fx.kind === 'SPLASH' || fx.kind === 'SAT_SCAN' || fx.kind === 'AIR_BLAST') {
-          var rad = (fx.kind === 'SAT_SCAN' ? BB.SATELLITE.RADIUS : (fx.kind === 'SINK_BLAST' ? 4.4 : 2.6)) * Math.min(1.0, age * 2.2);
+          var rad = (fx.kind === 'SAT_SCAN' ? BB.SATELLITE.RADIUS : (fx.kind === 'SINK_BLAST' ? 7.5 : (fx.kind === 'SPLASH' ? 3.8 : 5.2))) * Math.min(1.0, age * 2.0);
           var fxCol = fx.kind === 'SPLASH' ? [0.65, 0.88, 1.0, alpha] : (fx.kind === 'SAT_SCAN' ? [0.46, 0.96, 1.0, alpha] : [1.0, 0.48, 0.24, alpha]);
-          lb.addClippedCircle(fx.x1, 0.14, fx.z1, rad, 32, fxCol, false);
+          lb.addClippedCircle(fx.x1, 0.14, fx.z1, rad, 36, fxCol, false);
         } else if (fx.kind === 'AEGIS_INTERCEPT') {
-          lb.addLine([fx.x1, 0.35, fx.z1], [fx.x2, 3.2, fx.z2], [0.45, 0.92, 1.0, alpha]);
+          lb.addLine([fx.x1, 0.35, fx.z1], [fx.x2, 4.2, fx.z2], [0.45, 0.92, 1.0, alpha]);
         }
       }
 

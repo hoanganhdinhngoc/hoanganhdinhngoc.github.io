@@ -9,7 +9,7 @@
 
       var w = canvas.width || 420;
       var h = canvas.height || 300;
-      var N = BB.MAP_SIZE || 160;
+      var N = BB.MAP_SIZE || 300;
       var scaleX = w / N;
       var scaleY = h / N;
 
@@ -20,10 +20,10 @@
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle tactical chart gridlines
+      // Subtle tactical chart gridlines (every 30 km)
       ctx.strokeStyle = 'rgba(136, 255, 238, 0.075)';
       ctx.lineWidth = 1;
-      for (var g = 20; g < N; g += 20) {
+      for (var g = 30; g < N; g += 30) {
         var gx = g * scaleX;
         var gy = g * scaleY;
         ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
@@ -95,8 +95,8 @@
       // Draw Southern Allied & Northern Opposing deployment zones
       var blueAcc = (playerFaction === 'CRN') ? '#ff7b7e' : '#7adcff';
       var redAcc = (playerFaction === 'CRN') ? '#7adcff' : '#ff7b7e';
-      var blueMinY = ((BB.ZONES && BB.ZONES.BLUE ? BB.ZONES.BLUE.minZ : 108) / N) * h;
-      var redMaxY = ((BB.ZONES && BB.ZONES.RED ? BB.ZONES.RED.maxZ : 52) / N) * h;
+      var blueMinY = ((BB.ZONES && BB.ZONES.BLUE ? BB.ZONES.BLUE.minZ : 244) / N) * h;
+      var redMaxY = ((BB.ZONES && BB.ZONES.RED ? BB.ZONES.RED.maxZ : 56) / N) * h;
 
       ctx.save();
       ctx.setLineDash([6, 4]);
@@ -119,7 +119,7 @@
       ctx.fillText((playerFaction || 'UFN') + ' DEPLOYMENT (SOUTH)', 8, h - 8);
       ctx.textAlign = 'right';
       ctx.fillStyle = 'rgba(136, 255, 238, 0.75)';
-      ctx.fillText(N + 'x' + N + ' NM · ' + (map.islands ? map.islands.length : 0) + ' ISL', w - 8, 15);
+      ctx.fillText(N + 'x' + N + ' KM · ' + (map.islands ? map.islands.length : 0) + ' ISL', w - 8, 15);
     }
   };
 })(window.BB = window.BB || {});

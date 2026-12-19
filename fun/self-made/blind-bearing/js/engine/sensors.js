@@ -160,7 +160,7 @@
             continue;
           }
           var md = BB.dist(fs.x, fs.z, mine.x, mine.z);
-          if ((fs.sonarActiveThisTurn && md <= sonMax) || (md <= 3.8 && !fs.submerged)) {
+          if ((fs.sonarActiveThisTurn && md <= sonMax) || (md <= 6.0 && !fs.submerged)) {
             if (BB.MapGenerator.checkLoS(state.map, fs.x, fs.z, mine.x, mine.z, 0.25).clear) {
               visMines[mine.id] = true;
             }
@@ -239,7 +239,7 @@
         oz: listener.z,
         angle: estAng,
         bearingDeg: BB.headingToBearingDeg(estAng),
-        length: 95,
+        length: 175,
         turn: state.turn
       });
     },
@@ -262,7 +262,7 @@
         oz: tz,
         angle: estAng,
         bearingDeg: BB.headingToBearingDeg(estAng),
-        length: 90,
+        length: 170,
         turn: state.turn
       });
     },

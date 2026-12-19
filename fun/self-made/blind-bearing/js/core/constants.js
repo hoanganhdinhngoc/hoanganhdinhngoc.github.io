@@ -1,32 +1,33 @@
 (function (BB) {
   'use strict';
 
-  BB.VERSION = '0.3.0-factions-menu-ultra';
-  BB.MAP_SIZE = 160;          // 160x160 tactical theater (80 km x 80 km)
-  BB.UNIT_METERS = 500;       // 500 m per unit
+  BB.VERSION = '0.4.0-scale300-ballistics-waves';
+  BB.MAP_SIZE = 300;          // 300x300 tactical theater (300 km x 300 km)
+  BB.UNIT_METERS = 1000;      // 1,000 m (1 km) per logical unit
+  BB.TURN_HOURS = 1;          // Each turn represents 1 real-time hour
   BB.LOS_BLOCK_HEIGHT = 0.38; // Terrain elevation >= 0.38 blocks direct cannon & radar LoS
   BB.CLIFF_SLOPE = 0.14;      // Elevation gradient threshold for rocky cliff escarpments
   BB.SUBSURFACE_Y = -2.2;     // Dedicated underwater layer depth for submerged submarines & torpedoes
-  BB.ELEV_SCALE = 3.6;        // Terrain peak height scale for mountains & sea cliffs
+  BB.ELEV_SCALE = 4.0;        // Terrain peak height scale for mountains & sea cliffs
 
   BB.ZOOM = {
     MIN: 3.4,
-    MAX: 220.0,
-    CLOSE_MAX: 18.0,
-    STRATEGIC_START: 54.0,
-    STRATEGIC_FULL: 76.0,
-    PROP_CULL: 62.0
+    MAX: 380.0,
+    CLOSE_MAX: 22.0,
+    STRATEGIC_START: 78.0,
+    STRATEGIC_FULL: 120.0,
+    PROP_CULL: 82.0
   };
 
   BB.ZONES = {
-    BLUE: { minZ: 128, maxZ: 154 },
-    RED:  { minZ: 6,   maxZ: 32 }
+    BLUE: { minZ: 244, maxZ: 290 },
+    RED:  { minZ: 10,  maxZ: 56 }
   };
 
   BB.SATELLITE = {
-    RADIUS: 16,
+    RADIUS: 36,
     MAX_CHARGES: 3,
-    COOLDOWN: 3
+    COOLDOWN: 1
   };
 
   BB.WEATHER = {

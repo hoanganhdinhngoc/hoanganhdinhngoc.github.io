@@ -204,6 +204,47 @@
         origin: [ox, oy, oz],
         dir: [dx / len, dy / len, dz / len]
       };
+    },
+
+    smoothstep: function (edge0, edge1, x) {
+      var t = BB.clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0.0, 1.0);
+      return t * t * (3.0 - 2.0 * t);
+    },
+
+    // Shared C2-smooth trajectory sampler used identically by live 3D projectiles, hover arcs & enemy trajectory playback
+    sampleTrajectoryPoint: function (kind, x1, z1, x2, z2, s) {
+      var t = BB.clamp(s, 0.0, 1.0);
+      var x = x1 + (x2 - x1) * t;
+      var z = z1 + (z2 - z1) * t;
+      var dTot = Math.hypot(x2 - x1, z2 - z1);
+      var subY = (BB.SUBSURFACE_Y !== undefined ? BB.SUBSURFACE_Y : -2.2);
+      var y = 0.25;
+
+      if (kind === 'TORPEDO') {
+        y = subY + 0.30;
+      } else if (kind === 'MISSILE') {
+        // Smooth boost -> gentle mid-course arch -> smooth terminal bunt (zero sharp bends)
+        var climb = BB.Math3D.smoothstep(0.0, 0.22, t);
+        var dive = BB.Math3D.smoothstep(0.76, 1.0, t);
+        var cruiseH = BB.clamp(dTot * 0.055, 4.2, 13.5);
+        var arch = Math.sin(t * Math.PI) * 1.6;
+        y = 0.36 + (cruiseH * climb + arch) * (1.0 - dive) + 0.14 * dive;
+      } else if (kind === 'ROCKET') {
+        // High mortar-like ASW parabola smoothly plunging into water at terminal entry
+        var rPeak = BB.clamp(dTot * 0.14, 3.0, 9.5);
+        var rArc = 0.36 + 4.0 * rPeak * t * (1.0 - t);
+        var plunge = BB.Math3D.smoothstep(0.80, 1.0, t);
+        y = rArc * (1.0 - plunge) + (subY + 0.50) * plunge;
+      } else if (kind === 'AIR_STRIKE' || kind === 'AIR_CAP') {
+        var aClimb = BB.Math3D.smoothstep(0.0, 0.18, t);
+        var aDive = BB.Math3D.smoothstep(0.82, 1.0, t);
+        y = 0.45 + 4.6 * aClimb * (1.0 - aDive * 0.12);
+      } else {
+        // Exact smooth naval artillery / mortar parabola
+        var peakH = BB.clamp(dTot * 0.16, 2.4, 14.5);
+        y = 0.36 + 4.0 * peakH * t * (1.0 - t);
+      }
+      return [x, y, z];
     }
   };
 })(window.BB = window.BB || {});

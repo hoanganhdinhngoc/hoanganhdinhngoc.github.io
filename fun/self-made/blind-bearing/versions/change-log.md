@@ -6,6 +6,20 @@
 
 ---
 
+## [v0.4.0-scale300-ballistics-waves] — 2026-12-19
+
+- **Folder snapshot:** [`v0.4.0-scale300-ballistics-waves/`](./v0.4.0-scale300-ballistics-waves/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.4.0-scale300-ballistics-waves/index.html](./v0.4.0-scale300-ballistics-waves/index.html)
+- **Ghi chú chi tiết:** [v0.4.0-scale300-ballistics-waves/CHANGELOG.md](./v0.4.0-scale300-ballistics-waves/CHANGELOG.md)
+
+### Tóm tắt v0.4.0 — 300×300 KM Real-World Scale, Deferred Impact, Ocean Waves & Menu BGM
+- **Chiến trường `300×300 km` & `1 giờ = 1 lượt` ([constants.js](./v0.4.0-scale300-ballistics-waves/js/core/constants.js), [factions.js](./v0.4.0-scale300-ballistics-waves/js/data/factions.js), [ships.js](./v0.4.0-scale300-ballistics-waves/js/data/ships.js), [mapGenerator.js](./v0.4.0-scale300-ballistics-waves/js/engine/mapGenerator.js))**: Đảo nhỏ gọn hơn (`~5.7%` diện tích đất trên `ARCHIPELAGO_CLASSIC`), tốc độ tàu `42–74 km/h` (`CV` `54–56 km/h`, `BB` `50–61 km/h`), tầm pháo chính `42–48 km`, không kích `160 km`, tên lửa hành trình `450 km`, nhãn `SATELLITE · 36 KM` / `AIR RECON · 34 KM` đồng bộ EN/VI/ZH (`409` khóa i18n).
+- **Trừ máu trễ đúng lúc đạn va chạm & Cột khói lửa 3D ASCII ([combat.js](./v0.4.0-scale300-ballistics-waves/js/engine/combat.js), [battleState.js](./v0.4.0-scale300-ballistics-waves/js/engine/battleState.js), [uiController.js](./v0.4.0-scale300-ballistics-waves/js/ui/uiController.js), [webglAsciiRenderer.js](./v0.4.0-scale300-ballistics-waves/js/render/webglAsciiRenderer.js))**: Sửa triệt để lỗi mất máu sớm khi vừa bắn (cả lượt người chơi lẫn playback AI nhờ `playbackHpMasks`), chỉ trừ HP và bùng khói lửa 3D đúng thời điểm đạn chạm đích.
+- **Sóng biển sống động, Kelvin Wake, Quỹ đạo cong mượt C2 & Nút `SPEED` Total War ([math3d.js](./v0.4.0-scale300-ballistics-waves/js/render/math3d.js), [meshLibrary.js](./v0.4.0-scale300-ballistics-waves/js/render/meshLibrary.js), [hudOverlay.js](./v0.4.0-scale300-ballistics-waves/js/render/hudOverlay.js), [inputController.js](./v0.4.0-scale300-ballistics-waves/js/ui/inputController.js))**: Đường đạn parabol/tên lửa mượt hoàn toàn không gãy khúc, sóng biển cong trôi theo gió, vệt nước Kelvin sau đuôi tàu, Chaikin smoothing chậm rãi kèm nút `SPEED: SLOW (1X)` / `SPEED: FAST (3.5X)` (`[F]`).
+- **Tự rút ngắn điểm đến khi click vượt tầm (`findClampedWaterPath`) & Playlist Nhạc Menu ([assetManifest.js](./v0.4.0-scale300-ballistics-waves/js/data/assetManifest.js), [audio.js](./v0.4.0-scale300-ballistics-waves/js/core/audio.js))**: Click ngoài tầm di chuyển tự động chạy đến điểm nước gần nhất trong tầm `1` giờ (có đường nét đứt vàng + nhãn `(MAX 1H)`); playlist `6` bài `.wav` luôn mở màn bằng **`Iron Radar`** rồi xáo trộn ngẫu nhiên liền mạch qua Main Menu / Setup.
+
+---
+
 ## [v0.3.0-factions-menu-ultra] — 2026-12-18
 
 - **Folder snapshot:** [`v0.3.0-factions-menu-ultra/`](./v0.3.0-factions-menu-ultra/CHANGELOG.md)

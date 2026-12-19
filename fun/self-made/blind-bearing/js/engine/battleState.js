@@ -109,14 +109,15 @@
     var rng = BB.createRNG(map.seed + ':' + side + ':DEPLOY');
     var list = [];
     var usedNames = {};
-    var span = 96;
+    var span = Math.round(BB.MAP_SIZE * 0.56); // 168 km spread across 300 km front
     var count = Math.max(1, draftIds.length);
+    var startX = Math.round((BB.MAP_SIZE - span) * 0.5);
 
     for (var i = 0; i < draftIds.length; i++) {
       var frac = count === 1 ? 0.5 : (i / (count - 1));
-      var baseX = 32 + frac * span + (rng() - 0.5) * 8;
-      var baseZ = centerZ + (rng() - 0.5) * 10;
-      var water = BB.MapGenerator.findNearestWaterTile(map, baseX, BB.clamp(baseZ, zone.minZ + 1, zone.maxZ - 1));
+      var baseX = startX + frac * span + (rng() - 0.5) * 14;
+      var baseZ = centerZ + (rng() - 0.5) * 16;
+      var water = BB.MapGenerator.findNearestWaterTile(map, baseX, BB.clamp(baseZ, zone.minZ + 2, zone.maxZ - 2));
       list.push(createShipEntity(side, i, draftIds[i], water.x, water.z, heading, usedNames));
     }
     return list;
@@ -162,24 +163,45 @@
     return null;
   }
 
+  function sampleTrajFallback(kind, x1, z1, x2, z2, t) {
+    if (BB.Math3D && BB.Math3D.sampleTrajectoryPoint) {
+      return BB.Math3D.sampleTrajectoryPoint(kind, x1, z1, x2, z2, t);
+    }
+    var x = x1 + (x2 - x1) * t;
+    var z = z1 + (z2 - z1) * t;
+    var dTot = Math.hypot(x2 - x1, z2 - z1);
+    var subY = BB.SUBSURFACE_Y !== undefined ? BB.SUBSURFACE_Y : -2.2;
+    function ss(e0, e1, v) { var u = BB.clamp((v - e0) / Math.max(1e-6, e1 - e0), 0, 1); return u * u * (3 - 2 * u); }
+    var y = 0.25;
+    if (kind === 'TORPEDO') y = subY + 0.30;
+    else if (kind === 'MISSILE') {
+      var climb = ss(0, 0.22, t), dive = ss(0.76, 1.0, t);
+      y = 0.36 + (BB.clamp(dTot * 0.055, 4.2, 13.5) * climb + Math.sin(t * Math.PI) * 1.6) * (1 - dive) + 0.14 * dive;
+    } else if (kind === 'ROCKET') {
+      var rp = BB.clamp(dTot * 0.14, 3.0, 9.5);
+      var pl = ss(0.80, 1.0, t);
+      y = (0.36 + 4.0 * rp * t * (1 - t)) * (1 - pl) + (subY + 0.5) * pl;
+    } else if (kind === 'AIR_STRIKE' || kind === 'AIR_CAP') {
+      y = 0.45 + 4.6 * ss(0, 0.18, t) * (1 - ss(0.82, 1, t) * 0.12);
+    } else {
+      y = 0.36 + 4.0 * BB.clamp(dTot * 0.16, 2.4, 14.5) * t * (1 - t);
+    }
+    return [x, y, z];
+  }
+
   function clipTrajectoryForViewer(state, viewerSide, meta) {
     if (!meta || meta.kind === 'MINE') return null;
-    var steps = 36;
-    var observedPts = [];
+    var steps = 40;
     var currentSeg = [];
     var segments = [];
 
     for (var i = 0; i <= steps; i++) {
       var t = i / steps;
-      var px = meta.x1 + (meta.x2 - meta.x1) * t;
-      var pz = meta.z1 + (meta.z2 - meta.z1) * t;
-      var py = meta.underwater ? -1.9 :
-        (meta.kind === 'SHELL' ? Math.sin(t * Math.PI) * 2.4 + 0.3 :
-        (meta.kind === 'ROCKET' ? Math.sin(t * Math.PI) * 2.2 :
-        (meta.kind === 'MISSILE' ? Math.sin(t * Math.PI) * 4.8 + 0.35 : 4.2)));
+      var pt3 = sampleTrajFallback(meta.kind, meta.x1, meta.z1, meta.x2, meta.z2, t);
+      var px = pt3[0], py = pt3[1], pz = pt3[2];
 
       // Points near friendly ships/impact or directly inside viewer's sensors are visible
-      var nearImpact = BB.dist(px, pz, meta.x2, meta.z2) <= 9.0 && !meta.underwater;
+      var nearImpact = BB.dist(px, pz, meta.x2, meta.z2) <= 18.0 && !meta.underwater;
       var obs = BB.Sensors.isPointObservedBySide(state, viewerSide, px, pz, {
         underwater: meta.underwater,
         airborne: meta.airborne
@@ -190,9 +212,7 @@
       if (i < 5 && meta.underwater) isVis = obs.observed && obs.by === 'SONAR';
 
       if (isVis) {
-        var pt = { x: px, y: py, z: pz, t: t };
-        currentSeg.push(pt);
-        observedPts.push(pt);
+        currentSeg.push({ x: px, y: py, z: pz, t: t });
       } else if (currentSeg.length > 0) {
         if (currentSeg.length >= 2) segments.push(currentSeg);
         currentSeg = [];
@@ -224,7 +244,7 @@
 
     var logs = [];
     var observedEvents = [];
-    var defaultFocus = { x: 80, z: 118 };
+    var defaultFocus = { x: Math.round(BB.MAP_SIZE * 0.5), z: Math.round(BB.MAP_SIZE * 0.72) };
     if (view.lkps && view.lkps.length > 0) defaultFocus = view.lkps[0];
 
     for (var k = 0; k < myShips.length; k++) {
@@ -251,8 +271,8 @@
         var bc = view.bearingClues[view.bearingClues.length - 1];
         var br = BB.degToRad(bc.bearingDeg || 0);
         focus = {
-          x: BB.clamp(bc.x + Math.cos(br) * 34, 14, BB.MAP_SIZE - 14),
-          z: BB.clamp(bc.z + Math.sin(br) * 34, 14, BB.MAP_SIZE - 14)
+          x: BB.clamp(bc.ox + Math.cos(br) * 70, 24, BB.MAP_SIZE - 24),
+          z: BB.clamp(bc.oz + Math.sin(br) * 70, 24, BB.MAP_SIZE - 24)
         };
       } else {
         focus = defaultFocus;
@@ -269,7 +289,6 @@
         } else if (diff === 'NORMAL') {
           shouldScan = (ship.classId !== 'SS' && ((state.turn + k) % 2 === 0));
         } else if (diff === 'ELITE') {
-          // Elite EMCON: scouts/destroyers/cruisers sweep toward contacts; heavy BBs/SS stay silent when already locked
           shouldScan = (ship.classId !== 'SS' && (ship.classId !== 'BB' || seenEnemies.length === 0));
         } else {
           shouldScan = (ship.classId !== 'SS');
@@ -292,13 +311,14 @@
         if (!rs.sunk && rs.side === 'BLUE') seenEnemies.push(rs);
       }
 
-      // 2. Movement & FoW-sanitized movement observation
+      // 2. Movement & FoW-sanitized movement observation (scaled to real 1-hour km/h speeds)
       var primaryWid = ship.selectedWeaponId;
       var primaryR = BB.getEffectiveWeaponRange(ship, primaryWid);
       var needsApproach = seenEnemies.length === 0 || dToFocus > primaryR * (isHard ? 0.78 : 0.85);
       if (!ship.hasMoved && needsApproach) {
-        var desiredZ = ship.classId === 'CV' ? BB.clamp(ship.z + 4, 18, 65) : BB.clamp(ship.z + (isHard ? 10 : 8), 20, 126);
-        var desiredX = BB.clamp(ship.x + (aimX - ship.x) * (isHard ? 0.34 : 0.25), 16, BB.MAP_SIZE - 16);
+        var stepFwd = Math.min(BB.getEffectiveSpeed(ship) * 0.82, ship.classId === 'CV' ? 22 : (isHard ? 44 : 34));
+        var desiredZ = ship.classId === 'CV' ? BB.clamp(ship.z + stepFwd, 24, 130) : BB.clamp(ship.z + stepFwd, 28, BB.MAP_SIZE - 56);
+        var desiredX = BB.clamp(ship.x + (aimX - ship.x) * (isHard ? 0.36 : 0.28), 24, BB.MAP_SIZE - 24);
         var dest = BB.MapGenerator.findNearestWaterTile(state.map, desiredX, desiredZ);
         var preX = ship.x, preZ = ship.z;
         var mv = BB.BattleState.moveShip(state, ship.id, dest.x, dest.z);
@@ -339,8 +359,8 @@
         var fired = false;
         var capCadence = isEasy ? 3 : 2;
         if (ship.classId === 'CV' && ((state.turn + k) % capCadence === 1) && ship.weaponStates.CARRIER_CAP && ship.weaponStates.CARRIER_CAP.ammo > 0) {
-          var capTgtX = BB.clamp(ship.x + (aimX - ship.x) * 0.42, 24, BB.MAP_SIZE - 24);
-          var capTgtZ = BB.clamp(ship.z + 26, 28, 96);
+          var capTgtX = BB.clamp(ship.x + (aimX - ship.x) * 0.45, 32, BB.MAP_SIZE - 32);
+          var capTgtZ = BB.clamp(ship.z + 64, 34, BB.MAP_SIZE - 64);
           var capRes = BB.BattleState.fireWeapon(state, ship.id, 'CARRIER_CAP', capTgtX, capTgtZ);
           if (capRes.ok) fired = true;
         }
@@ -382,7 +402,7 @@
                   hits: res.hits,
                   intercepted: res.intercepted,
                   dogfight: res.dogfight,
-                  durationMs: Math.min(2800, meta.durationMs),
+                  durationMs: Math.min(3200, meta.durationMs),
                   salvoCount: meta.salvoCount
                 });
               }
@@ -393,7 +413,7 @@
         // Top AI can also probe fresh LKP coordinates with long-range strike/missiles
         if (!fired && isTop && seenEnemies.length === 0 && view.lkps && view.lkps.length > 0) {
           var lkpTgt = view.lkps[0];
-          if ((state.turn - lkpTgt.turn) <= 2) {
+          if ((state.turn - lkpTgt.turnSeen) <= 2) {
             var topDef = BB.getVariant(ship.variantId);
             for (var tw = 0; tw < topDef.weapons.length && !fired; tw++) {
               var twid = topDef.weapons[tw];
@@ -406,7 +426,7 @@
         }
 
         if (!fired && ship.classId === 'SS' && ship.weaponStates.SEA_MINE && ship.weaponStates.SEA_MINE.ammo > 0 && ship.weaponStates.SEA_MINE.cooldown === 0) {
-          var mWater = BB.MapGenerator.findNearestWaterTile(state.map, ship.x + 2, ship.z + 5);
+          var mWater = BB.MapGenerator.findNearestWaterTile(state.map, ship.x + 4, ship.z + 10);
           if (BB.dist(ship.x, ship.z, mWater.x, mWater.z) <= BB.WEAPONS.SEA_MINE.range) {
             BB.BattleState.fireWeapon(state, ship.id, 'SEA_MINE', mWater.x, mWater.z);
           }
@@ -573,25 +593,28 @@
       var ship = state.ships[shipId];
       if (!ship || ship.sunk) return { ok: false, reason: 'NO_SHIP' };
       if (ship.hasMoved) return { ok: false, reason: 'ALREADY_MOVED' };
-      if (BB.MapGenerator.isLand(state.map, tx, tz)) return { ok: false, reason: 'LAND_BLOCKED' };
 
       var maxSpeed = BB.getEffectiveSpeed(ship);
-      var path = BB.MapGenerator.findWaterPath(state.map, ship.x, ship.z, tx, tz, maxSpeed);
-      if (!path || path.length < 2) return { ok: false, reason: 'OUT_OF_RANGE' };
-
-      var totalLen = 0;
-      for (var i = 0; i < path.length - 1; i++) {
-        totalLen += BB.dist(path[i].x, path[i].z, path[i + 1].x, path[i + 1].z);
+      var plan = BB.MapGenerator.findClampedWaterPath(state.map, ship.x, ship.z, tx, tz, maxSpeed);
+      if (!plan || !plan.path || plan.path.length < 2 || plan.dist < 0.25) {
+        return { ok: false, reason: 'OUT_OF_RANGE' };
       }
-      if (totalLen > maxSpeed + 0.75) return { ok: false, reason: 'OUT_OF_RANGE' };
 
+      var path = plan.path;
+      var totalLen = plan.dist;
       var mineHit = BB.Combat.checkMineTriggers(state, ship, path);
       if (mineHit) {
         ship.hasMoved = true;
         BB.Sensors.recomputeVisibility(state, 'BLUE');
         BB.Sensors.recomputeVisibility(state, 'RED');
         checkVictory(state);
-        return { ok: true, path: [path[0], { x: mineHit.x, z: mineHit.z }], dist: BB.dist(path[0].x, path[0].z, mineHit.x, mineHit.z), mineHit: mineHit };
+        return {
+          ok: true,
+          path: [path[0], { x: mineHit.x, z: mineHit.z }],
+          dist: BB.dist(path[0].x, path[0].z, mineHit.x, mineHit.z),
+          clamped: plan.clamped,
+          mineHit: mineHit
+        };
       }
 
       var dest = path[path.length - 1];
@@ -607,7 +630,7 @@
 
       BB.Sensors.recomputeVisibility(state, 'BLUE');
       BB.Sensors.recomputeVisibility(state, 'RED');
-      return { ok: true, path: path, dist: totalLen };
+      return { ok: true, path: path, dist: totalLen, clamped: plan.clamped };
     },
 
     activateRadarSweep: function (state, shipId, tx, tz) {
@@ -688,14 +711,24 @@
       return true;
     },
 
-    fireWeapon: function (state, attackerId, weaponId, tx, tz) {
-      var res = BB.Combat.fireWeapon(state, attackerId, weaponId, tx, tz);
-      if (res.ok) {
+    fireWeapon: function (state, attackerId, weaponId, tx, tz, opts) {
+      var res = BB.Combat.fireWeapon(state, attackerId, weaponId, tx, tz, opts);
+      if (res.ok && !res.deferred) {
         BB.Sensors.recomputeVisibility(state, 'BLUE');
         BB.Sensors.recomputeVisibility(state, 'RED');
         checkVictory(state);
       }
       return res;
+    },
+
+    commitPendingImpact: function (state, pendingImpact) {
+      var imp = BB.Combat.resolvePendingImpact(state, pendingImpact);
+      if (imp.ok) {
+        BB.Sensors.recomputeVisibility(state, 'BLUE');
+        BB.Sensors.recomputeVisibility(state, 'RED');
+        checkVictory(state);
+      }
+      return imp;
     },
 
     endTurn: function (state) {

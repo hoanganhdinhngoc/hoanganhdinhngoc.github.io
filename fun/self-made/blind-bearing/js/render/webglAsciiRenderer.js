@@ -392,12 +392,20 @@
     this.startTime = performance.now();
     this.lastAnimTime = performance.now();
 
+    var savedAnimSpeed = 'SLOW';
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('bb_anim_speed') === 'FAST') {
+        savedAnimSpeed = 'FAST';
+      }
+    } catch (e) { /* ignore */ }
+    this.animSpeedMode = savedAnimSpeed;
+
     this.camera = {
-      targetX: 80,
-      targetZ: 124,
-      distance: 46,
+      targetX: 150,
+      targetZ: 248,
+      distance: 72,
       yaw: 0.0,
-      pitch: 0.72,
+      pitch: 0.78,
       goalX: null,
       goalZ: null,
       goalDistance: null,
@@ -409,6 +417,7 @@
     this.spin360ShipId = null;
     this.activeProjectiles = [];
     this.activeAirMissions = [];
+    this.impactBursts = [];
     this.inTransitCapIds = {};
     this.allyPosUniform = new Float32Array(18);
     this.allyCount = 0;
@@ -436,6 +445,28 @@
     this.init();
   };
 
+  BB.WebGLAsciiRenderer.prototype.getAnimSpeedMode = function () {
+    return this.animSpeedMode || 'SLOW';
+  };
+
+  BB.WebGLAsciiRenderer.prototype.getSpeedMultiplier = function () {
+    return this.animSpeedMode === 'FAST' ? 3.5 : 1.0;
+  };
+
+  BB.WebGLAsciiRenderer.prototype.setAnimSpeedMode = function (mode) {
+    this.animSpeedMode = (mode === 'FAST') ? 'FAST' : 'SLOW';
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('bb_anim_speed', this.animSpeedMode);
+      }
+    } catch (e) { /* ignore */ }
+    return this.animSpeedMode;
+  };
+
+  BB.WebGLAsciiRenderer.prototype.toggleAnimSpeedMode = function () {
+    return this.setAnimSpeedMode(this.animSpeedMode === 'FAST' ? 'SLOW' : 'FAST');
+  };
+
   BB.WebGLAsciiRenderer.prototype.detectOptimalDensity = function (gl) {
     var maxTex = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 2048;
     var pxArea = (window.innerWidth || 1280) * (window.innerHeight || 720) * (window.devicePixelRatio || 1);
@@ -444,10 +475,10 @@
   };
 
   BB.WebGLAsciiRenderer.prototype.computeDynScale = function (camDist) {
-    if (camDist <= 18.0) return 1.0;
-    if (camDist <= 115.0) return 1.0 + (camDist - 18.0) * 0.0195;
-    if (camDist <= 165.0) return 2.8915 + (camDist - 115.0) * 0.0028;
-    return Math.max(1.85, 3.0315 - (camDist - 165.0) * 0.02);
+    if (camDist <= 22.0) return 1.0;
+    if (camDist <= 85.0) return 1.0 + (camDist - 22.0) * 0.020;
+    if (camDist <= 240.0) return Math.min(3.35, 2.26 + (camDist - 85.0) * 0.0068);
+    return Math.min(3.85, 3.314 + (camDist - 240.0) * 0.0038);
   };
 
   BB.WebGLAsciiRenderer.prototype.isCapZoneInTransit = function (capId) {
@@ -640,18 +671,54 @@
   };
 
   BB.WebGLAsciiRenderer.prototype.flyToStrategicOverview = function () {
-    this.flyTo(80, 92, 198, 1.40, false, 0.0);
+    this.flyTo(150, 166, 325, 1.38, false, 0.0);
   };
+
+  function chaikinSmoothPath(pts, passes) {
+    var cur = pts.slice();
+    for (var p = 0; p < passes; p++) {
+      if (cur.length < 3) break;
+      var next = [cur[0]];
+      for (var i = 0; i < cur.length - 1; i++) {
+        var a = cur[i], b = cur[i + 1];
+        next.push({ x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 });
+        next.push({ x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 });
+      }
+      next.push(cur[cur.length - 1]);
+      cur = next;
+    }
+    return cur;
+  }
 
   BB.WebGLAsciiRenderer.prototype.startShipMoveAnim = function (shipId, path) {
     if (!path || path.length < 2) return;
     var vis = this.shipVisuals[shipId];
     if (!vis) {
-      vis = { x: path[0].x, z: path[0].z, depthY: 0, yaw: 0, turretYaw: 0, radarYaw: 0, pathQueue: null, pathIdx: 0, segT: 0 };
+      vis = {
+        x: path[0].x, z: path[0].z, depthY: 0, yaw: Math.atan2(path[1].z - path[0].z, path[1].x - path[0].x),
+        turretYaw: 0, radarYaw: 0, turnBank: 0, wakeTrail: [], lastWakeTime: -10,
+        arcPts: null, arcCumLen: null, arcTotalLen: 0, arcDist: 0, baseWorldSpeed: 10
+      };
       this.shipVisuals[shipId] = vis;
     }
-    vis.x = path[0].x; vis.z = path[0].z;
-    vis.pathQueue = path; vis.pathIdx = 0; vis.segT = 0;
+    var smoothed = chaikinSmoothPath(path, 2);
+    var cumLen = [0];
+    var total = 0;
+    for (var i = 1; i < smoothed.length; i++) {
+      total += Math.hypot(smoothed[i].x - smoothed[i - 1].x, smoothed[i].z - smoothed[i - 1].z);
+      cumLen.push(total);
+    }
+    if (total < 0.05) return;
+    vis.x = smoothed[0].x;
+    vis.z = smoothed[0].z;
+    vis.arcPts = smoothed;
+    vis.arcCumLen = cumLen;
+    vis.arcTotalLen = total;
+    vis.arcDist = 0;
+    // Slow realistic cruising pace: ~4.2s for a 54 km carrier move in SLOW mode, ~1.2s in FAST mode!
+    vis.baseWorldSpeed = BB.clamp(total / 4.2, 7.5, 14.5);
+    vis.wakeTrail = [{ x: smoothed[0].x, z: smoothed[0].z, t: (performance.now() - this.startTime) * 0.001 }];
+    vis.lastWakeTime = (performance.now() - this.startTime) * 0.001;
   };
 
   BB.WebGLAsciiRenderer.prototype.toggleSpin360 = function (shipId) {
@@ -660,10 +727,22 @@
     return true;
   };
 
+  BB.WebGLAsciiRenderer.prototype.spawnImpactBurst = function (x, z, kind) {
+    this.impactBursts.push({
+      x: x,
+      z: z,
+      kind: kind || 'HIT',
+      startTime: performance.now(),
+      durationMs: kind === 'SINK' ? 2500 : (kind === 'SPLASH' ? 1150 : 1700)
+    });
+  };
+
   BB.WebGLAsciiRenderer.prototype.spawnProjectileAnim = function (ev) {
     var count = Math.max(1, ev.salvoCount || 1);
     var now = performance.now();
-    var dur = ev.durationMs || (ev.kind === 'TORPEDO' ? 2800 : (ev.kind === 'MISSILE' ? 2400 : 1200));
+    var speedMul = this.getSpeedMultiplier();
+    var baseDur = ev.durationMs || (ev.kind === 'TORPEDO' ? 2800 : (ev.kind === 'MISSILE' ? 2600 : 1500));
+    var dur = Math.max(380, Math.round(baseDur / speedMul));
     var tx = ev.intercepted && ev.interceptX !== undefined ? ev.interceptX : ev.x2;
     var tz = ev.intercepted && ev.interceptZ !== undefined ? ev.interceptZ : ev.z2;
     var dHoriz = BB.dist(ev.x1, ev.z1, tx, tz);
@@ -671,7 +750,7 @@
     var perpZ = dHoriz > 0.1 ?  (tx - ev.x1) / dHoriz : 1;
 
     for (var i = 0; i < count; i++) {
-      var off = (count === 1) ? 0 : (i - (count - 1) * 0.5) * 0.42;
+      var off = (count === 1) ? 0 : (i - (count - 1) * 0.5) * 0.52;
       this.activeProjectiles.push({
         kind: ev.kind || 'SHELL',
         x1: ev.x1 + perpX * off,
@@ -679,7 +758,7 @@
         x2: tx + perpX * off,
         z2: tz + perpZ * off,
         segments: ev.segments || null,
-        startTime: now + i * 130,
+        startTime: now + i * Math.round(130 / speedMul),
         durationMs: dur,
         underwater: ev.kind === 'TORPEDO',
         onImpact: (i === count - 1) ? ev.onImpact : null,
@@ -690,10 +769,12 @@
   };
 
   BB.WebGLAsciiRenderer.prototype.spawnAirMissionAnim = function (ev) {
+    var speedMul = this.getSpeedMultiplier();
+    var baseDur = ev.durationMs || (ev.kind === 'AIR_CAP' ? 4600 : 7200);
     this.activeAirMissions.push({
       isCap: ev.kind === 'AIR_CAP',
       capZoneId: ev.capZoneId || null,
-      patrolRadius: ev.patrolRadius || 18,
+      patrolRadius: ev.patrolRadius || 34,
       carrierId: ev.attackerId,
       cx: ev.x1,
       cz: ev.z1,
@@ -702,7 +783,7 @@
       tz: ev.z2,
       dogfight: ev.dogfight || null,
       startTime: performance.now(),
-      durationMs: ev.durationMs || (ev.kind === 'AIR_CAP' ? 4400 : 7600),
+      durationMs: Math.max(1200, Math.round(baseDur / speedMul)),
       onImpact: ev.onImpact || null,
       impacted: false,
       tracers: []
@@ -712,6 +793,7 @@
   BB.WebGLAsciiRenderer.prototype.clearCombatAnimations = function () {
     this.activeProjectiles = [];
     this.activeAirMissions = [];
+    this.impactBursts = [];
   };
 
   BB.WebGLAsciiRenderer.prototype.updateAnimations = function (sanitizedState, dt, uiContext) {
@@ -749,6 +831,9 @@
     var selId = uiContext && uiContext.selectedShipId;
     var cmdMode = uiContext && uiContext.commandMode;
     var subY = BB.SUBSURFACE_Y || -2.2;
+    var nowMs = performance.now();
+    var timeSec = (nowMs - this.startTime) * 0.001;
+    var speedMul = this.getSpeedMultiplier();
 
     var keys = Object.keys(sanitizedState.ships);
     for (var i = 0; i < keys.length; i++) {
@@ -763,31 +848,54 @@
           yaw: s.heading,
           turretYaw: s.turretAimTargetYaw !== undefined ? s.turretAimTargetYaw : s.turretYaw,
           radarYaw: s.radarAimTargetYaw !== undefined ? s.radarAimTargetYaw : s.radarYaw,
-          pathQueue: null, pathIdx: 0, segT: 0
+          turnBank: 0,
+          wakeTrail: [],
+          lastWakeTime: -10,
+          arcPts: null, arcCumLen: null, arcTotalLen: 0, arcDist: 0, baseWorldSpeed: 10
         };
         this.shipVisuals[sid] = vis;
       }
 
       vis.depthY += (goalDepth - vis.depthY) * Math.min(1, dt * 4.5);
 
-      if (vis.pathQueue && vis.pathQueue.length >= 2) {
-        vis.segT += dt * 7.0;
-        while (vis.segT >= 1.0 && vis.pathIdx < vis.pathQueue.length - 1) {
-          vis.segT -= 1.0;
-          vis.pathIdx++;
-        }
-        if (vis.pathIdx >= vis.pathQueue.length - 1) {
+      if (vis.arcPts && vis.arcPts.length >= 2 && vis.arcTotalLen > 0) {
+        var fracP = BB.clamp(vis.arcDist / vis.arcTotalLen, 0, 1);
+        // Gentle acceleration / deceleration ease envelope so ship glides smoothly through the water
+        var easeEnv = 0.65 + 0.55 * Math.sin(fracP * Math.PI);
+        vis.arcDist += vis.baseWorldSpeed * easeEnv * speedMul * dt;
+
+        if (vis.arcDist >= vis.arcTotalLen) {
           vis.x = s.x; vis.z = s.z;
-          vis.pathQueue = null; vis.pathIdx = 0; vis.segT = 0;
+          vis.arcPts = null; vis.arcCumLen = null; vis.arcTotalLen = 0; vis.arcDist = 0;
+          vis.turnBank *= 0.5;
         } else {
-          var pA = vis.pathQueue[vis.pathIdx], pB = vis.pathQueue[vis.pathIdx + 1];
-          vis.x = pA.x + (pB.x - pA.x) * vis.segT;
-          vis.z = pA.z + (pB.z - pA.z) * vis.segT;
-          vis.yaw += BB.angleDiff(vis.yaw, Math.atan2(pB.z - pA.z, pB.x - pA.x)) * Math.min(1, dt * 10.0);
+          var segI = 0;
+          while (segI < vis.arcCumLen.length - 2 && vis.arcCumLen[segI + 1] < vis.arcDist) segI++;
+          var l0 = vis.arcCumLen[segI], l1 = vis.arcCumLen[segI + 1];
+          var segT = (l1 > l0) ? ((vis.arcDist - l0) / (l1 - l0)) : 0;
+          var pA = vis.arcPts[segI], pB = vis.arcPts[segI + 1];
+          vis.x = pA.x + (pB.x - pA.x) * segT;
+          vis.z = pA.z + (pB.z - pA.z) * segT;
+          var desiredYaw = Math.atan2(pB.z - pA.z, pB.x - pA.x);
+          var turnErr = BB.angleDiff(vis.yaw, desiredYaw);
+          vis.yaw += turnErr * Math.min(1, dt * (5.2 * Math.min(2.0, speedMul)));
+          vis.turnBank += (BB.clamp(-turnErr * 0.22, -0.11, 0.11) - vis.turnBank) * Math.min(1, dt * 6.0);
+        }
+
+        if (!s.submerged && (timeSec - vis.lastWakeTime >= 0.14)) {
+          vis.wakeTrail.push({ x: vis.x, z: vis.z, t: timeSec });
+          vis.lastWakeTime = timeSec;
+          if (vis.wakeTrail.length > 34) vis.wakeTrail.shift();
         }
       } else {
         vis.x = s.x; vis.z = s.z;
         vis.yaw += BB.angleDiff(vis.yaw, s.heading) * Math.min(1, dt * 8.0);
+        vis.turnBank *= Math.max(0, 1 - dt * 5.0);
+      }
+
+      // Fade out expired Kelvin wake samples smoothly even after stopping
+      while (vis.wakeTrail && vis.wakeTrail.length > 0 && (timeSec - vis.wakeTrail[0].t) > 5.5) {
+        vis.wakeTrail.shift();
       }
 
       // Physical slow turret slewing toward aim target (NEVER touched in RADAR mode!)
@@ -799,7 +907,7 @@
       vis.turretYaw += BB.clamp(tDiff, -maxStep, maxStep);
       s.turretYaw = vis.turretYaw;
 
-      // Decoupled Radar Dish Aiming: turns radar dish smoothly toward cursor in RADAR mode!
+      // Decoupled Radar Dish Aiming
       if (sid === selId && cmdMode === 'RADAR' && !s.submerged) {
         var goalRdr = s.radarAimTargetYaw !== undefined ? s.radarAimTargetYaw : s.radarYaw;
         var rDiff = BB.angleDiff(vis.radarYaw, goalRdr);
@@ -812,12 +920,11 @@
       }
     }
 
-    // Step Live Projectiles
-    var now = performance.now();
+    // Step Live Projectiles (impact callback strictly fires at prog >= 1.0!)
     for (var pi = this.activeProjectiles.length - 1; pi >= 0; pi--) {
       var pj = this.activeProjectiles[pi];
-      if (now < pj.startTime) continue;
-      var prog = (now - pj.startTime) / pj.durationMs;
+      if (nowMs < pj.startTime) continue;
+      var prog = (nowMs - pj.startTime) / pj.durationMs;
       if (prog >= 1.0) {
         if (!pj.impacted) {
           pj.impacted = true;
@@ -827,16 +934,23 @@
       }
     }
 
-    // Step Live Air Missions (Takeoff -> Ingress -> Dogfight -> Dive Bomb -> Orbit -> RTB Landing)
+    // Step Live Air Missions (Takeoff -> Ingress -> Dogfight -> Dive Bomb -> Impact! -> RTB Landing)
     for (var ai = this.activeAirMissions.length - 1; ai >= 0; ai--) {
       var am = this.activeAirMissions[ai];
-      var aProg = (now - am.startTime) / am.durationMs;
+      var aProg = (nowMs - am.startTime) / am.durationMs;
       if (!am.isCap && !am.impacted && aProg >= 0.63) {
         am.impacted = true;
         if (am.onImpact) am.onImpact();
       }
       if (aProg >= 1.0) {
         this.activeAirMissions.splice(ai, 1);
+      }
+    }
+
+    // Expire completed 3D ASCII Impact Fireballs / Smoke Plumes
+    for (var bi = this.impactBursts.length - 1; bi >= 0; bi--) {
+      if ((nowMs - this.impactBursts[bi].startTime) >= this.impactBursts[bi].durationMs) {
+        this.impactBursts.splice(bi, 1);
       }
     }
   };
@@ -880,7 +994,8 @@
     var cam = this.camera;
     var M = BB.Math3D;
     var aspect = (this.cssWidth || 1280) / (this.cssHeight || 720);
-    var proj = M.mat4Perspective(42 * Math.PI / 180, aspect, 0.30, 480.0);
+    var farPlane = Math.max(780.0, cam.distance * 3.4);
+    var proj = M.mat4Perspective(42 * Math.PI / 180, aspect, 0.30, farPlane);
     var horiz = Math.cos(cam.pitch) * cam.distance;
     var eyeY = Math.sin(cam.pitch) * cam.distance;
     var eyeX = cam.targetX + Math.sin(cam.yaw) * horiz;
@@ -919,8 +1034,7 @@
 
   function evalProjectilePose(pj, now) {
     var t = BB.clamp((now - pj.startTime) / pj.durationMs, 0, 1);
-    var pos = [pj.x1, 0.3, pj.z1];
-    var nextPos = [pj.x2, 0.3, pj.z2];
+    var pos, nextPos;
 
     if (pj.segments && pj.segments.length > 0) {
       var pts = pj.segments[0];
@@ -931,28 +1045,9 @@
       pos = [a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac, a.z + (b.z - a.z) * frac];
       nextPos = [b.x, b.y, b.z];
     } else {
-      var t2 = Math.min(1, t + 0.02);
-      function sampleAt(s) {
-        var x = pj.x1 + (pj.x2 - pj.x1) * s;
-        var z = pj.z1 + (pj.z2 - pj.z1) * s;
-        var dTot = BB.dist(pj.x1, pj.z1, pj.x2, pj.z2);
-        var y = 0.25;
-        if (pj.kind === 'TORPEDO') {
-          y = (BB.SUBSURFACE_Y || -2.2) + 0.3;
-        } else if (pj.kind === 'MISSILE') {
-          if (s < 0.14) y = 0.35 + (s / 0.14) * 3.8;
-          else if (s < 0.84) y = 4.15 + Math.sin(((s - 0.14) / 0.70) * Math.PI) * 1.1;
-          else y = 4.15 * (1 - (s - 0.84) / 0.16) + 0.20;
-        } else if (pj.kind === 'ROCKET') {
-          y = 0.35 + Math.sin(s * Math.PI) * 3.2 - (s > 0.8 ? ((s - 0.8) / 0.2) * 2.2 : 0);
-        } else {
-          var arcH = Math.min(7.5, Math.max(2.0, dTot * 0.16));
-          y = 0.38 + Math.sin(s * Math.PI) * arcH;
-        }
-        return [x, y, z];
-      }
-      pos = sampleAt(t);
-      nextPos = sampleAt(t2);
+      var t2 = Math.min(1, t + 0.015);
+      pos = BB.Math3D.sampleTrajectoryPoint(pj.kind, pj.x1, pj.z1, pj.x2, pj.z2, t);
+      nextPos = BB.Math3D.sampleTrajectoryPoint(pj.kind, pj.x1, pj.z1, pj.x2, pj.z2, t2);
     }
 
     var dx = nextPos[0] - pos[0], dy = nextPos[1] - pos[1], dz = nextPos[2] - pos[2];
@@ -1063,8 +1158,9 @@
       var srYaw = vis ? vis.radarYaw : s.radarYaw;
 
       var baseDepth = vis && vis.depthY !== undefined ? vis.depthY : (s.submerged ? subY : (s.classId === 'SS' ? -0.02 : 0));
-      var bob = s.submerged ? (Math.sin(timeSec * 1.1 + sx) * 0.04) : (Math.sin(timeSec * 1.7 + sx * 0.4) * 0.02);
-      var roll = s.submerged ? 0.0 : (Math.sin(timeSec * 1.3 + sz * 0.5) * 0.03);
+      var bob = s.submerged ? (Math.sin(timeSec * 1.1 + sx) * 0.04) : (Math.sin(timeSec * 1.65 + sx * 0.14 + sz * 0.09) * 0.055);
+      var turnRoll = (vis && vis.turnBank) ? vis.turnBank : 0.0;
+      var roll = s.submerged ? 0.0 : (Math.sin(timeSec * 1.25 + sz * 0.18) * 0.038 + turnRoll);
       var hullMat = M.mat4FromTransform(sx, baseDepth + bob, sz, syaw, roll, dynScale);
       var isSel = (selId === s.id);
       var isEnemy = s.side !== sanitizedState.viewerSide;
@@ -1359,6 +1455,27 @@
         var capMat = M.mat4FromPosYawPitchRoll(cpx, 3.8 + cp * 0.15, cpz, cAng + Math.PI * 0.5, 0, 0.32, jetScale);
         this.drawMesh(gl, loc, this.sharedMeshes.aircraft, capMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, capEnemy ? 0.74 : 0.94);
         drawJetFlames(capMat, cp + czI * 5, 0.85);
+      }
+    }
+
+    // 7b. Dramatic 3D ASCII Impact Fireballs, Smoke Plumes & Water Splashes (strictly spawned on physical impact!)
+    for (var ib = 0; ib < this.impactBursts.length; ib++) {
+      var bst = this.impactBursts[ib];
+      var bAge = BB.clamp((nowMs - bst.startTime) / bst.durationMs, 0, 1);
+      if (BB.dist(cam.targetX, cam.targetZ, bst.x, bst.z) > cullRadius + 12) continue;
+      var isSplash = bst.kind === 'SPLASH';
+      var isSink = bst.kind === 'SINK';
+      var riseY = (isSplash ? 0.9 : (isSink ? 4.2 : 2.8)) * Math.pow(bAge, 0.72);
+      var fadeEnv = Math.sin(bAge * Math.PI);
+      var bScale = (isSink ? 2.8 : (isSplash ? 1.45 : 2.1)) * Math.max(0.45, dynScale * 0.72) * (0.45 + fadeEnv * 0.85);
+      slotCounter++;
+      var idBurst = ((slotCounter % 230) + 12) / 255.0;
+      var coreBank = isSplash ? 0.06 : (bAge < 0.45 ? 0.88 : 0.34);
+      var bMat1 = M.mat4FromTransform(bst.x, 0.25 + riseY * 0.55, bst.z, timeSec * 1.8 + ib, 0, bScale);
+      this.drawMesh(gl, loc, this.sharedMeshes.plume, bMat1, viewMat, projMat, depthNear, depthSpan, idBurst, coreBank, isSplash ? 0.52 : 0.94);
+      if (!isSplash) {
+        var bMat2 = M.mat4FromTransform(bst.x + Math.sin(ib * 2.1) * 0.55, 0.65 + riseY, bst.z + Math.cos(ib * 1.7) * 0.55, -timeSec * 1.2 + ib, 0, bScale * 0.78);
+        this.drawMesh(gl, loc, this.sharedMeshes.plume, bMat2, viewMat, projMat, depthNear, depthSpan, idBurst, bAge < 0.30 ? 0.88 : 0.34, 0.50);
       }
     }
 
