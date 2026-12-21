@@ -1,18 +1,19 @@
 {
   "root": "3D models",
   "models": [
-    { "name": "aircraft-carrier.glb", "relPath": "aircraft-carrier.glb", "ext": ".glb", "size": 1846228 },
-    { "name": "amphibious-landing-craft.glb", "relPath": "amphibious-landing-craft.glb", "ext": ".glb", "size": 2471588 },
-    { "name": "black-military-submarine.glb", "relPath": "black-military-submarine.glb", "ext": ".glb", "size": 1691600 },
-    { "name": "bomber-plane.glb", "relPath": "bomber-plane.glb", "ext": ".glb", "size": 1678888 },
-    { "name": "destroyer.glb", "relPath": "destroyer.glb", "ext": ".glb", "size": 2429160 },
-    { "name": "fighter.glb", "relPath": "fighter.glb", "ext": ".glb", "size": 1373896 },
-    { "name": "low-poly-aircraft-carrier.glb", "relPath": "low-poly-aircraft-carrier.glb", "ext": ".glb", "size": 1452184 },
-    { "name": "low-poly-submarine.glb", "relPath": "low-poly-submarine.glb", "ext": ".glb", "size": 1961336 },
-    { "name": "pirate-ship-sail.glb", "relPath": "pirate-ship-sail.glb", "ext": ".glb", "size": 2892716 },
-    { "name": "three-masted-tall-ship-sail.glb", "relPath": "three-masted-tall-ship-sail.glb", "ext": ".glb", "size": 2982892 },
-    { "name": "two-masted-schooner-sail.glb", "relPath": "two-masted-schooner-sail.glb", "ext": ".glb", "size": 2223864 },
-    { "name": "wooden-sailing-galleon.glb", "relPath": "wooden-sailing-galleon.glb", "ext": ".glb", "size": 2894188 },
-    { "name": "world-war-ii-aircraft-carrier.glb", "relPath": "world-war-ii-aircraft-carrier.glb", "ext": ".glb", "size": 2546844 }
+    {"name":"aircraft-carrier.glb","relPath":"aircraft-carrier.glb","ext":".glb","size":1846228},
+    {"name":"amphibious-landing-craft.glb","relPath":"amphibious-landing-craft.glb","ext":".glb","size":2471588},
+    {"name":"arleigh-burke-destroyer.glb","relPath":"arleigh-burke-destroyer.glb","ext":".glb","size":911268},
+    {"name":"black-military-submarine.glb","relPath":"black-military-submarine.glb","ext":".glb","size":1691600},
+    {"name":"bomber-plane.glb","relPath":"bomber-plane.glb","ext":".glb","size":1678888},
+    {"name":"destroyer.glb","relPath":"destroyer.glb","ext":".glb","size":2429160},
+    {"name":"fighter.glb","relPath":"fighter.glb","ext":".glb","size":1373896},
+    {"name":"low-poly-aircraft-carrier.glb","relPath":"low-poly-aircraft-carrier.glb","ext":".glb","size":1452184},
+    {"name":"low-poly-submarine.glb","relPath":"low-poly-submarine.glb","ext":".glb","size":1961336},
+    {"name":"pirate-ship-sail.glb","relPath":"pirate-ship-sail.glb","ext":".glb","size":2892716},
+    {"name":"three-masted-tall-ship-sail.glb","relPath":"three-masted-tall-ship-sail.glb","ext":".glb","size":2982892},
+    {"name":"two-masted-schooner-sail.glb","relPath":"two-masted-schooner-sail.glb","ext":".glb","size":2223864},
+    {"name":"wooden-sailing-galleon.glb","relPath":"wooden-sailing-galleon.glb","ext":".glb","size":2894188},
+    {"name":"world-war-ii-aircraft-carrier.glb","relPath":"world-war-ii-aircraft-carrier.glb","ext":".glb","size":2546844}
   ]
 }
