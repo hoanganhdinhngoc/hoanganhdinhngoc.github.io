@@ -583,8 +583,9 @@
         mat = M3.multiply(shipMatrix, pivotMat);
       } else if (nd.role === 'TURRET' && rig.turretMode !== 'OFF') {
         var tp = nd.pivot;
+        var tYaw = (rig.turretMode === 'CURSOR' && nd.restYaw) ? (rig.turretAngle - nd.restYaw) : rig.turretAngle;
         var tMat = M3.multiply(M3.fromTranslation(tp[0], tp[1], tp[2]),
-          M3.multiply(M3.fromRotationY(-rig.turretAngle), M3.fromTranslation(-tp[0], -tp[1], -tp[2])));
+          M3.multiply(M3.fromRotationY(-tYaw), M3.fromTranslation(-tp[0], -tp[1], -tp[2])));
         mat = M3.multiply(shipMatrix, tMat);
       }
       calls.push({

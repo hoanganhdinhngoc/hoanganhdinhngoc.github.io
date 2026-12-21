@@ -169,18 +169,30 @@
   };
 
   App.prototype.loadSharedCarrierFighter = async function () {
-    var fighterEnt = null;
-    for (var i = 0; i < this.entries.length; i++) {
-      if (this.entries[i].name.toLowerCase() === 'fighter.glb') { fighterEnt = this.entries[i]; break; }
+    this.factionFighters = this.factionFighters || {};
+    var targets = [
+      { key: 'UFN', names: ['ufn-fighter.glb', 'fighter.glb'] },
+      { key: 'CRN', names: ['crn-fighter.glb', 'fighter.glb'] },
+    ];
+    for (var t = 0; t < targets.length; t++) {
+      var ent = null;
+      for (var n = 0; n < targets[t].names.length && !ent; n++) {
+        for (var i = 0; i < this.entries.length; i++) {
+          if (this.entries[i].name.toLowerCase() === targets[t].names[n]) { ent = this.entries[i]; break; }
+        }
+      }
+      if (!ent) continue;
+      try {
+        var res = await fetch(ent.url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        var buf = await res.arrayBuffer();
+        var fm = await AMV.Loaders.loadModelFromBuffer(buf, ent.name, ent.url);
+        this.factionFighters[targets[t].key] = fm;
+      } catch (_) { /* silent fallback */ }
     }
-    var url = fighterEnt ? fighterEnt.url : 'fighter.glb';
-    try {
-      var res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) return;
-      var buf = await res.arrayBuffer();
-      var fighterModel = await AMV.Loaders.loadModelFromBuffer(buf, 'fighter.glb', url);
-      this.rig.setCarrierFighterModel(fighterModel);
-    } catch (_) { /* silent fallback on file:// */ }
+    var cur = this.currentModel && this.currentModel.name ? this.currentModel.name.toLowerCase() : '';
+    var pick = cur.indexOf('crn-') === 0 ? (this.factionFighters.CRN || this.factionFighters.UFN) : (this.factionFighters.UFN || this.factionFighters.CRN);
+    if (pick) this.rig.setCarrierFighterModel(pick);
   };
 
   App.prototype.init = async function () {
@@ -196,7 +208,7 @@
     await this.discoverModels();
     this.loadSharedCarrierFighter();
 
-    // Auto-load ?model=<name> if requested, otherwise aircraft-carrier.glb, else first entry
+    // Auto-load ?model=<name> if requested, otherwise UFN-aircraft-carrier.glb / arleigh-burke-destroyer.glb, else first entry
     if (this.entries.length) {
       var requested = '';
       try { requested = (new URLSearchParams(window.location.search).get('model') || '').toLowerCase(); } catch (_) {}
@@ -210,8 +222,11 @@
         }
       }
       if (!pref) {
-        for (var i = 0; i < this.entries.length; i++) {
-          if (this.entries[i].name === 'aircraft-carrier.glb') { pref = this.entries[i]; break; }
+        var defaults = ['ufn-aircraft-carrier.glb', 'arleigh-burke-destroyer.glb', 'aircraft-carrier.glb'];
+        for (var d = 0; d < defaults.length && !pref; d++) {
+          for (var i = 0; i < this.entries.length; i++) {
+            if (this.entries[i].name.toLowerCase() === defaults[d]) { pref = this.entries[i]; break; }
+          }
         }
       }
       await this.selectEntry(pref || this.entries[0]);
@@ -339,7 +354,21 @@
         buf = await res.arrayBuffer();
       }
       var parsed = await AMV.Loaders.loadModelFromBuffer(buf, ent.name, ent.url || '');
-      if (ent.name.toLowerCase() === 'fighter.glb') this.rig.setCarrierFighterModel(parsed);
+      var ln = ent.name.toLowerCase();
+      if (ln === 'ufn-fighter.glb') {
+        this.factionFighters = this.factionFighters || {};
+        this.factionFighters.UFN = parsed;
+        this.rig.setCarrierFighterModel(parsed);
+      } else if (ln === 'crn-fighter.glb') {
+        this.factionFighters = this.factionFighters || {};
+        this.factionFighters.CRN = parsed;
+        this.rig.setCarrierFighterModel(parsed);
+      } else if (ln === 'fighter.glb') {
+        this.rig.setCarrierFighterModel(parsed);
+      } else if (this.factionFighters) {
+        var fPick = ln.indexOf('crn-') === 0 ? (this.factionFighters.CRN || this.factionFighters.UFN) : (this.factionFighters.UFN || this.factionFighters.CRN);
+        if (fPick) this.rig.setCarrierFighterModel(fPick);
+      }
       this.onParsedModel(parsed);
       if (ent.source !== 'LOCAL' && window.location.protocol.indexOf('http') === 0 && window.history && window.history.replaceState) {
         try {

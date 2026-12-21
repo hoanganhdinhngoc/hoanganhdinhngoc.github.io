@@ -209,7 +209,10 @@
         if (tris.length) {
           rawNodes.push({
             name: node.name || mesh.name || ('Part_' + rawNodes.length),
-            tris: tris
+            tris: tris,
+            worldOrigin: M3.transformPoint(worldMat, [0, 0, 0]),
+            hasNodeOrigin: !!(node.translation || node.matrix || (node.extras && Array.isArray(node.extras.bbPivot))),
+            extras: node.extras || null
           });
         }
       }
@@ -242,12 +245,12 @@
           var pts = extractPrimitiveTriangles(pr, pa, na, M3.identity(), ms);
           for (var tq = 0; tq < pts.length; tq++) mTris.push(pts[tq]);
         }
-        if (mTris.length) rawNodes.push({ name: m.name || ('Mesh_' + mi), tris: mTris });
+        if (mTris.length) rawNodes.push({ name: m.name || ('Mesh_' + mi), tris: mTris, worldOrigin: [0, 0, 0], hasNodeOrigin: false, extras: null });
       }
     }
 
     if (!rawNodes.length) throw new Error('No triangle geometry extracted from model');
-    return { rawNodes: rawNodes, archetype: archetype };
+    return { rawNodes: rawNodes, archetype: archetype, shipMeta: (gltf.extras && gltf.extras.bbShipMeta) || null };
   }
 
   function parseGLB(arrayBuffer, filename) {
@@ -281,7 +284,7 @@
       }
     }
     var parsed = parseGLTFStructure(jsonChunk, buffers, filename);
-    return buildNormalizedModel(parsed.rawNodes, filename, 'GLB', arrayBuffer.byteLength, parsed.archetype);
+    return buildNormalizedModel(parsed.rawNodes, filename, 'GLB', arrayBuffer.byteLength, parsed.archetype, parsed.shipMeta);
   }
 
   async function parseGLTF(textOrBuffer, filename, baseUrl) {
@@ -304,7 +307,7 @@
       }
     }
     var parsed = parseGLTFStructure(gltf, buffers, filename);
-    return buildNormalizedModel(parsed.rawNodes, filename, 'GLTF', byteLen, parsed.archetype);
+    return buildNormalizedModel(parsed.rawNodes, filename, 'GLTF', byteLen, parsed.archetype, parsed.shipMeta);
   }
 
   function parseOBJ(textOrBuffer, filename) {
@@ -915,7 +918,7 @@
     };
   }
 
-  function buildNormalizedModel(rawNodes, filename, format, fileSize, archetype) {
+  function buildNormalizedModel(rawNodes, filename, format, fileSize, archetype, shipMeta) {
     var minX = Infinity, minY = Infinity, minZ = Infinity;
     var maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
@@ -1027,11 +1030,26 @@
       else if (role === 'TORPEDO') hasNativeRig.torpedo = true;
       else if (role === 'AIRCRAFT') hasNativeRig.aircraft = true;
 
+      var bcX = (bMinX + bMaxX) * 0.5, bcZ = (bMinZ + bMaxZ) * 0.5;
+      var pivot = [bcX, bMinY, bcZ];
+      var maxDim = Math.max(bMaxX - bMinX, bMaxY - bMinY, bMaxZ - bMinZ, 0.05);
+      if (rn.extras && Array.isArray(rn.extras.bbPivot) && rn.extras.bbPivot.length === 3) {
+        var bp = rn.extras.bbPivot;
+        var wo = rn.worldOrigin || [0, 0, 0];
+        var np = toNormalized([wo[0] + bp[0], wo[1] + bp[1], wo[2] + bp[2]]);
+        if (Math.hypot(np[0] - bcX, np[1] - bMinY, np[2] - bcZ) <= maxDim * 1.5) pivot = np;
+      } else if (rn.hasNodeOrigin && rn.worldOrigin) {
+        var nwo = toNormalized(rn.worldOrigin);
+        if (Math.hypot(nwo[0] - bcX, nwo[1] - bMinY, nwo[2] - bcZ) <= maxDim * 1.5) pivot = nwo;
+      }
+
       nodes.push({
         id: 'node_' + ni,
         name: rn.name || ('Part_' + ni),
         role: role,
-        pivot: [(bMinX + bMaxX) * 0.5, bMinY, (bMinZ + bMaxZ) * 0.5],
+        pivot: pivot,
+        restYaw: (rn.extras && rn.extras.bbRestYaw) || 0,
+        barrels: (rn.extras && rn.extras.bbBarrels) || 1,
         bounds: nBounds,
         triangleCount: triCount,
         vertexCount: triCount * 3,
@@ -1045,6 +1063,66 @@
 
     var normBounds = { min: [nMinX, nMinY, nMinZ], max: [nMaxX, nMaxY, nMaxZ] };
     var anchors = computeAnchors(nodes, normBounds, archetype);
+
+    // Derive exact native radar/turret anchors so sweep cones & fireBroadside originate from real pivots!
+    if (hasNativeRig.radar) {
+      for (var rdI = 0; rdI < nodes.length; rdI++) {
+        if (nodes[rdI].role === 'RADAR') { anchors.radarAnchor = nodes[rdI].pivot.slice(); break; }
+      }
+    }
+    if (hasNativeRig.turret) {
+      var natTurrets = [];
+      for (var trI = 0; trI < nodes.length; trI++) {
+        if (nodes[trI].role === 'TURRET') {
+          var tn = nodes[trI];
+          natTurrets.push({
+            x: tn.pivot[0],
+            y: tn.pivot[1],
+            z: tn.pivot[2],
+            scale: Math.max(0.45, Math.min(1.1, (tn.bounds.max[2] - tn.bounds.min[2]) * 1.2)),
+            barrels: tn.barrels || 1,
+            restYaw: tn.restYaw || 0
+          });
+        }
+      }
+      if (natTurrets.length) anchors.turretAnchors = natTurrets;
+    }
+
+    // Apply normalized shipMeta overrides emitted in gltf.extras.bbShipMeta
+    if (shipMeta && typeof shipMeta === 'object') {
+      if (Array.isArray(shipMeta.torpedoAnchors) && shipMeta.torpedoAnchors.length) {
+        anchors.torpedoAnchors = shipMeta.torpedoAnchors.map(function (ta) {
+          var np = toNormalized([ta.x || 0, ta.y || 0, ta.z || 0]);
+          return { x: np[0], y: np[1], z: np[2], dir: (ta.dir || 0) - autoAlignYaw };
+        });
+      }
+      if (Array.isArray(shipMeta.missileAnchors) && shipMeta.missileAnchors.length) {
+        anchors.missileAnchors = shipMeta.missileAnchors.map(function (ma) {
+          var np = toNormalized([ma.x || 0, ma.y || 0, ma.z || 0]);
+          return { x: np[0], y: np[1], z: np[2] };
+        });
+      }
+      if (Array.isArray(shipMeta.exhaustAnchors) && shipMeta.exhaustAnchors.length) {
+        anchors.exhaustAnchors = shipMeta.exhaustAnchors.map(function (ea) {
+          var np = toNormalized([ea.x || 0, ea.y || 0, ea.z || 0]);
+          return { x: np[0], y: np[1], z: np[2] };
+        });
+      }
+      if (shipMeta.flightDeck && typeof shipMeta.flightDeck === 'object') {
+        var fdM = shipMeta.flightDeck;
+        var pMin = toNormalized([fdM.minX || -0.7, fdM.y || 0.2, fdM.centerZ || 0]);
+        var pMax = toNormalized([fdM.maxX || 0.7, fdM.y || 0.2, fdM.centerZ || 0]);
+        anchors.flightDeck = {
+          minX: Math.min(pMin[0], pMax[0]),
+          maxX: Math.max(pMin[0], pMax[0]),
+          y: (pMin[1] + pMax[1]) * 0.5,
+          centerZ: (pMin[2] + pMax[2]) * 0.5,
+          width: (fdM.width || 0.3) * scaleToFit,
+          islandZ: (fdM.islandZ || 0.1) * scaleToFit
+        };
+      }
+      if (shipMeta.carrierFighterRatio) anchors.carrierFighterRatio = shipMeta.carrierFighterRatio;
+    }
 
     return {
       name: filename,

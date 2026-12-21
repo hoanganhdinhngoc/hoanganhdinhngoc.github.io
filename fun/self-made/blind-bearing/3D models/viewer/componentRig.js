@@ -308,11 +308,23 @@
 
   ComponentRig.prototype.setCarrierFighterModel = function (model) {
     if (!model || !model.nodes || !model.nodes.length) return;
-    this.carrierFighterSmooth = model.nodes[0].smoothVerts;
-    this.carrierFighterFlat = model.nodes[0].flatVerts;
+    var sChunks = [], fChunks = [], sTotal = 0, fTotal = 0;
+    for (var i = 0; i < model.nodes.length; i++) {
+      var nd = model.nodes[i];
+      if (!nd || !nd.smoothVerts) continue;
+      sChunks.push(nd.smoothVerts); sTotal += nd.smoothVerts.length;
+      if (nd.flatVerts) { fChunks.push(nd.flatVerts); fTotal += nd.flatVerts.length; }
+    }
+    var sMerged = new Float32Array(sTotal), sOff = 0;
+    for (var j = 0; j < sChunks.length; j++) { sMerged.set(sChunks[j], sOff); sOff += sChunks[j].length; }
+    var fMerged = fTotal > 0 ? new Float32Array(fTotal) : sMerged, fOff = 0;
+    for (var k = 0; k < fChunks.length; k++) { fMerged.set(fChunks[k], fOff); fOff += fChunks[k].length; }
+    this.carrierFighterSmooth = sMerged;
+    this.carrierFighterFlat = fMerged;
     this.carrierFighterExhausts = (model.anchors && model.anchors.exhaustAnchors) || [];
     var len = (model.anchors && model.anchors.hullLength) || 5.4;
-    this.carrierFighterScale = 0.64 / len;
+    this.carrierFighterLen = len;
+    this.carrierFighterScale = 0.57 / len; // ~10.5% of 5.4u carrier length
   };
 
   ComponentRig.prototype.onModelLoaded = function (model) {
@@ -382,7 +394,7 @@
       var pos = this.rotateShipLocal(ta.x, ta.y + this.deckOffsetY + 0.14 * (ta.scale || 1), ta.z);
       var dist = 6.2 + i * 0.9;
       var spread = (i - (tAnchors.length - 1) * 0.5) * 0.08;
-      var ang = this.turretAngle + this.extraYaw + spread;
+      var ang = this.turretAngle + (ta.restYaw || 0) + this.extraYaw + spread;
       var tx = pos[0] + Math.cos(ang) * dist;
       var tz = pos[2] + Math.sin(ang) * dist;
       this.turretRecoil[i] = 1.0;
@@ -705,17 +717,19 @@
     }
 
     // 3. Ship Radar Mast + Sweep Cone (ONLY when explicitly enabled on ships!)
-    if (!isAir && !modelHasNative.radar && this.radarMode !== 'OFF' && anchors.radarAnchor) {
+    if (!isAir && this.radarMode !== 'OFF' && anchors.radarAnchor) {
       var ra = anchors.radarAnchor;
       var rx = ra[0], ry = ra[1] + deckOff, rz = ra[2];
-      drawItems.push({
-        verts: this.sharedMeshes.radarMast,
-        matrix: shipPartMat(rx, ry, rz, this.radarAngle, 0.72),
-        objId: 0.72,
-        colorClass: 0.26
-      });
+      if (!modelHasNative.radar) {
+        drawItems.push({
+          verts: this.sharedMeshes.radarMast,
+          matrix: shipPartMat(rx, ry, rz, this.radarAngle, 0.72),
+          objId: 0.72,
+          colorClass: 0.26
+        });
+      }
       if (this.radarConeVisible) {
-        var rOrigin = M3.transformPoint(shipMatrix, [rx, ry + 0.22, rz]);
+        var rOrigin = M3.transformPoint(shipMatrix, [rx, ry + (modelHasNative.radar ? 0.04 : 0.22), rz]);
         var coneR = 7.4;
         var coneHalf = 0.34;
         var wAz = this.radarAngle + this.extraYaw;
@@ -739,31 +753,34 @@
     }
 
     // 4. Naval Turrets (ONLY when explicitly enabled on ships!)
-    if (!isAir && !modelHasNative.turret && this.turretMode !== 'OFF') {
+    if (!isAir && this.turretMode !== 'OFF') {
       var tas = anchors.turretAnchors || [];
       for (var ti = 0; ti < tas.length; ti++) {
         var ta = tas[ti];
         var sc = ta.scale || 0.9;
-        var recoilOff = -(this.turretRecoil[ti] || 0) * 0.16;
-        drawItems.push({
-          verts: this.sharedMeshes.turretHousing,
-          matrix: shipPartMat(ta.x, ta.y + deckOff, ta.z, this.turretAngle, sc),
-          objId: 0.76 + ti * 0.03,
-          colorClass: 0.14
-        });
-        var bMesh = ta.barrels === 1 ? this.sharedMeshes.turretBarrels1 : this.sharedMeshes.turretBarrels2;
-        var bMat = M3.multiply(
-          shipPartMat(ta.x, ta.y + deckOff, ta.z, this.turretAngle, sc),
-          M3.fromTranslation(recoilOff, 0, 0)
-        );
-        drawItems.push({ verts: bMesh, matrix: bMat, objId: 0.77 + ti * 0.03, colorClass: 0.26 });
+        var restYaw = ta.restYaw || 0;
+        if (!modelHasNative.turret) {
+          var recoilOff = -(this.turretRecoil[ti] || 0) * 0.16;
+          drawItems.push({
+            verts: this.sharedMeshes.turretHousing,
+            matrix: shipPartMat(ta.x, ta.y + deckOff, ta.z, this.turretAngle, sc),
+            objId: 0.76 + ti * 0.03,
+            colorClass: 0.14
+          });
+          var bMesh = ta.barrels === 1 ? this.sharedMeshes.turretBarrels1 : this.sharedMeshes.turretBarrels2;
+          var bMat = M3.multiply(
+            shipPartMat(ta.x, ta.y + deckOff, ta.z, this.turretAngle, sc),
+            M3.fromTranslation(recoilOff, 0, 0)
+          );
+          drawItems.push({ verts: bMesh, matrix: bMat, objId: 0.77 + ti * 0.03, colorClass: 0.26 });
+        }
 
-        var tOrigin = M3.transformPoint(shipMatrix, [ta.x, ta.y + deckOff + 0.12 * sc, ta.z]);
-        var twYaw = this.turretAngle + this.extraYaw;
+        var tOrigin = M3.transformPoint(shipMatrix, [ta.x, ta.y + deckOff + (modelHasNative.turret ? 0.08 : 0.12 * sc), ta.z]);
+        var twYaw = this.turretAngle + restYaw + this.extraYaw;
         lineSegs.push({
           a: tOrigin,
-          b: [tOrigin[0] + Math.cos(twYaw) * 5.2, 0.03, tOrigin[2] + Math.sin(twYaw) * 5.2],
-          col: [1.0, 0.84, 0.36, 0.56]
+          b: [tOrigin[0] + Math.cos(twYaw) * 4.8, 0.03, tOrigin[2] + Math.sin(twYaw) * 4.8],
+          col: [1.0, 0.84, 0.36, modelHasNative.turret ? 0.42 : 0.56]
         });
       }
     }
@@ -840,7 +857,11 @@
       var fVerts = hasRealFighter
         ? (normalMode === 'FLAT' && this.carrierFighterFlat ? this.carrierFighterFlat : this.carrierFighterSmooth)
         : this.sharedMeshes.jet;
-      var jetScale = hasRealFighter ? this.carrierFighterScale : 0.72;
+      var jetScale = hasRealFighter
+        ? ((anchors.carrierFighterRatio && this.carrierFighterLen)
+            ? ((anchors.hullLength * anchors.carrierFighterRatio) / this.carrierFighterLen)
+            : this.carrierFighterScale)
+        : 0.72;
       var self = this;
 
       var addJetFromPose = function (pose, jId) {
