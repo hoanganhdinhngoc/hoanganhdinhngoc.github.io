@@ -46,6 +46,9 @@
     'uniform float uIsCloudPass;',
     'uniform float uAllyCount;',
     'uniform vec3 uAllyPos[6];',
+    'uniform sampler2D uFowTex;',
+    'uniform float uMapSize;',
+    'uniform float uApplyFow;',
     'varying vec3 vWorldPos;',
     'varying vec3 vWorldNorm;',
     'varying vec3 vViewNorm;',
@@ -79,7 +82,13 @@
     '  float fxBoost = (vBank > 0.78) ? 0.14 : 0.0;',
     '  float lum = clamp(0.18 + diffKey * 0.56 + diffFill + hemi * 0.16 + rim + vAccent * 0.10 + fxBoost, 0.12, 1.0);',
     '  float bankCode = (uColorClass >= 0.0) ? ((vBank > 0.78) ? vBank : uColorClass) : vBank;',
-    '  gl_FragColor = vec4(lum, bankCode, uEntityFlag, uObjectId);',
+    '  float outFlag = uEntityFlag;',
+    '  if (uApplyFow > 0.5) {',
+    '    float fowVal = texture2D(uFowTex, clamp(vWorldPos.xz / max(uMapSize, 1.0), 0.001, 0.999)).r;',
+    '    lum = clamp(lum * mix(0.44, 1.10, fowVal), 0.10, 1.0);',
+    '    outFlag = 0.01 + clamp(fowVal, 0.0, 1.0) * 0.08;',
+    '  }',
+    '  gl_FragColor = vec4(lum, bankCode, outFlag, uObjectId);',
     '}'
   ].join('\n');
 
@@ -131,10 +140,23 @@
     'uniform vec2 uCellSize;',
     'uniform float uAccentMode;',
     'uniform float uTime;',
+    'uniform float uCrtMode;',
     'varying vec2 vUv;',
     '',
     'void main() {',
     '  vec2 pixel = gl_FragCoord.xy;',
+    '  vec2 pNdc = (pixel / uResolution) * 2.0 - 1.0;',
+    '  float crtVig = 1.0;',
+    '  if (uCrtMode > 0.5) {',
+    '    float r2 = dot(pNdc, pNdc);',
+    '    vec2 warpedNdc = pNdc * (1.0 + 0.055 * r2);',
+    '    vec2 wUv = warpedNdc * 0.5 + 0.5;',
+    '    if (wUv.x < 0.0 || wUv.x > 1.0 || wUv.y < 0.0 || wUv.y > 1.0) {',
+    '      gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return;',
+    '    }',
+    '    pixel = wUv * uResolution;',
+    '    crtVig = clamp(1.0 - smoothstep(0.65, 1.55, length(pNdc)) * 0.42, 0.52, 1.0);',
+    '  }',
     '  vec2 cellIdx = floor(pixel / uCellSize);',
     '  vec2 cellLocal = fract(pixel / uCellSize);',
     '  vec2 centerUV = clamp(((cellIdx + 0.5) * uCellSize) / uResolution, 0.001, 0.999);',
@@ -158,7 +180,7 @@
     '            texture2D(uLit, clamp(centerUV - vec2(halo.x, 0.0), 0.001, 0.999)).a),',
     '        max(texture2D(uLit, clamp(centerUV + vec2(0.0, halo.y), 0.001, 0.999)).a,',
     '            texture2D(uLit, clamp(centerUV - vec2(0.0, halo.y), 0.001, 0.999)).a));',
-    '      if (nearObj >= 0.02) { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.90); return; }',
+    '      if (nearObj >= 0.02) { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.56); return; }',
     '      discard;',
     '    }',
     '  }',
@@ -207,7 +229,7 @@
     '  bool isCliff = (bank >= 0.35 && bank < 0.40);',
     '  bool isLkp = (entFlag > 0.57 && entFlag < 0.65);',
     '  float brightness = clamp(lum * 0.94 + 0.08, 0.22, 1.0);',
-    '  if (isFlatTerrain) brightness = clamp(lum * 0.54 + 0.06, 0.16, 0.55);',
+    '  if (isFlatTerrain) brightness = clamp(lum * 0.58 + 0.08, 0.16, 0.62);',
     '  if (isCliff) brightness = clamp(lum * 0.88 + 0.12, 0.30, 0.92);',
     '  if (isCloud) {',
     '    row = 0.0; col = floor(clamp(lum * 0.40, 0.04, 0.36) * 16.0); brightness = (bank > 0.70) ? 0.54 : 0.34;',
@@ -215,7 +237,7 @@
     '    float ex = extR + extL; float ey = extU + extD; row = 1.0;',
     '    if (ey > ex * 1.45) col = 0.0; else if (ex > ey * 1.45) col = 2.0;',
     '    else if ((extU > 0.5 && extL > 0.5) || (extD > 0.5 && extR > 0.5)) col = 4.0; else col = 5.0;',
-    '    brightness = isFlatTerrain ? 0.74 : 0.98;',
+    '    brightness = isFlatTerrain ? 0.78 : 0.98;',
     '  } else if (sameBreak > 0.36 && bank < 0.80 && !isFlatTerrain) {',
     '    row = 1.0;',
     '    if (intGrad.y > intGrad.x * 1.45) col = 0.0; else if (intGrad.x > intGrad.y * 1.45) col = 2.0; else col = 4.0;',
@@ -227,22 +249,29 @@
     '  float outLum = glyph * brightness * (isLkp ? 0.55 : 1.0);',
     '  vec3 color = vec3(outLum);',
     '',
+    '  bool isTerrainFow = (entFlag > 0.004 && entFlag < 0.098);',
+    '  float visFow = isTerrainFow ? clamp((entFlag - 0.01) / 0.08, 0.0, 1.0) : 1.0;',
+    '',
     '  if (uAccentMode > 0.5) {',
     '    vec3 tint = vec3(0.90, 0.93, 0.95);',
     '    if (bank < 0.12) tint = vec3(0.76, 0.88, 0.98);',
     '    else if (bank < 0.20) tint = vec3(0.68, 0.78, 0.88);',
     '    else if (bank < 0.30) tint = vec3(0.52, 0.90, 0.86);',
-    '    else if (bank < 0.35) tint = vec3(0.56, 0.62, 0.58);',
-    '    else if (bank < 0.40) tint = vec3(0.82, 0.75, 0.64);',
-    '    else if (bank < 0.46) tint = vec3(0.46, 0.82, 0.48);',
-    '    else if (bank < 0.56) tint = vec3(0.58, 0.88, 0.54);',
-    '    else if (bank < 0.64) tint = vec3(0.98, 0.90, 0.72);',
+    '    else if (bank < 0.35) tint = vec3(0.46, 0.72, 0.48);',
+    '    else if (bank < 0.40) tint = vec3(0.86, 0.76, 0.58);',
+    '    else if (bank < 0.46) tint = vec3(0.30, 0.82, 0.44);',
+    '    else if (bank < 0.56) tint = vec3(0.50, 0.90, 0.46);',
+    '    else if (bank < 0.64) tint = vec3(1.00, 0.88, 0.62);',
     '    else if (bank < 0.70) tint = vec3(0.62, 0.76, 0.88);',
     '    else if (bank < 0.78) tint = vec3(0.74, 0.68, 0.92);',
     '    else if (bank < 0.84) tint = vec3(0.94, 0.97, 1.00);',
     '    else tint = vec3(1.00, 0.48, 0.22);',
     '',
-    '    if (bank <= 0.83) {',
+    '    if (isTerrainFow) {',
+    '      float gray = dot(tint, vec3(0.299, 0.587, 0.114));',
+    '      tint = mix(vec3(gray * 0.50), clamp(tint * 1.24, 0.0, 1.0), visFow);',
+    '      outLum *= mix(0.60, 1.18, visFow);',
+    '    } else if (bank <= 0.83) {',
     '      if (isLkp) tint = vec3(0.58, 0.68, 0.78);',
     '      else if (entFlag > 0.68 && entFlag < 0.84) tint = mix(tint, vec3(0.98, 0.48, 0.46), 0.68);',
     '      else if (entFlag > 0.10 && entFlag < 0.25) { tint = mix(tint, vec3(0.32, 0.62, 0.66), 0.55); outLum *= 0.65; }',
@@ -250,11 +279,95 @@
     '      else if (entFlag > 0.86) { float sp = 0.90 + 0.10 * sin(uTime * 5.0); tint = mix(tint, vec3(0.54, 1.00, 0.90), 0.56) * sp; }',
     '    }',
     '    color = tint * outLum;',
-    '  } else if (entFlag > 0.86) {',
-    '    color = vec3(min(1.0, outLum * 1.18 * (0.92 + 0.08 * sin(uTime * 5.0))));',
+    '  } else {',
+    '    if (isTerrainFow) outLum *= mix(0.55, 1.10, visFow);',
+    '    color = vec3(entFlag > 0.86 ? min(1.0, outLum * 1.18 * (0.92 + 0.08 * sin(uTime * 5.0))) : outLum);',
     '  }',
     '',
-    '  gl_FragColor = vec4(color, isCloud ? 0.52 : (isLkp ? 0.65 : 1.0));',
+    '  color *= crtVig;',
+    '  gl_FragColor = vec4(color, isCloud ? (0.52 * mix(0.45, 1.0, visFow)) : (isLkp ? 0.65 : 1.0));',
+    '}'
+  ].join('\n');
+
+  var VS_OCEAN = [
+    'attribute vec3 aPos;',
+    'uniform mat4 uMVP;',
+    'varying vec2 vWorldXZ;',
+    'void main() {',
+    '  vWorldXZ = aPos.xz;',
+    '  gl_Position = uMVP * vec4(aPos, 1.0);',
+    '}'
+  ].join('\n');
+
+  var FS_OCEAN = [
+    'precision mediump float;',
+    'uniform sampler2D uFowTex;',
+    'uniform float uMapSize;',
+    'uniform float uTime;',
+    'uniform float uAccentMode;',
+    'varying vec2 vWorldXZ;',
+    'void main() {',
+    '  float fow = texture2D(uFowTex, clamp(vWorldXZ / max(uMapSize, 1.0), 0.0, 1.0)).r;',
+    '  if (fow < 0.008) discard;',
+    '  float r1 = sin(vWorldXZ.x * 0.28 + vWorldXZ.y * 0.16 - uTime * 1.05);',
+    '  float r2 = sin(vWorldXZ.x * 0.14 - vWorldXZ.y * 0.24 + uTime * 0.72);',
+    '  float ripple = 0.5 + 0.5 * (r1 * 0.55 + r2 * 0.45);',
+    '  vec3 deepBlue = vec3(0.055, 0.215, 0.345);',
+    '  vec3 lightBlue = vec3(0.145, 0.425, 0.605);',
+    '  vec3 col = mix(deepBlue, lightBlue, ripple * 0.85 + 0.15);',
+    '  float frontier = smoothstep(0.02, 0.18, fow) * (1.0 - smoothstep(0.18, 0.52, fow));',
+    '  col += vec3(0.06, 0.20, 0.26) * frontier * 0.65;',
+    '  if (uAccentMode < 0.5) {',
+    '    float g = dot(col, vec3(0.3, 0.55, 0.15));',
+    '    col = vec3(g * 0.92, g * 0.98, g * 1.05);',
+    '  }',
+    '  float alpha = smoothstep(0.01, 0.26, fow) * 0.74;',
+    '  gl_FragColor = vec4(col, alpha);',
+    '}'
+  ].join('\n');
+
+  var VS_SURF = [
+    'attribute vec3 aPos;',
+    'attribute vec2 aNormal;',
+    'attribute float aPhase;',
+    'attribute float aEdge;',
+    'attribute float aWidth;',
+    'attribute float aIntensity;',
+    'uniform mat4 uMVP;',
+    'uniform float uTime;',
+    'varying vec2 vWorldXZ;',
+    'varying float vAlpha;',
+    'varying float vBreak;',
+    'varying float vEdge;',
+    'void main() {',
+    '  float cyc = fract(uTime * 0.36 + aPhase);',
+    '  float wobble = sin(aPhase * 12.0 + uTime * 1.4) * 0.10;',
+    '  float distOut = mix(1.65, 0.02, pow(cyc, 0.86)) + wobble + aEdge * aWidth;',
+    '  vec3 p = vec3(aPos.x + aNormal.x * distOut, aPos.y + 0.008 * sin(cyc * 3.14159), aPos.z + aNormal.y * distOut);',
+    '  vWorldXZ = p.xz;',
+    '  vAlpha = sin(cyc * 3.14159) * aIntensity;',
+    '  vBreak = smoothstep(0.68, 0.94, cyc);',
+    '  vEdge = aEdge;',
+    '  gl_Position = uMVP * vec4(p, 1.0);',
+    '}'
+  ].join('\n');
+
+  var FS_SURF = [
+    'precision mediump float;',
+    'uniform sampler2D uFowTex;',
+    'uniform float uMapSize;',
+    'varying vec2 vWorldXZ;',
+    'varying float vAlpha;',
+    'varying float vBreak;',
+    'varying float vEdge;',
+    'void main() {',
+    '  float fow = texture2D(uFowTex, clamp(vWorldXZ / max(uMapSize, 1.0), 0.0, 1.0)).r;',
+    '  float ribbonShape = sin(clamp(vEdge, 0.0, 1.0) * 3.14159);',
+    '  vec3 litFoam = mix(vec3(0.32, 0.84, 0.96), vec3(0.92, 0.99, 1.0), vBreak * 0.82);',
+    '  vec3 dimFoam = vec3(0.30, 0.34, 0.38);',
+    '  vec3 col = mix(dimFoam, litFoam, fow);',
+    '  float visMul = mix(0.09, 0.82, fow);',
+    '  gl_FragColor = vec4(col, clamp(vAlpha * ribbonShape * visMul, 0.0, 0.92));',
     '}'
   ].join('\n');
 
@@ -263,13 +376,31 @@
     'attribute vec4 aColor;',
     'uniform mat4 uMVP;',
     'varying vec4 vColor;',
-    'void main() { gl_Position = uMVP * vec4(aPos, 1.0); vColor = aColor; }'
+    'varying vec2 vWorldXZ;',
+    'void main() { gl_Position = uMVP * vec4(aPos, 1.0); vColor = aColor; vWorldXZ = aPos.xz; }'
   ].join('\n');
 
   var FS_LINE = [
     'precision mediump float;',
+    'uniform sampler2D uFowTex;',
+    'uniform float uMapSize;',
+    'uniform float uUseFowLine;',
     'varying vec4 vColor;',
-    'void main() { gl_FragColor = vColor; }'
+    'varying vec2 vWorldXZ;',
+    'void main() {',
+    '  if (uUseFowLine > 0.5) {',
+    '    float fow = texture2D(uFowTex, clamp(vWorldXZ / max(uMapSize, 1.0), 0.0, 1.0)).r;',
+    '    if (uUseFowLine > 1.5) {',
+    '      gl_FragColor = vec4(vColor.rgb, vColor.a * smoothstep(0.02, 0.25, fow));',
+    '    } else {',
+    '      float g = dot(vColor.rgb, vec3(0.3, 0.58, 0.12));',
+    '      vec3 c = mix(vec3(g * 0.48), vColor.rgb, fow);',
+    '      gl_FragColor = vec4(c, vColor.a * mix(0.38, 1.0, fow));',
+    '    }',
+    '  } else {',
+    '    gl_FragColor = vColor;',
+    '  }',
+    '}'
   ].join('\n');
 
   function compileShader(gl, type, src) {
@@ -419,6 +550,16 @@
     this.activeAirMissions = [];
     this.impactBursts = [];
     this.inTransitCapIds = {};
+    this.liveAirCoords = [];
+    this.crtMode = false;
+    this.fowGridN = 150;
+    this.fowPixels = new Uint8Array(this.fowGridN * this.fowGridN * 4);
+    this.fowTex = null;
+    this.lastFowUpdateMs = 0;
+    this.lastFowPhase = null;
+    this.oceanBuf = null;
+    this.shoreSurfBuf = null;
+    this.shoreSurfCount = 0;
     this.allyPosUniform = new Float32Array(18);
     this.allyCount = 0;
 
@@ -435,6 +576,7 @@
       coastlines: { buf: null, count: 0 },
       weatherLines: { buf: null, count: 0 },
       grid: { buf: null, count: 0 },
+      oceanWaves: { buf: null, count: 0 },
       tactical: { buf: null, count: 0 }
     };
 
@@ -443,6 +585,20 @@
     this.lastVP = BB.Math3D.mat4Create();
     this.lastInvVP = BB.Math3D.mat4Create();
     this.init();
+  };
+
+  BB.WebGLAsciiRenderer.prototype.setCrtMode = function (on) {
+    this.crtMode = !!on;
+  };
+
+  BB.WebGLAsciiRenderer.prototype.forceFowRefresh = function () {
+    this.lastFowUpdateMs = 0;
+  };
+
+  BB.WebGLAsciiRenderer.prototype.getLiveAirPositions = function (side) {
+    if (!this.liveAirCoords || !this.liveAirCoords.length) return [];
+    if (!side) return this.liveAirCoords.slice();
+    return this.liveAirCoords.filter(function (a) { return a.side === side; });
   };
 
   BB.WebGLAsciiRenderer.prototype.getAnimSpeedMode = function () {
@@ -502,25 +658,50 @@
     this.normProg = createProgram(gl, VS_SCENE, FS_NORM);
     this.asciiProg = createProgram(gl, VS_QUAD, FS_ASCII);
     this.lineProg = createProgram(gl, VS_LINE, FS_LINE);
-    if (!this.litProg || !this.normProg || !this.asciiProg || !this.lineProg) {
+    this.oceanProg = createProgram(gl, VS_OCEAN, FS_OCEAN);
+    this.surfProg = createProgram(gl, VS_SURF, FS_SURF);
+    if (!this.litProg || !this.normProg || !this.asciiProg || !this.lineProg || !this.oceanProg || !this.surfProg) {
       this.fallback2d = true;
       this.gl = null;
       this.ctx2d = this.canvas.getContext('2d');
       return;
     }
 
-    var litU = ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan', 'uObjectId', 'uColorClass', 'uEntityFlag', 'uIsCloudPass', 'uAllyCount', 'uAllyPos'];
+    var litU = ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan', 'uObjectId', 'uColorClass', 'uEntityFlag', 'uIsCloudPass', 'uAllyCount', 'uAllyPos', 'uFowTex', 'uMapSize', 'uApplyFow'];
     var normU = ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan', 'uIsCloudPass', 'uAllyCount', 'uAllyPos'];
     var sceneA = ['aPos', 'aNorm', 'aBank', 'aAccent'];
     this.litLoc = getProgramLocations(gl, this.litProg, litU, sceneA);
     this.normLoc = getProgramLocations(gl, this.normProg, normU, sceneA);
-    this.asciiLoc = getProgramLocations(gl, this.asciiProg, ['uLit', 'uNorm', 'uAtlas', 'uResolution', 'uCellSize', 'uAccentMode', 'uTime'], ['aQuad']);
-    this.lineLoc = getProgramLocations(gl, this.lineProg, ['uMVP'], ['aPos', 'aColor']);
+    this.asciiLoc = getProgramLocations(gl, this.asciiProg, ['uLit', 'uNorm', 'uAtlas', 'uResolution', 'uCellSize', 'uAccentMode', 'uTime', 'uCrtMode'], ['aQuad']);
+    this.lineLoc = getProgramLocations(gl, this.lineProg, ['uMVP', 'uFowTex', 'uMapSize', 'uUseFowLine'], ['aPos', 'aColor']);
+    this.oceanLoc = getProgramLocations(gl, this.oceanProg, ['uMVP', 'uFowTex', 'uMapSize', 'uTime', 'uAccentMode'], ['aPos']);
+    this.surfLoc = getProgramLocations(gl, this.surfProg, ['uMVP', 'uFowTex', 'uMapSize', 'uTime'], ['aPos', 'aNormal', 'aPhase', 'aEdge', 'aWidth', 'aIntensity']);
 
     this.atlasTex = createGlyphAtlasTexture(gl);
+    this.fowTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.fowTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    for (var fi = 0; fi < this.fowGridN * this.fowGridN; fi++) {
+      this.fowPixels[fi * 4] = 255;
+      this.fowPixels[fi * 4 + 3] = 255;
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, this.fowGridN, this.fowGridN, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.fowPixels);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
     this.quadBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+
+    var Msz = BB.MAP_SIZE || 300;
+    this.oceanBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.oceanBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+      0, -0.02, 0, Msz, -0.02, 0, Msz, -0.02, Msz,
+      0, -0.02, 0, Msz, -0.02, Msz, 0, -0.02, Msz
+    ]), gl.STATIC_DRAW);
 
     this.buildReusableCaches();
     this.uploadLines('grid', BB.MeshLibrary.buildGridLines(), false);
@@ -773,8 +954,9 @@
     var baseDur = ev.durationMs || (ev.kind === 'AIR_CAP' ? 4600 : 7200);
     this.activeAirMissions.push({
       isCap: ev.kind === 'AIR_CAP',
+      side: ev.side || 'BLUE',
       capZoneId: ev.capZoneId || null,
-      patrolRadius: ev.patrolRadius || 34,
+      patrolRadius: ev.patrolRadius || BB.AIR_VISION_RADIUS || 46,
       carrierId: ev.attackerId,
       cx: ev.x1,
       cz: ev.z1,
@@ -934,11 +1116,15 @@
       }
     }
 
-    // Step Live Air Missions (Takeoff -> Ingress -> Dogfight -> Dive Bomb -> Impact! -> RTB Landing)
+    // Step Live Air Missions (Takeoff -> Ingress -> Dogfight -> Dive Bomb -> Impact/CAP Arrival! -> RTB Landing)
     for (var ai = this.activeAirMissions.length - 1; ai >= 0; ai--) {
       var am = this.activeAirMissions[ai];
       var aProg = (nowMs - am.startTime) / am.durationMs;
       if (!am.isCap && !am.impacted && aProg >= 0.63) {
+        am.impacted = true;
+        if (am.onImpact) am.onImpact();
+      }
+      if (am.isCap && !am.impacted && aProg >= 0.96) {
         am.impacted = true;
         if (am.onImpact) am.onImpact();
       }
@@ -978,6 +1164,17 @@
       }
       this.uploadLines('coastlines', BB.MeshLibrary.buildCoastlineLines(sanitizedState.map), false);
 
+      var surfVerts = BB.MeshLibrary.buildShoreSurfMesh ? BB.MeshLibrary.buildShoreSurfMesh(sanitizedState.map) : null;
+      if (!this.shoreSurfBuf) this.shoreSurfBuf = this.gl.createBuffer();
+      this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.shoreSurfBuf);
+      if (surfVerts && surfVerts.length > 0) {
+        this.gl.bufferData(this.gl.ARRAY_BUFFER, surfVerts, this.gl.STATIC_DRAW);
+        this.shoreSurfCount = surfVerts.length / 9;
+      } else {
+        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(0), this.gl.STATIC_DRAW);
+        this.shoreSurfCount = 0;
+      }
+
       this.deleteMesh(this.weatherMeshes.fog);
       this.deleteMesh(this.weatherMeshes.storm);
       var wx = BB.MeshLibrary.buildWeatherGeometry(sanitizedState.map);
@@ -985,6 +1182,7 @@
       this.weatherMeshes.storm = this.uploadMesh(wx.stormMesh);
       this.uploadLines('weatherLines', wx.weatherLines, false);
 
+      this.lastFowUpdateMs = 0;
       sanitizedState.dirty.map = false;
       sanitizedState.dirty.weather = false;
     }
@@ -1087,8 +1285,15 @@
     if (loc.u.uIsCloudPass) gl.uniform1f(loc.u.uIsCloudPass, 0.0);
     if (loc.u.uAllyCount) gl.uniform1f(loc.u.uAllyCount, this.allyCount);
     if (loc.u.uAllyPos) gl.uniform3fv(loc.u.uAllyPos, this.allyPosUniform);
+    if (loc.u.uMapSize) gl.uniform1f(loc.u.uMapSize, BB.MAP_SIZE || 300);
+    if (loc.u.uFowTex) {
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.fowTex);
+      gl.uniform1i(loc.u.uFowTex, 3);
+    }
 
-    // 1. Procedural Smooth Islands (Mountains, Cliffs, Forests, Sparse Landmarks — ZERO vehicles)
+    // 1. Procedural Smooth Islands (Full natural color in revealed zones, dim monochrome gray in Fog of War!)
+    if (loc.u.uApplyFow) gl.uniform1f(loc.u.uApplyFow, 1.0);
     for (var ii = 0; ii < this.islandMeshes.length; ii++) {
       var im = this.islandMeshes[ii];
       if (BB.dist(cam.targetX, cam.targetZ, im.cx, im.cz) > cullRadius + im.radius * 1.6) continue;
@@ -1102,6 +1307,7 @@
         this.drawMesh(gl, loc, im.trees, ident, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, -1.0, 0.50);
       }
     }
+    if (loc.u.uApplyFow) gl.uniform1f(loc.u.uApplyFow, 0.0);
 
     // 2. Underwater Moored Sea Mines (-1.5 depth)
     var mines = sanitizedState.mines || [];
@@ -1251,6 +1457,7 @@
     };
 
     var inTransitCapIds = {};
+    var liveAirCoords = [];
     for (var ai = 0; ai < this.activeAirMissions.length; ai++) {
       var am = this.activeAirMissions[ai];
       var prog = BB.clamp((nowMs - am.startTime) / am.durationMs, 0, 1);
@@ -1431,6 +1638,10 @@
           }
         }
 
+        if (wIdx === 0 && y > 1.2) {
+          liveAirCoords.push({ x: x, z: z, side: am.side || 'BLUE', radius: BB.AIR_VISION_RADIUS || 46 });
+        }
+
         slotCounter++;
         var plMat = M.mat4FromPosYawPitchRoll(x, y, z, yaw, pitch, bank, jetScale);
         this.drawMesh(gl, loc, this.sharedMeshes.aircraft, plMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, 0.94);
@@ -1438,12 +1649,13 @@
       }
     }
     this.inTransitCapIds = inTransitCapIds;
+    this.liveAirCoords = liveAirCoords;
 
     // 7. Continuous Circling Fighter CAP Patrols inside active CAP Zones (delayed cleanly until launched CAP jets finish flying out!)
     var capZones = sanitizedState.capZones || [];
     for (var czI = 0; czI < capZones.length; czI++) {
       var cap = capZones[czI];
-      if (cap.id && inTransitCapIds[cap.id]) continue;
+      if (cap.arrived === false || (cap.id && inTransitCapIds[cap.id])) continue;
       if (BB.dist(cam.targetX, cam.targetZ, cap.x, cap.z) > cullRadius + cap.radius) continue;
       var capEnemy = cap.side !== sanitizedState.viewerSide;
       for (var cp = 0; cp < 3; cp++) {
@@ -1479,9 +1691,10 @@
       }
     }
 
-    // 8. Soft Anti-Occluding Ellipsoid Clouds (fade automatically around friendly ships!)
+    // 8. Soft Anti-Occluding Ellipsoid Clouds (fade automatically around friendly ships & dim in FoW!)
     if (this.showWeather) {
       if (loc.u.uIsCloudPass) gl.uniform1f(loc.u.uIsCloudPass, 1.0);
+      if (loc.u.uApplyFow) gl.uniform1f(loc.u.uApplyFow, 1.0);
       var cloudBob = M.mat4Translate(ident, Math.sin(timeSec * 0.3) * 0.25, Math.sin(timeSec * 0.55) * 0.06, Math.cos(timeSec * 0.25) * 0.20);
       if (this.weatherMeshes.fog) {
         slotCounter++;
@@ -1491,14 +1704,16 @@
         slotCounter++;
         this.drawMesh(gl, loc, this.weatherMeshes.storm, cloudBob, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, -1.0, 0.50);
       }
+      if (loc.u.uApplyFow) gl.uniform1f(loc.u.uApplyFow, 0.0);
       if (loc.u.uIsCloudPass) gl.uniform1f(loc.u.uIsCloudPass, 0.0);
     }
   };
 
-  BB.WebGLAsciiRenderer.prototype.drawLineSlot = function (gl, slot, mvp) {
+  BB.WebGLAsciiRenderer.prototype.drawLineSlot = function (gl, slot, mvp, useFowLine) {
     var item = this.lineBuffers[slot];
     if (!item || !item.buf || item.count === 0) return;
     gl.uniformMatrix4fv(this.lineLoc.u.uMVP, false, mvp);
+    if (this.lineLoc.u.uUseFowLine) gl.uniform1f(this.lineLoc.u.uUseFowLine, useFowLine || 0.0);
     gl.bindBuffer(gl.ARRAY_BUFFER, item.buf);
     var stride = 28;
     gl.enableVertexAttribArray(this.lineLoc.a.aPos);
@@ -1506,6 +1721,20 @@
     gl.enableVertexAttribArray(this.lineLoc.a.aColor);
     gl.vertexAttribPointer(this.lineLoc.a.aColor, 4, gl.FLOAT, false, stride, 12);
     gl.drawArrays(gl.LINES, 0, item.count);
+  };
+
+  BB.WebGLAsciiRenderer.prototype.updateFowTexture = function (gl, sanitizedState, nowMs) {
+    if (!this.fowTex || !BB.Sensors || !BB.Sensors.fillFogTexture) return;
+    var phaseChanged = sanitizedState.phase !== this.lastFowPhase;
+    if (!phaseChanged && (nowMs - this.lastFowUpdateMs) < 100) return;
+    this.lastFowUpdateMs = nowMs;
+    this.lastFowPhase = sanitizedState.phase;
+    var liveAir = this.getLiveAirPositions(sanitizedState.viewerSide);
+    BB.Sensors.fillFogTexture(sanitizedState, liveAir, this.shipVisuals, this.fowPixels, this.fowGridN);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.fowTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.fowGridN, this.fowGridN, gl.RGBA, gl.UNSIGNED_BYTE, this.fowPixels);
   };
 
   BB.WebGLAsciiRenderer.prototype.render = function (sanitizedState, uiContext) {
@@ -1522,6 +1751,9 @@
     }
 
     this.syncMapMeshes(sanitizedState);
+    if (BB.MeshLibrary.buildOceanWaveLines) {
+      this.uploadLines('oceanWaves', BB.MeshLibrary.buildOceanWaveLines(sanitizedState, timeSec, this.camera), true);
+    }
     this.uploadLines('tactical', BB.MeshLibrary.buildTacticalLines(sanitizedState, uiContext, timeSec, this.camera, this.shipVisuals, {
       activeProjectiles: this.activeProjectiles,
       activeAirMissions: this.activeAirMissions
@@ -1529,6 +1761,8 @@
 
     var gl = this.gl;
     var vp = this.computeCameraMatrices();
+    var mapSz = BB.MAP_SIZE || 300;
+    this.updateFowTexture(gl, sanitizedState, now);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.litFBO.fbo);
     gl.viewport(0, 0, this.width, this.height);
@@ -1554,12 +1788,58 @@
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-    gl.useProgram(this.lineProg);
-    if (this.showGrid) this.drawLineSlot(gl, 'grid', vp);
-    if (this.showWeather) this.drawLineSlot(gl, 'weatherLines', vp);
-    this.drawLineSlot(gl, 'coastlines', vp);
-    this.drawLineSlot(gl, 'tactical', vp);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.fowTex);
 
+    // 1. Translucent Light-Blue Revealed Ocean Surface (pure black inside Fog of War!)
+    if (this.oceanProg && this.oceanBuf) {
+      gl.useProgram(this.oceanProg);
+      gl.uniformMatrix4fv(this.oceanLoc.u.uMVP, false, vp);
+      gl.uniform1i(this.oceanLoc.u.uFowTex, 3);
+      gl.uniform1f(this.oceanLoc.u.uMapSize, mapSz);
+      gl.uniform1f(this.oceanLoc.u.uTime, timeSec);
+      gl.uniform1f(this.oceanLoc.u.uAccentMode, this.accentMode ? 1.0 : 0.0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.oceanBuf);
+      gl.enableVertexAttribArray(this.oceanLoc.a.aPos);
+      gl.vertexAttribPointer(this.oceanLoc.a.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    // 2. Continuous Animated Shoreline Breaking Surf Waves around all islands
+    if (this.surfProg && this.shoreSurfBuf && this.shoreSurfCount > 0) {
+      gl.useProgram(this.surfProg);
+      gl.uniformMatrix4fv(this.surfLoc.u.uMVP, false, vp);
+      gl.uniform1i(this.surfLoc.u.uFowTex, 3);
+      gl.uniform1f(this.surfLoc.u.uMapSize, mapSz);
+      gl.uniform1f(this.surfLoc.u.uTime, timeSec);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.shoreSurfBuf);
+      var sStride = 36;
+      gl.enableVertexAttribArray(this.surfLoc.a.aPos);
+      gl.vertexAttribPointer(this.surfLoc.a.aPos, 3, gl.FLOAT, false, sStride, 0);
+      gl.enableVertexAttribArray(this.surfLoc.a.aNormal);
+      gl.vertexAttribPointer(this.surfLoc.a.aNormal, 2, gl.FLOAT, false, sStride, 12);
+      gl.enableVertexAttribArray(this.surfLoc.a.aPhase);
+      gl.vertexAttribPointer(this.surfLoc.a.aPhase, 1, gl.FLOAT, false, sStride, 20);
+      gl.enableVertexAttribArray(this.surfLoc.a.aEdge);
+      gl.vertexAttribPointer(this.surfLoc.a.aEdge, 1, gl.FLOAT, false, sStride, 24);
+      gl.enableVertexAttribArray(this.surfLoc.a.aWidth);
+      gl.vertexAttribPointer(this.surfLoc.a.aWidth, 1, gl.FLOAT, false, sStride, 28);
+      gl.enableVertexAttribArray(this.surfLoc.a.aIntensity);
+      gl.vertexAttribPointer(this.surfLoc.a.aIntensity, 1, gl.FLOAT, false, sStride, 32);
+      gl.drawArrays(gl.TRIANGLES, 0, this.shoreSurfCount);
+    }
+
+    // 3. FoW-Aware Grid, Ocean Swells, Weather Lines, Coastlines & Full-Bright Tactical Overlays
+    gl.useProgram(this.lineProg);
+    if (this.lineLoc.u.uFowTex) gl.uniform1i(this.lineLoc.u.uFowTex, 3);
+    if (this.lineLoc.u.uMapSize) gl.uniform1f(this.lineLoc.u.uMapSize, mapSz);
+    if (this.showGrid) this.drawLineSlot(gl, 'grid', vp, 1.0);
+    this.drawLineSlot(gl, 'oceanWaves', vp, 2.0);
+    if (this.showWeather) this.drawLineSlot(gl, 'weatherLines', vp, 1.0);
+    this.drawLineSlot(gl, 'coastlines', vp, 1.0);
+    this.drawLineSlot(gl, 'tactical', vp, 0.0);
+
+    // 4. 3D ASCII Composite Pass (with optional CRT curvature/vignette in Menu & Setup ONLY!)
     gl.useProgram(this.asciiProg);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.litFBO.tex); gl.uniform1i(this.asciiLoc.u.uLit, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.normFBO.tex); gl.uniform1i(this.asciiLoc.u.uNorm, 1);
@@ -1570,6 +1850,7 @@
     gl.uniform2f(this.asciiLoc.u.uCellSize, cell[0] * this.dpr, cell[1] * this.dpr);
     gl.uniform1f(this.asciiLoc.u.uAccentMode, this.accentMode ? 1.0 : 0.0);
     gl.uniform1f(this.asciiLoc.u.uTime, timeSec);
+    if (this.asciiLoc.u.uCrtMode) gl.uniform1f(this.asciiLoc.u.uCrtMode, this.crtMode ? 1.0 : 0.0);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
     gl.enableVertexAttribArray(this.asciiLoc.a.aQuad);

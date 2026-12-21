@@ -40,6 +40,13 @@
     BB.Audio.setBgmMode('menu');
     ui.initMatch('BB-9X2M7K', 'SKIRMISH', 'MAIN_MENU');
 
+    if (BB.OnlineClient && BB.OnlineClient.extractRoomId && window.location && window.location.search) {
+      var inviteCode = BB.OnlineClient.extractRoomId(window.location.search);
+      if (inviteCode && ui.openOnlineModal) {
+        ui.openOnlineModal('join', inviteCode);
+      }
+    }
+
     var lastTime = performance.now();
     function frame(now) {
       var dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));

@@ -674,8 +674,8 @@ button:disabled {
 
 .mm-mode-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 
 .mm-diff-panel {
@@ -1475,3 +1475,284 @@ input[type="file"]::file-selector-button:hover {
   border-color: var(--accent);
   color: #ffffff;
 }
+
+/* =====================================================================
+   v0.5.0 — Vintage Radar CRT Overlay (Main Menu & Pre-Battle Setup ONLY)
+   ===================================================================== */
+#crt-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 95;
+  overflow: hidden;
+}
+
+.crt-scanlines {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.24) 0px,
+      rgba(0, 0, 0, 0.24) 1px,
+      rgba(255, 255, 255, 0.015) 1px,
+      rgba(255, 255, 255, 0.015) 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(120, 255, 238, 0.014) 0px,
+      rgba(120, 255, 238, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  opacity: 0.72;
+}
+
+.crt-sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 110px;
+  top: -120px;
+  background: linear-gradient(180deg, transparent 0%, rgba(136, 255, 238, 0.045) 50%, transparent 100%);
+  animation: crt-radar-sweep 9.5s linear infinite;
+}
+
+@keyframes crt-radar-sweep {
+  0% { transform: translateY(-10vh); }
+  100% { transform: translateY(115vh); }
+}
+
+.crt-vignette {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  box-shadow:
+    inset 0 0 110px 26px rgba(0, 0, 0, 0.82),
+    inset 0 0 38px 6px rgba(4, 22, 24, 0.62),
+    inset 0 0 0 3px rgba(6, 18, 20, 0.88);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    transparent 56%,
+    rgba(0, 6, 8, 0.34) 80%,
+    rgba(0, 0, 0, 0.78) 100%
+  );
+}
+
+.crt-glitch-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+  top: 40%;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(120, 255, 238, 0.14) 0%,
+    rgba(255, 255, 255, 0.09) 35%,
+    rgba(255, 110, 120, 0.10) 70%,
+    rgba(120, 255, 238, 0.14) 100%
+  );
+  mix-blend-mode: screen;
+}
+
+.crt-glitch-band.active {
+  opacity: 1;
+}
+
+body.crt-active .modal-shell {
+  filter: url(#crt-edge-warp);
+  box-shadow:
+    0 0 42px rgba(0, 0, 0, 0.94),
+    0 0 22px rgba(136, 255, 238, 0.10),
+    inset 0 0 32px rgba(12, 34, 38, 0.24);
+}
+
+body.crt-active.crt-glitch-flicker #crt-overlay {
+  opacity: 0.92;
+  background: rgba(136, 255, 238, 0.03);
+}
+
+body.crt-active.crt-glitch-jitter .modal-shell {
+  transform: translateX(1.5px);
+  text-shadow: -1px 0 rgba(255, 90, 100, 0.22), 1px 0 rgba(120, 255, 238, 0.26);
+}
+
+/* Clean Single-Line Setup Step Title Header */
+.fb-step-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  color: var(--accent);
+}
+
+/* Online Multiplayer Lobby Modal (NieR Chess-Inspired UX) */
+.online-shell {
+  width: min(690px, 94vw);
+  padding: 20px 24px;
+  font-size: 12.5px;
+  background: linear-gradient(180deg, rgba(10, 19, 28, 0.97), rgba(4, 8, 12, 0.98));
+}
+
+.online-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(136, 255, 238, 0.3);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.online-head h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.11em;
+  color: var(--accent);
+}
+
+.online-guide {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(136, 255, 238, 0.22);
+  background: rgba(7, 15, 22, 0.85);
+}
+
+.online-guide-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--blue);
+  margin-bottom: 4px;
+}
+
+.online-guide p {
+  margin: 2px 0;
+  color: #bfd1de;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.online-field-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--text-dim);
+  margin: 10px 0 5px;
+}
+
+.online-input {
+  width: 100%;
+  background: #060c12;
+  color: #f0f7fc;
+  border: 1px solid rgba(138, 160, 176, 0.45);
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.online-input:focus {
+  border-color: var(--accent);
+}
+
+.online-seg {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.online-seg.three {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 4px;
+}
+
+.online-seg button {
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.online-waiting-box {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid rgba(136, 255, 238, 0.42);
+  background: rgba(6, 16, 22, 0.92);
+}
+
+.online-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.online-code-pill {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+  padding: 3px 10px;
+  border: 1px solid var(--accent);
+  background: rgba(14, 42, 46, 0.72);
+}
+
+.online-link-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.online-status-msg {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--blue);
+  min-height: 18px;
+}
+
+.online-status-msg.err {
+  color: var(--crit);
+}
+
+.online-status-msg.ok {
+  color: #6ef5aa;
+}
+
+.online-server-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.online-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(138, 160, 176, 0.22);
+}
+
+.lang-grid-big {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.lang-grid-big button {
+  padding: 12px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+#online-room-pill {
+  border-color: rgba(110, 245, 170, 0.65);
+  color: #6ef5aa;
+}
+

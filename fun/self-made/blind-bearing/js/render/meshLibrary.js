@@ -894,7 +894,10 @@
         return out;
       }
 
-      function emitSmoothContours(minX, maxX, minZ, maxZ, step, level, yElev, col, passes) {
+      var shoreLoops = [];
+      var activeLoopList = null;
+
+      function emitSmoothContours(minX, maxX, minZ, maxZ, step, level, yElev, col, passes, islIdx) {
         var cols = Math.max(1, Math.ceil((maxX - minX) / step));
         var rows = Math.max(1, Math.ceil((maxZ - minZ) / step));
         var stride = cols + 1;
@@ -997,6 +1000,27 @@
           for (var e = 0; e < lim; e++) {
             lb.addLine(smoothed[e], smoothed[(e + 1) % smoothed.length], col);
           }
+
+          if (activeLoopList && smoothed.length >= 3) {
+            var normals = new Array(smoothed.length);
+            var eps = 0.28;
+            for (var ni = 0; ni < smoothed.length; ni++) {
+              var pt = smoothed[ni];
+              var gxH = sampleBicubic(pt[0] + eps, pt[2]) - sampleBicubic(pt[0] - eps, pt[2]);
+              var gzH = sampleBicubic(pt[0], pt[2] + eps) - sampleBicubic(pt[0], pt[2] - eps);
+              var nx = -gxH, nz = -gzH;
+              var nLen = Math.hypot(nx, nz);
+              if (nLen < 1e-5) {
+                var prevP = smoothed[(ni - 1 + smoothed.length) % smoothed.length];
+                var nextP = smoothed[(ni + 1) % smoothed.length];
+                nx = -(nextP[2] - prevP[2]);
+                nz = nextP[0] - prevP[0];
+                nLen = Math.hypot(nx, nz) || 1;
+              }
+              normals[ni] = [nx / nLen, nz / nLen];
+            }
+            activeLoopList.push({ pts: smoothed, normals: normals, closed: isClosed, islandIdx: islIdx || 0 });
+          }
         }
       }
 
@@ -1008,13 +1032,16 @@
           var minZ = Math.max(0, isl.bounds.minZ - 2);
           var maxZ = Math.min(N, isl.bounds.maxZ + 2);
           var step = (isl.cells && isl.cells.length > 1600) ? 0.50 : ((isl.cells && isl.cells.length > 700) ? 0.35 : 0.28);
-          // Waterline shoreline contour (2 Chaikin smoothing passes)
-          emitSmoothContours(minX, maxX, minZ, maxZ, step, ISO, 0.03, coastCol, 2);
+          // Waterline shoreline contour (2 Chaikin smoothing passes) + save loops for surf waves
+          activeLoopList = shoreLoops;
+          emitSmoothContours(minX, maxX, minZ, maxZ, step, ISO, 0.03, coastCol, 2, i);
+          activeLoopList = null;
           // Smooth elevation ridge contours at 0.45 and 0.90 heights
-          emitSmoothContours(minX, maxX, minZ, maxZ, 0.65, 0.45, (0.45 - ISO) * elevScale + 0.04, cliffCol, 1);
-          emitSmoothContours(minX, maxX, minZ, maxZ, 0.65, 0.90, (0.90 - ISO) * elevScale + 0.04, cliffCol, 1);
+          emitSmoothContours(minX, maxX, minZ, maxZ, 0.65, 0.45, (0.45 - ISO) * elevScale + 0.04, cliffCol, 1, i);
+          emitSmoothContours(minX, maxX, minZ, maxZ, 0.65, 0.90, (0.90 - ISO) * elevScale + 0.04, cliffCol, 1, i);
         }
       }
+      map._shoreLoops = shoreLoops;
 
       var frameCol = [0.65, 0.78, 0.88, 0.65];
       lb.addLine([0, 0.02, 0], [N, 0.02, 0], frameCol);
@@ -1022,6 +1049,78 @@
       lb.addLine([N, 0.02, N], [0, 0.02, N], frameCol);
       lb.addLine([0, 0.02, N], [0, 0.02, 0], frameCol);
       return lb.toFloat32();
+    },
+
+    // GPU-Animated Continuous Shoreline Breaking Surf Ribbon Mesh
+    // Stride = 9 floats per vertex: x, y, z, nx, nz, phase, edge01, width, intensity
+    buildShoreSurfMesh: function (map) {
+      if (!map) return new Float32Array(0);
+      if (!map._shoreLoops) {
+        BB.MeshLibrary.buildCoastlineLines(map);
+      }
+      var loops = map._shoreLoops || [];
+      var verts = [];
+      var ySurf = 0.022;
+
+      for (var li = 0; li < loops.length; li++) {
+        var lp = loops[li];
+        var pts = lp.pts;
+        var norms = lp.normals;
+        if (!pts || pts.length < 3) continue;
+        var minSurfStep = 0.95;
+        var sampledPts = [pts[0]];
+        var sampledNorms = [norms[0]];
+        var prevPt = pts[0];
+        for (var k = 1; k < pts.length; k++) {
+          var cand = pts[k];
+          if (Math.hypot(cand[0] - prevPt[0], cand[2] - prevPt[2]) >= minSurfStep) {
+            sampledPts.push(cand);
+            sampledNorms.push(norms[k]);
+            prevPt = cand;
+          }
+        }
+        if (sampledPts.length < 2) continue;
+        if (lp.closed && sampledPts.length >= 3) {
+          var lastPt = sampledPts[sampledPts.length - 1];
+          if (Math.hypot(sampledPts[0][0] - lastPt[0], sampledPts[0][2] - lastPt[2]) < 0.25) {
+            sampledPts.pop();
+            sampledNorms.pop();
+          }
+        }
+        var segCount = lp.closed ? sampledPts.length : sampledPts.length - 1;
+        var arcDist = 0;
+
+        for (var i = 0; i < segCount; i++) {
+          var iNext = lp.closed ? ((i + 1) % sampledPts.length) : (i + 1);
+          var a = sampledPts[i], b = sampledPts[iNext];
+          var na = sampledNorms[i], nb = sampledNorms[iNext];
+          var segLen = Math.hypot(b[0] - a[0], b[2] - a[2]);
+          if (segLen < 0.05) continue;
+          var phA = arcDist * 0.075 + lp.islandIdx * 0.37;
+          arcDist += segLen;
+          var phB = arcDist * 0.075 + lp.islandIdx * 0.37;
+
+          for (var layer = 0; layer < 3; layer++) {
+            var basePh = layer / 3.0;
+            var width = layer === 0 ? 0.44 : (layer === 1 ? 0.34 : 0.28);
+            var inten = layer === 0 ? 1.0 : (layer === 1 ? 0.85 : 0.72);
+            var pA = phA + basePh;
+            var pB = phB + basePh;
+
+            // Quad (A inner, B inner, B outer | A inner, B outer, A outer)
+            verts.push(
+              a[0], ySurf, a[2], na[0], na[1], pA, 0.0, width, inten,
+              b[0], ySurf, b[2], nb[0], nb[1], pB, 0.0, width, inten,
+              b[0], ySurf, b[2], nb[0], nb[1], pB, 1.0, width, inten,
+
+              a[0], ySurf, a[2], na[0], na[1], pA, 0.0, width, inten,
+              b[0], ySurf, b[2], nb[0], nb[1], pB, 1.0, width, inten,
+              a[0], ySurf, a[2], na[0], na[1], pA, 1.0, width, inten
+            );
+          }
+        }
+      }
+      return new Float32Array(verts);
     },
 
     // High-Resolution Soft Volumetric Multi-Lobe Cloud Banks (Ellipsoids ONLY — ZERO rectangular boxes!)
@@ -1087,15 +1186,13 @@
       return lb.toFloat32();
     },
 
-    buildTacticalLines: function (sanitizedState, uiContext, timeSec, cam, shipVisuals, animContext) {
+    buildOceanWaveLines: function (sanitizedState, timeSec, cam) {
       var lb = new LineBuilder();
-      var ctx = uiContext || {};
-      var map = sanitizedState.map;
-      var subY = BB.SUBSURFACE_Y || -2.2;
+      var map = sanitizedState && sanitizedState.map;
+      if (!map) return lb.toFloat32();
 
-      // 1. Living Animated Ocean Waves (Multi-frequency curved drifting swells & whitecap crests)
       var camDistW = cam ? cam.distance : 72;
-      var viewSpan = Math.min(118, Math.max(24, camDistW * 0.92));
+      var viewSpan = Math.min(130, Math.max(24, camDistW * 0.96));
       var minWX = Math.max(2, Math.floor((cam ? cam.targetX : 150) - viewSpan));
       var maxWX = Math.min(BB.MAP_SIZE - 2, Math.ceil((cam ? cam.targetX : 150) + viewSpan));
       var minWZ = Math.max(2, Math.floor((cam ? cam.targetZ : 240) - viewSpan));
@@ -1118,15 +1215,14 @@
           var edgeFade = BB.clamp(1.0 - (dCamW / (viewSpan * 1.25)), 0.0, 1.0);
           var swell = Math.sin((pxW * 0.09 + pzW * 0.055) - timeSec * 1.25) +
             0.55 * Math.sin((pxW * 0.05 - pzW * 0.11) - timeSec * 0.85);
-          if (swell < 0.08) continue;
+          if (swell < 0.06) continue;
 
-          var isFoam = swell > 0.96;
-          var alphaW = (isFoam ? 0.50 : (0.18 + swell * 0.18)) * edgeFade;
-          var waveCol = isFoam ? [0.56, 0.88, 0.98, alphaW] : [0.22, 0.48, 0.66, alphaW];
+          var isFoam = swell > 0.92;
+          var alphaW = (isFoam ? 0.56 : (0.20 + swell * 0.20)) * edgeFade;
+          var waveCol = isFoam ? [0.70, 0.95, 1.0, alphaW] : [0.32, 0.68, 0.86, alphaW];
           var ampZ = 0.24 + swell * 0.16;
           var yW = 0.015 + swell * 0.03;
 
-          // 3-segment curved swell crest ribbon
           var p0x = pxW - crestHalfLen, p0z = pzW + ampZ * 0.55;
           var p1x = pxW - crestHalfLen * 0.35, p1z = pzW - ampZ * 0.50;
           var p2x = pxW + crestHalfLen * 0.35, p2z = pzW - ampZ * 0.50;
@@ -1136,6 +1232,14 @@
           lb.addLine([p2x, yW, p2z], [p3x, yW * 0.6, p3z], waveCol);
         }
       }
+      return lb.toFloat32();
+    },
+
+    buildTacticalLines: function (sanitizedState, uiContext, timeSec, cam, shipVisuals, animContext) {
+      var lb = new LineBuilder();
+      var ctx = uiContext || {};
+      var map = sanitizedState.map;
+      var subY = BB.SUBSURFACE_Y || -2.2;
 
       // 1b. Expanding Kelvin Bow/Stern Wakes behind moving Surface Warships
       var shipKeys = Object.keys(sanitizedState.ships || {});
@@ -1155,9 +1259,8 @@
           var nxW = -dirZ / segLenW, nzW = dirX / segLenW;
           var spA = 0.24 + (ageA / 5.5) * 1.45;
           var spB = 0.24 + (Math.max(0, timeSec - wb.t) / 5.5) * 1.45;
-          var colArm = [0.58, 0.90, 0.98, fadeW * 0.56];
-          var colMid = [0.76, 0.96, 1.0, fadeW * 0.28];
-          // Port & Starboard V-wake ribbons + faint centerline propwash
+          var colArm = [0.68, 0.94, 1.0, fadeW * 0.62];
+          var colMid = [0.84, 0.98, 1.0, fadeW * 0.34];
           lb.addLine([wa.x + nxW * spA, 0.024, wa.z + nzW * spA], [wb.x + nxW * spB, 0.024, wb.z + nzW * spB], colArm);
           lb.addLine([wa.x - nxW * spA, 0.024, wa.z - nzW * spA], [wb.x - nxW * spB, 0.024, wb.z - nzW * spB], colArm);
           lb.addLine([wa.x, 0.02, wa.z], [wb.x, 0.02, wb.z], colMid);
@@ -1203,9 +1306,18 @@
       var cZones = sanitizedState.capZones || [];
       for (var czI = 0; czI < cZones.length; czI++) {
         var cz = cZones[czI];
-        var capCol = cz.side === sanitizedState.viewerSide ? [0.45, 1.0, 0.78, 0.76] : [1.0, 0.42, 0.42, 0.78];
-        lb.addClippedCircle(cz.x, 3.8, cz.z, cz.radius, 48, capCol, true);
-        lb.addClippedCircle(cz.x, 0.06, cz.z, cz.radius, 48, [capCol[0], capCol[1], capCol[2], 0.25], true);
+        if (cz.arrived === false) {
+          // Small pulsing target marker while fighters are en route (no active patrol ring yet!)
+          var pulse = 0.55 + 0.35 * Math.sin(timeSec * 6.0 + czI);
+          var waitCol = [1.0, 0.86, 0.45, pulse];
+          lb.addClippedCircle(cz.x, 0.12, cz.z, 2.2, 16, waitCol, true);
+          lb.addLine([cz.x - 3.2, 0.12, cz.z], [cz.x + 3.2, 0.12, cz.z], waitCol);
+          lb.addLine([cz.x, 0.12, cz.z - 3.2], [cz.x, 0.12, cz.z + 3.2], waitCol);
+        } else {
+          var capCol = cz.side === sanitizedState.viewerSide ? [0.45, 1.0, 0.78, 0.76] : [1.0, 0.42, 0.42, 0.78];
+          lb.addClippedCircle(cz.x, 3.8, cz.z, cz.radius, 48, capCol, true);
+          lb.addClippedCircle(cz.x, 0.06, cz.z, cz.radius, 48, [capCol[0], capCol[1], capCol[2], 0.25], true);
+        }
       }
 
       // 5. ESM, Incoming Missile & Observed Trajectory Clues

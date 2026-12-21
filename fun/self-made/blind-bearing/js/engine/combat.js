@@ -176,7 +176,7 @@
         return result;
       }
 
-      // 2. Carrier Combat Air Patrol (CAP Fighter Squadron)
+      // 2. Carrier Combat Air Patrol (CAP Fighter Squadron) — defer patrol reveal until physical arrival!
       if (wpn.isCap) {
         var capZone = {
           id: 'CAP-' + attacker.id + '-' + state.turn + '-' + state.intel[attacker.side].capZones.length,
@@ -184,15 +184,28 @@
           carrierId: attacker.id,
           x: tx,
           z: tz,
-          radius: wpn.patrolRadius || 34,
+          radius: wpn.patrolRadius || BB.AIR_VISION_RADIUS || 46,
           turn: state.turn,
-          isCap: true
+          isCap: true,
+          arrived: !opts.deferImpact
         };
         state.intel[attacker.side].capZones.push(capZone);
         result.capDeployed = true;
         result.capZone = capZone;
         result.trajectoryMeta.capZoneId = capZone.id;
         result.trajectoryMeta.patrolRadius = capZone.radius;
+        if (opts.deferImpact) {
+          result.deferred = true;
+          result.pendingCapArrival = {
+            type: 'CAP_ARRIVAL',
+            capZoneId: capZone.id,
+            side: attacker.side,
+            tx: tx,
+            tz: tz,
+            carrierCallsign: attacker.callsign,
+            committed: false
+          };
+        }
         return result;
       }
 
@@ -419,6 +432,25 @@
         }
       }
       return null;
+    },
+
+    resolvePendingCapArrival: function (state, pendingCap) {
+      if (!state || !pendingCap || pendingCap.committed) {
+        return { ok: false, alreadyCommitted: true };
+      }
+      pendingCap.committed = true;
+      var intel = state.intel && state.intel[pendingCap.side];
+      if (!intel || !intel.capZones) return { ok: false };
+      var found = null;
+      for (var i = 0; i < intel.capZones.length; i++) {
+        var cz = intel.capZones[i];
+        if (cz.id === pendingCap.capZoneId) {
+          cz.arrived = true;
+          found = cz;
+          break;
+        }
+      }
+      return { ok: !!found, capZone: found };
     }
   };
 })(window.BB = window.BB || {});

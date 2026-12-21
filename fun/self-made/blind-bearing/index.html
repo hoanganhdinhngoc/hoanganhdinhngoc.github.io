@@ -29,6 +29,7 @@
     </div>
     <div class="tb-right">
       <button id="btn-skip-enemy" class="tb-btn tb-amber hidden">SKIP PLAYBACK</button>
+      <span id="online-room-pill" class="tb-pill hidden">ONLINE</span>
       <button id="btn-anim-speed" class="tb-btn" title="Toggle sailing &amp; projectile speed [F]">SPEED: SLOW</button>
       <button id="btn-sat-hud" class="tb-btn">SATELLITE (3)</button>
       <button id="btn-log-toggle" class="tb-btn">LOG</button>
@@ -82,6 +83,13 @@
     </div>
   </div>
 
+  <!-- Online Multiplayer Room Lobby Modal (Cloudflare Durable Objects) -->
+  <div id="online-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell online-shell">
+      <div id="online-content"></div>
+    </div>
+  </div>
+
   <!-- About Game Modal -->
   <div id="about-backdrop" class="modal-backdrop hidden">
     <div class="modal-shell ho-shell about-shell">
@@ -108,6 +116,9 @@
     </div>
   </div>
 
+  <!-- Vintage Radar CRT Screen Overlay (Active in Main Menu & Setup ONLY; OFF during Deploy & Battle) -->
+  <div id="crt-overlay" class="hidden" aria-hidden="true"></div>
+
   <!-- Core & Catalogs -->
   <script src="./js/core/constants.js"></script>
   <script src="./js/data/assetManifest.js"></script>
@@ -130,9 +141,11 @@
   <script src="./js/render/webglAsciiRenderer.js"></script>
   <script src="./js/render/hudOverlay.js"></script>
 
-  <!-- UI, Ship Portraits, Map Preview & Application Entry -->
+  <!-- UI, CRT Overlay, Online Networking, Ship Portraits & Application Entry -->
   <script src="./js/ui/shipArt.js"></script>
   <script src="./js/ui/mapPreview.js"></script>
+  <script src="./js/ui/crtEffect.js"></script>
+  <script src="./js/net/onlineClient.js"></script>
   <script src="./js/ui/inputController.js"></script>
   <script src="./js/ui/uiController.js"></script>
   <script src="./js/main.js"></script>

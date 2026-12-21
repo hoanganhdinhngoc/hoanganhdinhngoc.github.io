@@ -1,7 +1,7 @@
 (function (BB) {
   'use strict';
 
-  BB.VERSION = '0.4.0-scale300-ballistics-waves';
+  BB.VERSION = '0.5.0-crt-fow-pvp-shoreline';
   BB.MAP_SIZE = 300;          // 300x300 tactical theater (300 km x 300 km)
   BB.UNIT_METERS = 1000;      // 1,000 m (1 km) per logical unit
   BB.TURN_HOURS = 1;          // Each turn represents 1 real-time hour
@@ -9,6 +9,9 @@
   BB.CLIFF_SLOPE = 0.14;      // Elevation gradient threshold for rocky cliff escarpments
   BB.SUBSURFACE_Y = -2.2;     // Dedicated underwater layer depth for submerged submarines & torpedoes
   BB.ELEV_SCALE = 4.0;        // Terrain peak height scale for mountains & sea cliffs
+  BB.AIR_VISION_RADIUS = 46;  // High-altitude airborne visual scouting radius (strictly > surface ships)
+  BB.SUB_SUBMERGED_VISION = 8;// Close periscope/passive visual horizon when submerged
+  BB.SUB_SURFACE_VISION = 14; // Low-sail surfaced submarine visual horizon
 
   BB.ZOOM = {
     MIN: 3.4,

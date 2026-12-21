@@ -6,6 +6,21 @@
 
 ---
 
+## [v0.5.0-crt-fow-pvp-shoreline] — 2026-12-21
+
+- **Folder snapshot:** [`v0.5.0-crt-fow-pvp-shoreline/`](./v0.5.0-crt-fow-pvp-shoreline/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.5.0-crt-fow-pvp-shoreline/index.html](./v0.5.0-crt-fow-pvp-shoreline/index.html)
+- **Ghi chú chi tiết:** [v0.5.0-crt-fow-pvp-shoreline/CHANGELOG.md](./v0.5.0-crt-fow-pvp-shoreline/CHANGELOG.md)
+
+### Tóm tắt v0.5.0 — CRT Radar Overlay, Real Fog of War, CAP Arrival Fix, Online PvP & Shoreline Surf
+- **Main Menu, Settings 5 Tab & Setup tối gọn ([i18n.js](./v0.5.0-crt-fow-pvp-shoreline/js/core/i18n.js), [uiController.js](./v0.5.0-crt-fow-pvp-shoreline/js/ui/uiController.js), [style.css](./v0.5.0-crt-fow-pvp-shoreline/css/style.css))**: Bỏ thanh chọn ngôn ngữ dưới đáy Main Menu; đổi `About` thành **`ABOUT`** (`GIỚI THIỆU` / `关于`) và bỏ hoàn toàn mục `"Opera-safe controls"` ở cả 3 ngôn ngữ (`482` khóa i18n đồng bộ); tách Settings thành **5 tab** (`GRAPHICS`, `AUDIO`, `CONTROLS`, `LANGUAGE`, `GAME & ASSETS`); chọn chế độ chơi ngay từ Main Menu (`VS AI`, `VS PLAYER (LOCAL)`, `VS PLAYER (ONLINE)`); bỏ nút `Step 1`/`Step 2` và nút chọn chế độ trong màn Setup, chuyển thành tiêu đề đơn sạch kèm nút `NEXT →` và hỗ trợ Hotseat 2 người (`PLAYER 1 BLUE` → `PLAYER 2 RED`).
+- **Multiplayer Online qua Cloudflare Durable Objects ([onlineClient.js](./v0.5.0-crt-fow-pvp-shoreline/js/net/onlineClient.js), [cloudflare-worker/](./v0.5.0-crt-fow-pvp-shoreline/cloudflare-worker/README.md), [battleState.js](./v0.5.0-crt-fow-pvp-shoreline/js/engine/battleState.js), [main.js](./v0.5.0-crt-fow-pvp-shoreline/js/main.js))**: Tham chiếu kiến trúc `NieR chess`, thêm hộp thoại nhập tên, chọn phe (`UFN`/`RANDOM`/`CRN`), chọn bản đồ, tạo phòng lấy mã/link mời `?room=XXXX` 1-click, tham gia phòng tự động khi mở link, cấu hình relay URL trong `GAME & ASSETS` và khóa lượt/trạng thái deploy kín phía server Worker.
+- **Hiệu ứng màn hình CRT Radar & Glitch hiếm tự nhiên ([crtEffect.js](./v0.5.0-crt-fow-pvp-shoreline/js/ui/crtEffect.js), [webglAsciiRenderer.js](./v0.5.0-crt-fow-pvp-shoreline/js/render/webglAsciiRenderer.js))**: Phủ scanline, quét phosphor, tối góc cong kiểu CRT và glitch tinh tế ngẫu nhiên (`11–22s`, dài `95–190ms`) **chỉ** ở Main Menu, Setup và hộp thoại Online; **tắt 100%** khi vào `DEPLOY`, `BATTLE` và `GAME_OVER`.
+- **Sửa lỗi lộ sớm CAP & Fog of War thực tế trên GPU ([constants.js](./v0.5.0-crt-fow-pvp-shoreline/js/core/constants.js), [factions.js](./v0.5.0-crt-fow-pvp-shoreline/js/data/factions.js), [combat.js](./v0.5.0-crt-fow-pvp-shoreline/js/engine/combat.js), [sensors.js](./v0.5.0-crt-fow-pvp-shoreline/js/engine/sensors.js), [hudOverlay.js](./v0.5.0-crt-fow-pvp-shoreline/js/render/hudOverlay.js))**: Chỉ kích hoạt vùng `CAP` và soi địch khi phi đội bay tới nơi (`arrived: true`, hiện nhãn `CAP EN ROUTE` khi đang bay); tầm nhìn quang học sát thực tế (`CV` `30–32 km`, `BB` `30 km`, `CA` `28–30 km`, `DD` `24–25 km`, `FSG` `22–26 km`, `SS` `14/8 km`), tầm nhìn trên không **`46 km`** kèm soi trực tiếp khi máy bay đang bay; bản đồ FoW `150×150` trên GPU hiển thị biển xanh nhạt trong suốt vùng đã soi vs biển đen kịt vùng FoW, đảo lên màu tự nhiên vùng sáng vs xám không màu vùng tối.
+- **Sóng đánh dào dạt liên tục quanh bờ đảo ([meshLibrary.js](./v0.5.0-crt-fow-pvp-shoreline/js/render/meshLibrary.js), [webglAsciiRenderer.js](./v0.5.0-crt-fow-pvp-shoreline/js/render/webglAsciiRenderer.js))**: Sinh dải sóng 3 lớp chạy vào bờ từ ngoài khơi theo pháp tuyến mượt (`3,306` quad trên `ARCHIPELAGO_CLASSIC`), tung bọt trắng xanh nổi bật ở vùng đã soi và mờ tối trong vùng FoW.
+
+---
+
 ## [v0.4.0-scale300-ballistics-waves] — 2026-12-19
 
 - **Folder snapshot:** [`v0.4.0-scale300-ballistics-waves/`](./v0.4.0-scale300-ballistics-waves/CHANGELOG.md)

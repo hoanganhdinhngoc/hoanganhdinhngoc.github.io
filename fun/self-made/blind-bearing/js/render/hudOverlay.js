@@ -183,7 +183,7 @@
       var cpz = cZones[cz];
       var cptZ = BB.Math3D.projectPoint([cpz.x, 4.0, cpz.z], vp, w, h);
       if (cptZ && cptZ.x > 50 && cptZ.x < rightLimit - 20 && cptZ.y > 58 && cptZ.y < h - 96) {
-        var inTrans = this.renderer && this.renderer.isCapZoneInTransit && this.renderer.isCapZoneInTransit(cpz.id);
+        var inTrans = (cpz.arrived === false) || (this.renderer && this.renderer.isCapZoneInTransit && this.renderer.isCapZoneInTransit(cpz.id));
         var cZLbl = BB.i18n.t(inTrans ? 'lbl_cap_enroute' : 'lbl_cap_zone');
         var czw = ctx.measureText(cZLbl).width + 10;
         ctx.fillStyle = 'rgba(0,0,0,0.85)';

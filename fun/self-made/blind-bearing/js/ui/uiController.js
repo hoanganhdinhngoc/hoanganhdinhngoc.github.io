@@ -22,8 +22,19 @@
     this.selectedFaction = 'UFN';
     this.selectedDifficulty = 'NORMAL';
     this.setupStep = 1;
+    this.setupPlayerSide = 'BLUE';
     this.mmStartExpanded = false;
     this.mmShowDiff = false;
+    this.onlineOpen = false;
+    this.onlineTab = 'create';
+    this.onlineCreateFaction = 'UFN';
+    this.onlineCreatePreset = 'ARCHIPELAGO_CLASSIC';
+    this.onlineStatusMsg = '';
+    this.onlineStatusKind = '';
+    this.onlineJoinPrefill = '';
+    this.onlineServerOpen = false;
+    this.onlineCopied = false;
+    this.lastAirSpotMs = 0;
     this.logOpen = false;
     this.wireLogs = [];
     this.pendingImpacts = [];
@@ -45,6 +56,7 @@
       phasePill: document.getElementById('hud-phase-pill'),
       zoomPill: document.getElementById('hud-zoom-pill'),
       factionBadge: document.getElementById('tb-faction-badge'),
+      onlineRoomPill: document.getElementById('online-room-pill'),
       coordReadout: document.getElementById('hud-coord-readout'),
       btnSkipEnemy: document.getElementById('btn-skip-enemy'),
       btnAnimSpeed: document.getElementById('btn-anim-speed'),
@@ -69,6 +81,8 @@
       fleetContent: document.getElementById('fleet-builder-content'),
       dossierBackdrop: document.getElementById('unit-dossier-backdrop'),
       dossierContent: document.getElementById('unit-dossier-content'),
+      onlineBackdrop: document.getElementById('online-backdrop'),
+      onlineContent: document.getElementById('online-content'),
       aboutBackdrop: document.getElementById('about-backdrop'),
       aboutContent: document.getElementById('about-content'),
       handoffBackdrop: document.getElementById('handoff-backdrop'),
@@ -93,6 +107,13 @@
         if (e.target === self.dom.dossierBackdrop) self.closeUnitDossier();
       });
     }
+    if (this.dom.onlineBackdrop) {
+      this.dom.onlineBackdrop.addEventListener('click', function (e) {
+        if (e.target === self.dom.onlineBackdrop && !(BB.OnlineClient && BB.OnlineClient.isActive())) {
+          self.closeOnlineModal();
+        }
+      });
+    }
     if (this.dom.aboutBackdrop) {
       this.dom.aboutBackdrop.addEventListener('click', function (e) {
         if (e.target === self.dom.aboutBackdrop) self.closeAboutModal();
@@ -112,6 +133,22 @@
     this.dom.btnSkipEnemy.addEventListener('click', function () { self.finishEnemyPlayback(); });
   };
 
+  BB.UIController.prototype.updateCrtState = function () {
+    var crtOn = !this.state || this.state.phase === 'MAIN_MENU' || this.state.phase === 'FLEET_BUILDER' || this.onlineOpen;
+    if (this.state && (this.state.phase === 'DEPLOY' || this.state.phase === 'BATTLE' || this.state.phase === 'GAME_OVER') && !this.onlineOpen) {
+      crtOn = false;
+    }
+    if (BB.CrtEffect && BB.CrtEffect.setEnabled) BB.CrtEffect.setEnabled(crtOn);
+    if (this.renderer && this.renderer.setCrtMode) this.renderer.setCrtMode(crtOn);
+  };
+
+  BB.UIController.prototype.getActiveSetupSide = function () {
+    if (!this.state) return 'BLUE';
+    if (this.state.mode === 'HOTSEAT') return this.setupPlayerSide || 'BLUE';
+    if (this.state.mode === 'ONLINE') return this.state.localSide || 'BLUE';
+    return 'BLUE';
+  };
+
   BB.UIController.prototype.flushPendingImpacts = function () {
     if (!this.pendingImpacts || !this.pendingImpacts.length) return;
     var list = this.pendingImpacts.slice();
@@ -119,6 +156,16 @@
     for (var i = 0; i < list.length; i++) {
       var pi = list[i];
       if (!pi || pi.committed) continue;
+      if (pi.type === 'CAP_ARRIVAL') {
+        var capRes = BB.BattleState.commitPendingCapArrival(this.state, pi);
+        if (capRes && capRes.ok) {
+          this.pushLog(BB.i18n.t('log_cap_arrived', {
+            callsign: pi.carrierCallsign || '--',
+            coord: BB.formatCoord(pi.tx, pi.tz)
+          }));
+        }
+        continue;
+      }
       var imp = BB.BattleState.commitPendingImpact(this.state, pi);
       if (this.renderer && this.renderer.spawnImpactBurst && imp && imp.ok) {
         var bKind = imp.intercepted ? 'INTERCEPT' : (imp.hits.some(function (h) { return h.sunk; }) ? 'SINK' : (imp.hits.length > 0 ? 'HIT' : 'SPLASH'));
@@ -138,6 +185,7 @@
         }
       }
     }
+    if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
   };
 
   BB.UIController.prototype.onToggleAnimSpeed = function () {
@@ -148,18 +196,23 @@
     if (this.menuOpen) this.renderMenuBody();
   };
 
-  BB.UIController.prototype.initMatch = function (seedStr, mode, startPhase, mapPresetId) {
+  BB.UIController.prototype.initMatch = function (seedStr, mode, startPhase, mapPresetId, opts) {
     this.pendingImpacts = [];
     this.playbackHpMasks = null;
+    this.onlineDeploySent = false;
     var pid = mapPresetId || (this.state ? this.state.mapPresetId : 'ARCHIPELAGO_CLASSIC');
     var phase = startPhase || 'MAIN_MENU';
-    this.state = BB.BattleState.createState(seedStr || BB.randomSeedCode(), mode || 'SKIRMISH', phase, pid, {
+    var stateOpts = Object.assign({
       playerFaction: this.selectedFaction,
       aiDifficulty: this.selectedDifficulty
-    });
+    }, opts || {});
+    this.state = BB.BattleState.createState(seedStr || BB.randomSeedCode(), mode || 'SKIRMISH', phase, pid, stateOpts);
     this.setupStep = 1;
+    this.setupPlayerSide = 'BLUE';
     this.dossierVariantId = null;
     this.aboutOpen = false;
+    this.onlineOpen = false;
+    if (this.dom.onlineBackdrop) this.dom.onlineBackdrop.classList.add('hidden');
     this.logOpen = false;
     this.isPlayingEnemyTurn = false;
     this.enemyPlaybackQueue = [];
@@ -168,6 +221,7 @@
     this.previewClamped = false;
     this.previewRawTarget = null;
     if (this.renderer && this.renderer.clearCombatAnimations) this.renderer.clearCombatAnimations();
+    if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
     this.dom.logDrawer.classList.add('hidden');
     this.wireLogs = [];
     var st = this.state.map.stats;
@@ -182,7 +236,8 @@
     this.syncSanitizedView();
     if (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') {
       BB.Audio.setBgmMode(this.state.phase === 'BATTLE' ? 'battle' : 'menu');
-      var firstId = this.state.shipOrder[this.state.activeSide][0];
+      var viewSide = this.state.mode === 'ONLINE' ? (this.state.localSide || 'BLUE') : this.state.activeSide;
+      var firstId = (this.state.shipOrder[viewSide] || [])[0];
       this.selectedShipId = firstId;
       this.commandMode = this.state.phase === 'DEPLOY' ? 'DEPLOY' : 'ATTACK';
       var s0 = this.state.ships[firstId];
@@ -192,12 +247,13 @@
       this.renderer.flyTo(150, 180, 175.0, 0.92, true, 0.0);
     }
     this.recomputeSelectedCone();
+    this.updateCrtState();
     this.refreshAllUI();
   };
 
   BB.UIController.prototype.syncSanitizedView = function () {
     if (!this.state) return null;
-    var side = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : 'BLUE';
+    var side = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : (this.state.mode === 'ONLINE' ? (this.state.localSide || 'BLUE') : 'BLUE');
     var view = BB.Sensors.sanitizeStateForSide(this.state, side);
     // While AI enemy turn playback is running, mask BLUE ships' HP/sunk strictly until observed impact hits!
     if (this.isPlayingEnemyTurn && this.playbackHpMasks && view && view.ships) {
@@ -381,7 +437,10 @@
   BB.UIController.prototype.onRightClick = function (hit) {
     if (!hit || !this.state || this.isPlayingEnemyTurn) return;
     var self = this;
-    var side = this.state.activeSide;
+    var side = (this.state.mode === 'ONLINE' && this.state.phase === 'DEPLOY') ? (this.state.localSide || 'BLUE') : this.state.activeSide;
+
+    if (this.state.mode === 'ONLINE' && this.state.phase === 'DEPLOY' && this.onlineDeploySent) return;
+    if (this.state.mode === 'ONLINE' && this.state.phase === 'BATTLE' && this.state.activeSide !== (this.state.localSide || 'BLUE')) return;
 
     // 1. Satellite Recon Mode
     if (this.commandMode === 'SATELLITE' && this.state.phase === 'BATTLE') {
@@ -391,6 +450,7 @@
         this.pushLog(BB.i18n.t('log_sat', { coord: BB.formatCoord(hit.rawX, hit.rawZ) }));
         this.commandMode = 'MOVE';
         this.syncSanitizedView();
+        if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
         this.refreshAllUI();
       }
       return;
@@ -405,6 +465,7 @@
       if (dRes.ok) {
         BB.Audio.playMoveEngine(ship.classId);
         this.syncSanitizedView();
+        if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
         this.refreshAllUI();
       }
       return;
@@ -419,6 +480,7 @@
         BB.Audio.playRadarSweep(true);
         this.pushLog(BB.i18n.t('log_radar', { callsign: ship.callsign, brg: BB.formatBearing(rRes.bearingDeg) }));
         this.syncSanitizedView();
+        if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
         this.commandMode = 'ATTACK';
         this.recomputeSelectedCone();
         this.refreshAllUI();
@@ -445,7 +507,21 @@
         if (fRes.capDeployed) {
           BB.Audio.playAirStrike();
           this.pushLog(BB.i18n.t('log_cap_deployed', { callsign: ship.callsign, coord: BB.formatCoord(aimX, aimZ) }));
-          this.renderer.spawnAirMissionAnim(fRes.trajectoryMeta);
+          var pcap = fRes.pendingCapArrival;
+          if (pcap) this.pendingImpacts.push(pcap);
+          var onCapArrive = function () {
+            if (!pcap || pcap.committed) return;
+            self.pendingImpacts = self.pendingImpacts.filter(function (item) { return item !== pcap; });
+            var cImp = BB.BattleState.commitPendingCapArrival(self.state, pcap);
+            if (cImp && cImp.ok) {
+              self.pushLog(BB.i18n.t('log_cap_arrived', { callsign: ship.callsign, coord: BB.formatCoord(aimX, aimZ) }));
+            }
+            if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
+            self.syncSanitizedView();
+            self.recomputeSelectedCone();
+            self.refreshAllUI();
+          };
+          this.renderer.spawnAirMissionAnim(Object.assign({}, fRes.trajectoryMeta, { side: ship.side, onImpact: onCapArrive }));
           this.syncSanitizedView();
           this.refreshAllUI();
           return;
@@ -496,6 +572,7 @@
               self.pushLog(BB.i18n.t('log_fire_miss', { callsign: ship.callsign, coord: BB.formatCoord(imp.impactX, imp.impactZ) }));
             }
           }
+          if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
           self.syncSanitizedView();
           self.recomputeSelectedCone();
           self.refreshAllUI();
@@ -503,7 +580,7 @@
 
         if (wId === 'CARRIER_AIR') {
           BB.Audio.playAirStrike();
-          this.renderer.spawnAirMissionAnim(Object.assign({}, fRes.trajectoryMeta, { onImpact: onImpact }));
+          this.renderer.spawnAirMissionAnim(Object.assign({}, fRes.trajectoryMeta, { side: ship.side, onImpact: onImpact }));
         } else {
           if (wDef.tier === BB.WEAPON_TIERS.MAP_WIDE) BB.Audio.playMissileLaunch();
           else if (wDef.silent) BB.Audio.playTorpedo();
@@ -539,6 +616,7 @@
         this.pushLog(BB.i18n.t('log_move', { callsign: ship.callsign, coord: BB.formatCoord(ship.x, ship.z), km: BB.formatKm(mRes.dist) }));
       }
       this.syncSanitizedView();
+      if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
       this.recomputeSelectedCone();
       this.refreshAllUI();
     }
@@ -571,6 +649,19 @@
     this.flushPendingImpacts();
 
     if (this.state.phase === 'DEPLOY') {
+      if (this.state.mode === 'ONLINE') {
+        if (this.onlineDeploySent) return;
+        var mySide = this.state.localSide || 'BLUE';
+        var positions = BB.BattleState.exportDeployPositions(this.state, mySide);
+        this.onlineDeploySent = true;
+        if (BB.OnlineClient && BB.OnlineClient.sendDeployReady) {
+          BB.OnlineClient.sendDeployReady(positions);
+        }
+        this.pushLog(BB.i18n.t('online_waiting'));
+        if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
+        this.refreshAllUI();
+        return;
+      }
       var res = BB.BattleState.startBattleFromDeploy(this.state);
       this.syncSanitizedView();
       if (res.started) {
@@ -579,11 +670,27 @@
         var first = this.state.shipOrder.BLUE[0];
         if (first) this.selectedShipId = first;
       }
+      if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
       this.refreshAllUI();
       return;
     }
 
     if (this.state.phase !== 'BATTLE') return;
+
+    if (this.state.mode === 'ONLINE') {
+      var localSide = this.state.localSide || 'BLUE';
+      if (this.state.activeSide !== localSide) return;
+      BB.BattleState.endTurn(this.state);
+      if (BB.OnlineClient && BB.OnlineClient.sendTurnCommit) {
+        BB.OnlineClient.sendTurnCommit({ turn: this.state.turn, activeSide: this.state.activeSide });
+      }
+      var oppName = (this.state.playerNames && this.state.playerNames[this.state.activeSide]) || this.state.activeSide;
+      this.pushLog(BB.i18n.t('online_waiting_opp_turn', { name: oppName }));
+      this.syncSanitizedView();
+      if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
+      this.refreshAllUI();
+      return;
+    }
 
     // Snapshot BLUE ship HP/sunk before AI executes so observed AI hits animate HP drops strictly on impact!
     var preEndBlueSnap = null;
@@ -601,6 +708,7 @@
     }
 
     var turnRes = BB.BattleState.endTurn(this.state);
+    if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
     var hasShotObs = turnRes.observedEvents && turnRes.observedEvents.some(function (ev) { return ev.type === 'PROJECTILE_OBSERVED'; });
     if (turnRes.observedEvents && turnRes.observedEvents.length > 0 && this.state.mode === 'SKIRMISH') {
       this.isPlayingEnemyTurn = true;
@@ -656,7 +764,7 @@
   BB.UIController.prototype.isMenuOpen = function () { return this.menuOpen; };
   BB.UIController.prototype.isBlockingModalOpen = function () {
     return !this.state || this.state.phase === 'MAIN_MENU' || this.state.phase === 'FLEET_BUILDER' ||
-      !!this.dossierVariantId || this.aboutOpen || this.state.phase === 'GAME_OVER' || !!this.state.handoffPending;
+      !!this.dossierVariantId || this.aboutOpen || this.onlineOpen || this.state.phase === 'GAME_OVER' || !!this.state.handoffPending;
   };
 
   BB.UIController.prototype.openAboutModal = function () {
@@ -732,7 +840,8 @@
       }
     }
 
-    var canAdd = this.state && this.state.phase === 'FLEET_BUILDER' && this.state.drafts.BLUE.length < 6;
+    var activeSide = this.getActiveSetupSide();
+    var canAdd = this.state && this.state.phase === 'FLEET_BUILDER' && this.state.drafts[activeSide].length < 6;
     var loreTxt = v.loreKey ? BB.i18n.t(v.loreKey) : roleTxt;
     var strTxt = v.strengthsKey ? BB.i18n.t(v.strengthsKey) : '';
     var wkTxt = v.weaknessesKey ? BB.i18n.t(v.weaknessesKey) : '';
@@ -777,7 +886,7 @@
     document.getElementById('btn-dossier-x').addEventListener('click', function () { self.closeUnitDossier(); });
     document.getElementById('btn-dossier-close').addEventListener('click', function () { self.closeUnitDossier(); });
     document.getElementById('btn-dossier-add').addEventListener('click', function () {
-      if (BB.BattleState.addToDraft(self.state, 'BLUE', v.id)) {
+      if (BB.BattleState.addToDraft(self.state, activeSide, v.id)) {
         BB.Audio.playSelect();
         self.closeUnitDossier();
         self.renderFleetBuilder();
@@ -792,7 +901,9 @@
 
   BB.UIController.prototype.openMenu = function (tab) {
     this.menuOpen = true;
-    this.menuTab = tab || this.menuTab || 'GRAPHICS';
+    var t = tab || this.menuTab || 'GRAPHICS';
+    if (t === 'MATCH') t = 'GAME';
+    this.menuTab = t;
     BB.Audio.playClick();
     this.dom.menuBackdrop.classList.remove('hidden');
     this.renderMenuModal();
@@ -809,10 +920,12 @@
     this.dom.btnMenuClose.textContent = BB.i18n.t('modal_close');
     var tabs = [
       { id: 'GRAPHICS', key: 'tab_graphics' },
-      { id: 'AUDIO', key: 'tab_audio' },
+      { id: 'AUDIO',    key: 'tab_audio' },
       { id: 'CONTROLS', key: 'tab_controls' },
-      { id: 'MATCH', key: 'tab_match' }
+      { id: 'LANGUAGE', key: 'tab_language' },
+      { id: 'GAME',     key: 'tab_match' }
     ];
+    if (this.menuTab === 'MATCH') this.menuTab = 'GAME';
     var tHtml = '';
     for (var i = 0; i < tabs.length; i++) {
       tHtml += '<button class="' + (this.menuTab === tabs[i].id ? 'active' : '') + '" data-tab="' + tabs[i].id + '">' + BB.i18n.t(tabs[i].key) + '</button>';
@@ -929,27 +1042,14 @@
       });
     } else if (this.menuTab === 'CONTROLS') {
       var edgeOn = this.input ? this.input.edgeRotateEnabled : true;
-      var curL = BB.i18n.getLang();
       var isFast = r.getAnimSpeedMode && r.getAnimSpeedMode() === 'FAST';
       body.innerHTML =
-        '<div class="menu-section"><h4>' + BB.i18n.t('grp_lang') + '</h4>' +
-        '<div class="menu-grid" style="grid-template-columns:repeat(3,1fr);">' +
-        '<button class="' + (curL === 'en' ? 'active' : '') + '" data-lang="en">ENGLISH</button>' +
-        '<button class="' + (curL === 'vi' ? 'active' : '') + '" data-lang="vi">TIẾNG VIỆT</button>' +
-        '<button class="' + (curL === 'zh-CN' ? 'active' : '') + '" data-lang="zh-CN">简体中文</button>' +
-        '</div></div>' +
         '<div class="menu-section"><h4>' + BB.i18n.t('grp_anim_speed') + '</h4>' +
         '<button id="m-btn-anim-speed" class="' + (isFast ? 'active' : '') + '">' + BB.i18n.t(isFast ? 'btn_speed_fast' : 'btn_speed_slow') + '</button></div>' +
         '<div class="menu-section"><h4>' + BB.i18n.t('grp_camera') + '</h4>' +
         '<button id="m-btn-edge" class="' + (edgeOn ? 'active' : '') + '">' + BB.i18n.t(edgeOn ? 'btn_edge_on' : 'btn_edge_off') + '</button>' +
         '<div style="margin-top:8px;">' + BB.i18n.t('controls_html') + '</div></div>';
 
-      var lBtns = body.querySelectorAll('[data-lang]');
-      for (var lb = 0; lb < lBtns.length; lb++) {
-        lBtns[lb].addEventListener('click', function () {
-          BB.i18n.setLang(this.dataset.lang); BB.Audio.playClick(); self.renderMenuModal(); self.refreshAllUI();
-        });
-      }
       document.getElementById('m-btn-anim-speed').addEventListener('click', function () {
         self.onToggleAnimSpeed();
       });
@@ -958,6 +1058,23 @@
         BB.Audio.playClick();
         self.renderMenuBody();
       });
+    } else if (this.menuTab === 'LANGUAGE') {
+      var curL = BB.i18n.getLang();
+      body.innerHTML =
+        '<div class="menu-section"><h4>' + BB.i18n.t('grp_lang') + '</h4>' +
+        '<div class="lang-grid-big">' +
+        '<button class="' + (curL === 'en' ? 'active' : '') + '" data-lang="en">ENGLISH</button>' +
+        '<button class="' + (curL === 'vi' ? 'active' : '') + '" data-lang="vi">TIẾNG VIỆT</button>' +
+        '<button class="' + (curL === 'zh-CN' ? 'active' : '') + '" data-lang="zh-CN">简体中文</button>' +
+        '</div>' +
+        '<p class="menu-hint">' + BB.i18n.t('lang_tab_hint') + '</p></div>';
+
+      var lBtns = body.querySelectorAll('[data-lang]');
+      for (var lb = 0; lb < lBtns.length; lb++) {
+        lBtns[lb].addEventListener('click', function () {
+          BB.i18n.setLang(this.dataset.lang); BB.Audio.playClick(); self.renderMenuModal(); self.refreshAllUI();
+        });
+      }
     } else {
       var mOpts = '';
       var curPid = this.state ? this.state.mapPresetId : 'ARCHIPELAGO_CLASSIC';
@@ -965,6 +1082,7 @@
         var pid = BB.MAP_PRESET_ORDER[mp];
         mOpts += '<option value="' + pid + '"' + (pid === curPid ? ' selected' : '') + '>' + BB.i18n.t('map_' + pid + '_name') + '</option>';
       }
+      var srvUrl = (BB.OnlineClient && BB.OnlineClient.getServerUrl) ? BB.OnlineClient.getServerUrl() : '';
       body.innerHTML =
         '<div class="menu-section"><h4>' + BB.i18n.t('grp_match') + '</h4>' +
         '<div class="menu-row" style="margin-bottom:8px;"><span>' + BB.i18n.t('lbl_map_preset') + '</span>' +
@@ -976,7 +1094,12 @@
         '<button id="m-btn-fleetcam">' + BB.i18n.t('btn_reset_cam') + '</button>' +
         '</div>' +
         '<div style="margin-top:8px;"><button id="m-btn-mainmenu" style="width:100%;">' + BB.i18n.t('mm_back_menu') + '</button></div>' +
-        '<p class="menu-hint">SEED: ' + (this.state ? this.state.map.seed : '--') + ' // VERSION: ' + BB.VERSION + '</p></div>';
+        '<p class="menu-hint">SEED: ' + (this.state ? this.state.map.seed : '--') + ' // VERSION: ' + BB.VERSION + '</p></div>' +
+        '<div class="menu-section"><h4>' + BB.i18n.t('online_server_label') + '</h4>' +
+        '<div class="online-server-row">' +
+          '<input id="m-srv-url" class="online-input" type="text" value="' + srvUrl + '" spellcheck="false">' +
+          '<button id="m-btn-srv-save">' + BB.i18n.t('online_server_save') + '</button>' +
+        '</div></div>';
 
       document.getElementById('m-map-preset').addEventListener('change', function (e) {
         self.closeMenu();
@@ -986,6 +1109,7 @@
         self.closeMenu(); self.initMatch(BB.randomSeedCode(), self.state ? self.state.mode : 'SKIRMISH', 'FLEET_BUILDER');
       });
       document.getElementById('m-btn-mainmenu').addEventListener('click', function () {
+        if (BB.OnlineClient && BB.OnlineClient.isActive()) BB.OnlineClient.leaveRoom();
         self.closeMenu(); self.initMatch(BB.randomSeedCode(), 'SKIRMISH', 'MAIN_MENU');
       });
       document.getElementById('m-btn-newmap').addEventListener('click', function () { self.closeMenu(); self.onNewSeedMap(); });
@@ -1000,6 +1124,13 @@
         }
       });
       document.getElementById('m-btn-fleetcam').addEventListener('click', function () { self.closeMenu(); self.onResetFleetCam(); });
+      document.getElementById('m-btn-srv-save').addEventListener('click', function () {
+        var inp = document.getElementById('m-srv-url');
+        if (inp && BB.OnlineClient && BB.OnlineClient.setServerUrl) {
+          inp.value = BB.OnlineClient.setServerUrl(inp.value);
+          BB.Audio.playSelect();
+        }
+      });
     }
   };
 
@@ -1033,21 +1164,21 @@
       startSub =
         '<div id="mm-start-sub" class="mm-start-sub">' +
           '<div class="mm-mode-row">' +
-            '<button id="mm-btn-vs-ai" class="' + (this.mmShowDiff || this.state.mode === 'SKIRMISH' ? 'active' : '') + '">' + BB.i18n.t('mm_btn_vs_ai') + '</button>' +
-            '<button id="mm-btn-vs-player" class="' + (this.state.mode === 'HOTSEAT' && !this.mmShowDiff ? 'active' : '') + '">' + BB.i18n.t('mm_btn_vs_player') + '</button>' +
+            '<button id="mm-btn-vs-ai" class="' + (this.mmShowDiff ? 'active' : '') + '">' + BB.i18n.t('mm_btn_vs_ai') + '</button>' +
+            '<button id="mm-btn-vs-local">' + BB.i18n.t('mm_btn_vs_local') + '</button>' +
+            '<button id="mm-btn-vs-online">' + BB.i18n.t('mm_btn_vs_online') + '</button>' +
           '</div>' +
           (this.mmShowDiff
             ? '<div id="mm-diff-panel" class="mm-diff-panel">' +
                 '<div class="mm-diff-label">' + BB.i18n.t('mm_diff_title') + '</div>' +
                 '<div class="mm-diff-grid">' + diffHtml + '</div>' +
                 '<div class="mm-diff-desc">' + BB.i18n.t('diff_desc_' + this.selectedDifficulty) + '</div>' +
-                '<button id="mm-btn-enter-setup" class="mm-btn mm-primary">' + BB.i18n.t('fb_next_step') + '</button>' +
+                '<button id="mm-btn-enter-setup" class="mm-btn mm-primary">' + BB.i18n.t('fb_next_btn') + '</button>' +
               '</div>'
             : '') +
         '</div>';
     }
 
-    var curL = BB.i18n.getLang();
     this.dom.mainMenuContent.innerHTML =
       '<div class="mm-hero">' +
         (ufnLogo ? '<img class="mm-crest" src="' + ufnLogo + '" alt="UFN">' : '') +
@@ -1063,12 +1194,7 @@
         '<button id="mm-btn-settings" class="mm-btn">' + BB.i18n.t('mm_btn_settings') + '</button>' +
         '<button id="mm-btn-about" class="mm-btn">' + BB.i18n.t('mm_btn_about') + '</button>' +
       '</div>' +
-      '<div class="mm-footer-row">' +
-        '<div class="mm-lang-group">' +
-          '<button class="mm-lang-btn' + (curL === 'en' ? ' active' : '') + '" data-mm-lang="en">EN</button>' +
-          '<button class="mm-lang-btn' + (curL === 'vi' ? ' active' : '') + '" data-mm-lang="vi">TIẾNG VIỆT</button>' +
-          '<button class="mm-lang-btn' + (curL === 'zh-CN' ? ' active' : '') + '" data-mm-lang="zh-CN">简体中文</button>' +
-        '</div>' +
+      '<div class="mm-footer-row" style="justify-content:center;">' +
         '<span class="mm-version">VERSION ' + BB.VERSION + ' // 3D ASCII ENGINE</span>' +
       '</div>';
 
@@ -1088,14 +1214,22 @@
         self.renderMainMenu();
       });
     }
-    var bPvp = document.getElementById('mm-btn-vs-player');
-    if (bPvp) {
-      bPvp.addEventListener('click', function () {
+    var bLocal = document.getElementById('mm-btn-vs-local');
+    if (bLocal) {
+      bLocal.addEventListener('click', function () {
         BB.Audio.playSelect();
         self.state.mode = 'HOTSEAT';
         self.state.phase = 'FLEET_BUILDER';
         self.setupStep = 1;
+        self.setupPlayerSide = 'BLUE';
         self.refreshAllUI();
+      });
+    }
+    var bOnline = document.getElementById('mm-btn-vs-online');
+    if (bOnline) {
+      bOnline.addEventListener('click', function () {
+        BB.Audio.playSelect();
+        self.openOnlineModal('create');
       });
     }
     var diffBtns = this.dom.mainMenuContent.querySelectorAll('.mm-diff-btn');
@@ -1115,19 +1249,12 @@
         BB.BattleState.setAiDifficulty(self.state, self.selectedDifficulty);
         self.state.phase = 'FLEET_BUILDER';
         self.setupStep = 1;
+        self.setupPlayerSide = 'BLUE';
         self.refreshAllUI();
       });
     }
     document.getElementById('mm-btn-settings').addEventListener('click', function () { self.openMenu('GRAPHICS'); });
     document.getElementById('mm-btn-about').addEventListener('click', function () { self.openAboutModal(); });
-    var lBtns = this.dom.mainMenuContent.querySelectorAll('[data-mm-lang]');
-    for (var li = 0; li < lBtns.length; li++) {
-      lBtns[li].addEventListener('click', function () {
-        BB.Audio.playClick();
-        BB.i18n.setLang(this.dataset.mmLang);
-        self.refreshAllUI();
-      });
-    }
   };
 
   BB.UIController.prototype.renderFleetStatusPanel = function () {
@@ -1136,7 +1263,7 @@
     this.dom.fleetPanel.classList.toggle('hidden', !showPanel);
     if (!showPanel) return;
 
-    var viewerSide = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : 'BLUE';
+    var viewerSide = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : (this.state.mode === 'ONLINE' ? (this.state.localSide || 'BLUE') : 'BLUE');
     var sideFaction = (this.state.factions && this.state.factions[viewerSide]) || 'UFN';
     var logoUrl = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[sideFaction]) || '';
     if (this.dom.fspLogo) {
@@ -1224,22 +1351,28 @@
     this.dom.fleetBackdrop.classList.toggle('hidden', !showFb);
     if (!showFb) return;
 
-    var pf = (this.state.factions && this.state.factions.BLUE) || this.selectedFaction || 'UFN';
+    var isHotseat = this.state.mode === 'HOTSEAT';
+    var isOnline = this.state.mode === 'ONLINE';
+    var activeDraftSide = this.getActiveSetupSide();
+    var pf = (this.state.factions && this.state.factions[activeDraftSide]) || this.selectedFaction || 'UFN';
     var curPid = this.state.mapPresetId || 'ARCHIPELAGO_CLASSIC';
     var facObj = BB.FACTIONS && BB.FACTIONS[pf];
-    var modeBadge = this.state.mode === 'HOTSEAT'
-      ? BB.i18n.t('fb_mode_hotseat')
-      : (BB.i18n.t('fb_mode_skirmish') + ' [' + BB.i18n.t('diff_' + (this.state.aiDifficulty || 'NORMAL')) + ']');
+    var modeBadge = isOnline
+      ? BB.i18n.t('online_mode_badge', { room: (BB.OnlineClient && BB.OnlineClient.getSession().roomId) || '--' })
+      : (isHotseat
+        ? BB.i18n.t('mm_btn_vs_local')
+        : (BB.i18n.t('mm_btn_vs_ai') + ' [' + BB.i18n.t('diff_' + (this.state.aiDifficulty || 'NORMAL')) + ']'));
+
+    var stepTitleKey = this.setupStep === 1
+      ? 'fb_title_step1'
+      : (isHotseat
+        ? (activeDraftSide === 'RED' ? 'fb_title_step2_p2' : 'fb_title_step2_p1')
+        : 'fb_title_step2');
 
     var headerHtml =
       '<div class="fb-header">' +
-        '<div class="fb-step-tabs">' +
-          '<button id="fb-tab-s1" class="fb-step-tab' + (this.setupStep === 1 ? ' active' : '') + '">' + BB.i18n.t('fb_step_1') + '</button>' +
-          '<button id="fb-tab-s2" class="fb-step-tab' + (this.setupStep === 2 ? ' active' : '') + '">' + BB.i18n.t('fb_step_2') + '</button>' +
-        '</div>' +
+        '<h2 class="fb-step-title">' + BB.i18n.t(stepTitleKey) + '</h2>' +
         '<div class="fb-header-actions">' +
-          '<button id="fb-mode-bot" class="fb-mode-pill' + (this.state.mode === 'SKIRMISH' ? ' active' : '') + '">' + BB.i18n.t('fb_mode_skirmish') + '</button>' +
-          '<button id="fb-mode-hot" class="fb-mode-pill' + (this.state.mode === 'HOTSEAT' ? ' active' : '') + '">' + BB.i18n.t('fb_mode_hotseat') + '</button>' +
           '<span class="tb-pill">' + modeBadge + '</span>' +
         '</div>' +
       '</div>';
@@ -1293,7 +1426,7 @@
         '</div>' +
         '<div class="fb-footer-bar">' +
           '<button id="fb-back-menu">' + BB.i18n.t('mm_back_menu') + '</button>' +
-          '<button id="fb-next-fleet" class="btn-primary fb-big-cta">' + BB.i18n.t('fb_next_step') + '</button>' +
+          '<button id="fb-next-fleet" class="btn-primary fb-big-cta">' + BB.i18n.t('fb_next_btn') + '</button>' +
         '</div>';
 
       var previewCanvas = document.getElementById('fb-map-canvas');
@@ -1333,6 +1466,7 @@
       document.getElementById('fb-next-fleet').addEventListener('click', function () {
         BB.Audio.playSelect();
         self.setupStep = 2;
+        self.setupPlayerSide = 'BLUE';
         self.renderFleetBuilder();
       });
     } else {
@@ -1374,7 +1508,7 @@
           '</div>';
       }
 
-      var draft = this.state.drafts.BLUE;
+      var draft = this.state.drafts[activeDraftSide];
       var rosterHtml = '';
       for (var r = 0; r < draft.length; r++) {
         var dv = BB.getVariant(draft[r]);
@@ -1383,6 +1517,24 @@
       }
       var facLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[pf]) || '';
 
+      var actionBtnsHtml = '';
+      if (isHotseat && activeDraftSide === 'BLUE') {
+        actionBtnsHtml =
+          '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
+          '<button id="fb-next-p2" class="btn-primary">' + BB.i18n.t('fb_next_p2_btn') + '</button>';
+      } else if (isOnline) {
+        actionBtnsHtml =
+          '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
+          '<button id="fb-online-ready" class="btn-primary">' + BB.i18n.t('fb_online_ready_btn') + '</button>';
+      } else {
+        actionBtnsHtml =
+          '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
+          '<button id="fb-quick">' + BB.i18n.t('fb_clear_quick') + '</button>' +
+          '<button id="fb-deploy" class="btn-primary">' + BB.i18n.t('fb_deploy_btn') + '</button>';
+      }
+
+      var backBtnLabel = (isHotseat && activeDraftSide === 'RED') ? BB.i18n.t('fb_prev_p1_btn') : BB.i18n.t('fb_prev_step');
+
       this.dom.fleetContent.innerHTML = headerHtml +
         '<div class="fb-step2-banner">' +
           '<div class="fb-step2-fac">' +
@@ -1390,26 +1542,40 @@
             '<span>' + (facObj ? BB.i18n.t(facObj.nameKey) : pf) + '</span>' +
             '<span class="tb-pill">' + BB.i18n.t('map_' + curPid + '_name') + '</span>' +
           '</div>' +
-          '<button id="fb-prev-step">' + BB.i18n.t('fb_prev_step') + '</button>' +
+          (isOnline
+            ? '<button id="fb-leave-online">' + BB.i18n.t('online_leave') + '</button>'
+            : '<button id="fb-prev-step">' + backBtnLabel + '</button>') +
         '</div>' +
         '<div class="fb-cols">' +
           '<div class="fb-catalog">' + catalogHtml + '</div>' +
           '<div class="fb-side">' +
             '<div class="fb-count">' + BB.i18n.t('fb_roster_count', { n: draft.length }) + '</div>' +
             '<div class="fb-roster">' + rosterHtml + '</div>' +
-            '<div class="fb-actions">' +
-              '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
-              '<button id="fb-quick">' + BB.i18n.t('fb_clear_quick') + '</button>' +
-              '<button id="fb-deploy" class="btn-primary">' + BB.i18n.t('fb_deploy_btn') + '</button>' +
-            '</div>' +
+            '<div class="fb-actions">' + actionBtnsHtml + '</div>' +
           '</div>' +
         '</div>';
 
-      document.getElementById('fb-prev-step').addEventListener('click', function () {
-        BB.Audio.playClick();
-        self.setupStep = 1;
-        self.renderFleetBuilder();
-      });
+      var bPrev = document.getElementById('fb-prev-step');
+      if (bPrev) {
+        bPrev.addEventListener('click', function () {
+          BB.Audio.playClick();
+          if (isHotseat && activeDraftSide === 'RED') {
+            self.setupPlayerSide = 'BLUE';
+          } else {
+            self.setupStep = 1;
+            self.setupPlayerSide = 'BLUE';
+          }
+          self.renderFleetBuilder();
+        });
+      }
+      var bLeaveO = document.getElementById('fb-leave-online');
+      if (bLeaveO) {
+        bLeaveO.addEventListener('click', function () {
+          if (BB.OnlineClient) BB.OnlineClient.leaveRoom();
+          self.initMatch(BB.randomSeedCode(), 'SKIRMISH', 'MAIN_MENU');
+        });
+      }
+
       var cards = this.dom.fleetContent.querySelectorAll('.fb-card');
       for (var i = 0; i < cards.length; i++) {
         cards[i].addEventListener('click', function () {
@@ -1427,7 +1593,7 @@
       for (var ab = 0; ab < addBtns.length; ab++) {
         addBtns[ab].addEventListener('click', function (ev) {
           ev.stopPropagation();
-          if (BB.BattleState.addToDraft(self.state, 'BLUE', this.dataset.vid)) {
+          if (BB.BattleState.addToDraft(self.state, activeDraftSide, this.dataset.vid)) {
             BB.Audio.playSelect();
             self.renderFleetBuilder();
           }
@@ -1436,7 +1602,7 @@
       var rems = this.dom.fleetContent.querySelectorAll('.fb-rem');
       for (var j = 0; j < rems.length; j++) {
         rems[j].addEventListener('click', function () {
-          if (BB.BattleState.removeFromDraft(self.state, 'BLUE', parseInt(this.dataset.idx, 10))) {
+          if (BB.BattleState.removeFromDraft(self.state, activeDraftSide, parseInt(this.dataset.idx, 10))) {
             BB.Audio.playClick();
             self.renderFleetBuilder();
           }
@@ -1444,45 +1610,366 @@
       }
       document.getElementById('fb-preset').addEventListener('click', function () {
         var defList = (facObj && facObj.defaultDraft) ? facObj.defaultDraft.slice() : BB.BattleState.DEFAULT_BLUE_DRAFT.slice();
-        self.state.drafts.BLUE = defList;
+        self.state.drafts[activeDraftSide] = defList;
         BB.Audio.playClick();
         self.renderFleetBuilder();
       });
-      document.getElementById('fb-deploy').addEventListener('click', function () {
+
+      var bNextP2 = document.getElementById('fb-next-p2');
+      if (bNextP2) {
+        bNextP2.addEventListener('click', function () {
+          BB.Audio.playSelect();
+          self.setupPlayerSide = 'RED';
+          self.renderFleetBuilder();
+        });
+      }
+
+      var bOnlineReady = document.getElementById('fb-online-ready');
+      if (bOnlineReady) {
+        bOnlineReady.addEventListener('click', function () {
+          BB.Audio.playSelect();
+          if (BB.OnlineClient) BB.OnlineClient.sendFleetReady(self.state.drafts[activeDraftSide].slice());
+          self.pushLog(BB.i18n.t('online_wait_fleet'));
+          bOnlineReady.disabled = true;
+          bOnlineReady.textContent = BB.i18n.t('online_wait_fleet');
+        });
+      }
+
+      var bDep = document.getElementById('fb-deploy');
+      if (bDep) {
+        bDep.addEventListener('click', function () {
+          BB.BattleState.finalizeDraftsAndDeploy(self.state, 'DEPLOY');
+          self.selectedShipId = self.state.shipOrder.BLUE[0];
+          self.commandMode = 'DEPLOY';
+          self.syncSanitizedView();
+          var s0 = self.state.ships[self.selectedShipId];
+          if (s0) self.renderer.flyTo(s0.x, s0.z - 22, 68.0, 0.78, false, 0.0);
+          BB.Audio.playSelect();
+          if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
+          self.refreshAllUI();
+        });
+      }
+      var bQ = document.getElementById('fb-quick');
+      if (bQ) {
+        bQ.addEventListener('click', function () {
+          BB.BattleState.finalizeDraftsAndDeploy(self.state, 'BATTLE');
+          BB.Audio.setBgmMode('battle');
+          self.selectedShipId = self.state.shipOrder.BLUE[0];
+          self.commandMode = 'ATTACK';
+          self.syncSanitizedView();
+          var s0 = self.state.ships[self.selectedShipId];
+          if (s0) self.renderer.flyTo(s0.x, s0.z - 22, 68.0, 0.78, false, 0.0);
+          BB.Audio.playSelect();
+          if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
+          self.refreshAllUI();
+        });
+      }
+    }
+  };
+
+  BB.UIController.prototype.wireOnlineHandlers = function () {
+    var self = this;
+    if (!BB.OnlineClient || !BB.OnlineClient.setHandlers) return;
+    BB.OnlineClient.setHandlers({
+      onRoomState: function (msg) {
+        var sess = BB.OnlineClient.getSession();
+        if (sess.status === 'waiting') {
+          self.onlineStatusKind = '';
+          self.onlineStatusMsg = BB.i18n.t('online_connected_wait', { room: sess.roomId || '' });
+        }
+        if (self.onlineOpen) self.renderOnlineModal();
+      },
+      onGuestJoined: function (msg) {
+        var sess = BB.OnlineClient.getSession();
+        self.onlineStatusKind = 'ok';
+        self.onlineStatusMsg = BB.i18n.t('online_opp_joined', { name: sess.opponentName || 'OPPONENT' });
+        self.onlineOpen = false;
+        if (self.dom.onlineBackdrop) self.dom.onlineBackdrop.classList.add('hidden');
+        var st = msg.state || {};
+        var blueFac = (st.players && st.players.BLUE && st.players.BLUE.faction) || 'UFN';
+        var redFac = (st.players && st.players.RED && st.players.RED.faction) || 'CRN';
+        self.initMatch(st.mapSeed || sess.mapSeed || BB.randomSeedCode(), 'ONLINE', 'FLEET_BUILDER', st.mapPresetId || sess.mapPresetId, {
+          localSide: sess.yourSide || 'BLUE',
+          blueFaction: blueFac,
+          redFaction: redFac,
+          playerNames: {
+            BLUE: (st.players && st.players.BLUE && st.players.BLUE.name) || 'BLUE',
+            RED: (st.players && st.players.RED && st.players.RED.name) || 'RED'
+          }
+        });
+        self.setupStep = 2;
+        self.setupPlayerSide = sess.yourSide || 'BLUE';
+        self.refreshAllUI();
+      },
+      onDeployStart: function (msg) {
+        var sess = BB.OnlineClient.getSession();
+        if (msg.drafts) {
+          if (msg.drafts.BLUE) BB.BattleState.setDrafts(self.state, 'BLUE', msg.drafts.BLUE);
+          if (msg.drafts.RED) BB.BattleState.setDrafts(self.state, 'RED', msg.drafts.RED);
+        }
         BB.BattleState.finalizeDraftsAndDeploy(self.state, 'DEPLOY');
-        self.selectedShipId = self.state.shipOrder.BLUE[0];
+        self.onlineDeploySent = false;
+        var mySide = sess.yourSide || self.state.localSide || 'BLUE';
+        self.selectedShipId = (self.state.shipOrder[mySide] || [])[0];
         self.commandMode = 'DEPLOY';
         self.syncSanitizedView();
         var s0 = self.state.ships[self.selectedShipId];
         if (s0) self.renderer.flyTo(s0.x, s0.z - 22, 68.0, 0.78, false, 0.0);
-        BB.Audio.playSelect();
+        if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
         self.refreshAllUI();
-      });
-      document.getElementById('fb-quick').addEventListener('click', function () {
-        BB.BattleState.finalizeDraftsAndDeploy(self.state, 'BATTLE');
+      },
+      onBattleStart: function (msg) {
+        self.onlineDeploySent = false;
+        if (msg.ownPositions) {
+          BB.BattleState.applyRemoteDeployPositions(self.state, msg.yourSide || self.state.localSide, msg.ownPositions);
+        }
+        self.state.phase = 'BATTLE';
+        self.state.activeSide = 'BLUE';
+        self.state.turn = 1;
         BB.Audio.setBgmMode('battle');
-        self.selectedShipId = self.state.shipOrder.BLUE[0];
+        var mySide = self.state.localSide || 'BLUE';
+        self.selectedShipId = (self.state.shipOrder[mySide] || [])[0];
         self.commandMode = 'ATTACK';
         self.syncSanitizedView();
-        var s0 = self.state.ships[self.selectedShipId];
-        if (s0) self.renderer.flyTo(s0.x, s0.z - 22, 68.0, 0.78, false, 0.0);
-        BB.Audio.playSelect();
+        if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
         self.refreshAllUI();
+      },
+      onRemoteTurn: function (msg) {
+        BB.BattleState.endTurn(self.state);
+        self.pushLog(BB.i18n.t('online_your_turn'));
+        self.syncSanitizedView();
+        if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
+        self.refreshAllUI();
+      },
+      onOpponentLeft: function () {
+        self.pushLog('Opponent disconnected.');
+        self.refreshAllUI();
+      },
+      onError: function (code) {
+        var key = 'online_err_unreachable';
+        if (code === 'room_not_found') key = 'online_err_not_found';
+        else if (code === 'room_full') key = 'online_err_full';
+        else if (code === 'invalid_room') key = 'online_err_invalid';
+        self.onlineStatusKind = 'err';
+        self.onlineStatusMsg = BB.i18n.t(key);
+        if (self.onlineOpen) self.renderOnlineModal();
+      }
+    });
+  };
+
+  BB.UIController.prototype.openOnlineModal = function (tab, prefillCode) {
+    this.onlineOpen = true;
+    this.onlineTab = tab === 'join' ? 'join' : 'create';
+    this.onlineCreatePreset = this.state ? (this.state.mapPresetId || 'ARCHIPELAGO_CLASSIC') : 'ARCHIPELAGO_CLASSIC';
+    this.onlineCreateFaction = this.selectedFaction || 'UFN';
+    if (prefillCode) this.onlineJoinPrefill = prefillCode;
+    this.onlineStatusMsg = '';
+    this.onlineStatusKind = '';
+    this.onlineCopied = false;
+    this.wireOnlineHandlers();
+    if (this.dom.onlineBackdrop) this.dom.onlineBackdrop.classList.remove('hidden');
+    this.updateCrtState();
+    this.renderOnlineModal();
+  };
+
+  BB.UIController.prototype.closeOnlineModal = function () {
+    this.onlineOpen = false;
+    if (this.dom.onlineBackdrop) this.dom.onlineBackdrop.classList.add('hidden');
+    this.updateCrtState();
+  };
+
+  BB.UIController.prototype.renderOnlineModal = function () {
+    var self = this;
+    if (!this.dom.onlineContent) return;
+    var sess = (BB.OnlineClient && BB.OnlineClient.getSession) ? BB.OnlineClient.getSession() : { active: false };
+    var savedName = (BB.OnlineClient && BB.OnlineClient.getSavedPlayerName && BB.OnlineClient.getSavedPlayerName()) || '';
+    var srvUrl = (BB.OnlineClient && BB.OnlineClient.getServerUrl) ? BB.OnlineClient.getServerUrl() : '';
+
+    var mOpts = '';
+    for (var mp = 0; mp < BB.MAP_PRESET_ORDER.length; mp++) {
+      var pid = BB.MAP_PRESET_ORDER[mp];
+      mOpts += '<option value="' + pid + '"' + (pid === this.onlineCreatePreset ? ' selected' : '') + '>' + BB.i18n.t('map_' + pid + '_name') + '</option>';
+    }
+
+    var createPane =
+      '<div class="online-field-lbl">' + BB.i18n.t('online_your_faction') + '</div>' +
+      '<div class="online-seg three">' +
+        '<button type="button" data-ofac="UFN" class="' + (this.onlineCreateFaction === 'UFN' ? 'active' : '') + '">UFN</button>' +
+        '<button type="button" data-ofac="random" class="' + (this.onlineCreateFaction === 'random' ? 'active' : '') + '">' + BB.i18n.t('online_faction_random') + '</button>' +
+        '<button type="button" data-ofac="CRN" class="' + (this.onlineCreateFaction === 'CRN' ? 'active' : '') + '">CRN</button>' +
+      '</div>' +
+      '<div class="online-field-lbl">' + BB.i18n.t('online_theater') + '</div>' +
+      '<select id="online-preset-sel" class="online-input">' + mOpts + '</select>' +
+      '<div style="margin-top:12px;">' +
+        '<button id="btn-online-create" class="btn-primary" style="width:100%;padding:10px;font-size:13px;">' + BB.i18n.t('online_btn_create') + '</button>' +
+      '</div>' +
+      (sess.active && sess.role === 'host'
+        ? '<div class="online-waiting-box">' +
+            '<div class="online-code-row"><span class="online-field-lbl" style="margin:0;">' + BB.i18n.t('online_room_code') + '</span><span id="online-room-code" class="online-code-pill">' + (sess.roomId || '------') + '</span></div>' +
+            '<div class="online-field-lbl">' + BB.i18n.t('online_invite_link') + '</div>' +
+            '<div class="online-link-row">' +
+              '<input id="online-invite-url" class="online-input" type="text" readonly value="' + (sess.inviteUrl || '') + '">' +
+              '<button id="btn-online-copy" class="btn-primary">' + BB.i18n.t(this.onlineCopied ? 'online_copied' : 'online_copy_link') + '</button>' +
+            '</div>' +
+            '<div class="online-status-msg ' + this.onlineStatusKind + '">' + (this.onlineStatusMsg || BB.i18n.t('online_waiting')) + '</div>' +
+            '<div style="margin-top:8px;"><button id="btn-online-cancel">' + BB.i18n.t('online_cancel_room') + '</button></div>' +
+          '</div>'
+        : (this.onlineStatusMsg ? '<div class="online-status-msg ' + this.onlineStatusKind + '">' + this.onlineStatusMsg + '</div>' : ''));
+
+    var joinPane =
+      '<div class="online-field-lbl">' + BB.i18n.t('online_join_label') + '</div>' +
+      '<input id="online-join-input" class="online-input" type="text" autocomplete="off" value="' + (this.onlineJoinPrefill || '') + '" placeholder="' + BB.i18n.t('online_join_placeholder') + '">' +
+      '<div style="margin-top:12px;">' +
+        '<button id="btn-online-join" class="btn-primary" style="width:100%;padding:10px;font-size:13px;">' + BB.i18n.t('online_btn_join') + '</button>' +
+      '</div>' +
+      '<div class="online-status-msg ' + this.onlineStatusKind + '">' + (this.onlineStatusMsg || '') + '</div>';
+
+    this.dom.onlineContent.innerHTML =
+      '<div class="online-head"><h3>' + BB.i18n.t('online_title') + '</h3><button id="btn-online-x" class="tb-btn">×</button></div>' +
+      '<div class="online-guide">' +
+        '<div class="online-guide-title">' + BB.i18n.t('online_guide_title') + '</div>' +
+        '<p>' + BB.i18n.t('online_guide_1') + '</p>' +
+        '<p>' + BB.i18n.t('online_guide_2') + '</p>' +
+        '<p>' + BB.i18n.t('online_guide_3') + '</p>' +
+      '</div>' +
+      '<div class="online-field-lbl">' + BB.i18n.t('online_player_name') + '</div>' +
+      '<input id="online-player-name" class="online-input" type="text" maxlength="24" autocomplete="off" value="' + savedName + '" placeholder="' + BB.i18n.t('online_name_placeholder') + '">' +
+      '<div class="online-seg">' +
+        '<button type="button" data-otab="create" class="' + (this.onlineTab === 'create' ? 'active' : '') + '">' + BB.i18n.t('online_tab_create') + '</button>' +
+        '<button type="button" data-otab="join" class="' + (this.onlineTab === 'join' ? 'active' : '') + '">' + BB.i18n.t('online_tab_join') + '</button>' +
+      '</div>' +
+      (this.onlineTab === 'create' ? createPane : joinPane) +
+      '<div class="online-foot">' +
+        '<button id="btn-online-srv-toggle">' + BB.i18n.t('online_server_toggle') + '</button>' +
+        '<button id="btn-online-close">' + BB.i18n.t('modal_close') + '</button>' +
+      '</div>' +
+      (this.onlineServerOpen
+        ? '<div class="online-server-row">' +
+            '<input id="online-srv-url" class="online-input" type="text" value="' + srvUrl + '" spellcheck="false">' +
+            '<button id="btn-online-srv-save">' + BB.i18n.t('online_server_save') + '</button>' +
+          '</div>'
+        : '');
+
+    var bX = document.getElementById('btn-online-x');
+    if (bX) bX.addEventListener('click', function () { self.closeOnlineModal(); });
+    var bC = document.getElementById('btn-online-close');
+    if (bC) bC.addEventListener('click', function () { self.closeOnlineModal(); });
+
+    var tBtns = this.dom.onlineContent.querySelectorAll('[data-otab]');
+    for (var ti = 0; ti < tBtns.length; ti++) {
+      tBtns[ti].addEventListener('click', function () {
+        BB.Audio.playClick();
+        self.onlineTab = this.dataset.otab;
+        self.onlineStatusMsg = '';
+        self.renderOnlineModal();
       });
     }
 
-    document.getElementById('fb-tab-s1').addEventListener('click', function () {
-      BB.Audio.playClick(); self.setupStep = 1; self.renderFleetBuilder();
-    });
-    document.getElementById('fb-tab-s2').addEventListener('click', function () {
-      BB.Audio.playClick(); self.setupStep = 2; self.renderFleetBuilder();
-    });
-    document.getElementById('fb-mode-bot').addEventListener('click', function () {
-      self.state.mode = 'SKIRMISH'; BB.Audio.playClick(); self.renderFleetBuilder();
-    });
-    document.getElementById('fb-mode-hot').addEventListener('click', function () {
-      self.state.mode = 'HOTSEAT'; BB.Audio.playClick(); self.renderFleetBuilder();
-    });
+    var fBtns = this.dom.onlineContent.querySelectorAll('[data-ofac]');
+    for (var fi = 0; fi < fBtns.length; fi++) {
+      fBtns[fi].addEventListener('click', function () {
+        BB.Audio.playClick();
+        self.onlineCreateFaction = this.dataset.ofac;
+        self.renderOnlineModal();
+      });
+    }
+
+    var pSel = document.getElementById('online-preset-sel');
+    if (pSel) pSel.addEventListener('change', function (e) { self.onlineCreatePreset = e.target.value; });
+
+    var bCreate = document.getElementById('btn-online-create');
+    if (bCreate) {
+      bCreate.addEventListener('click', function () {
+        var nameVal = (document.getElementById('online-player-name') || {}).value || 'Admiral';
+        bCreate.disabled = true;
+        self.onlineStatusKind = '';
+        self.onlineStatusMsg = BB.i18n.t('online_waiting');
+        BB.OnlineClient.createRoom({
+          name: nameVal,
+          faction: self.onlineCreateFaction,
+          mapPresetId: self.onlineCreatePreset,
+          mapSeed: BB.randomSeedCode()
+        }).then(function (s) {
+          self.onlineStatusKind = 'ok';
+          self.onlineStatusMsg = BB.i18n.t('online_connected_wait', { room: s.roomId });
+          self.renderOnlineModal();
+        }).catch(function (err) {
+          var code = err && err.message;
+          self.onlineStatusKind = 'err';
+          self.onlineStatusMsg = BB.i18n.t(code === 'room_not_found' ? 'online_err_not_found' : (code === 'room_full' ? 'online_err_full' : 'online_err_unreachable'));
+          self.renderOnlineModal();
+        });
+      });
+    }
+
+    var bCopy = document.getElementById('btn-online-copy');
+    if (bCopy) {
+      bCopy.addEventListener('click', function () {
+        var urlInp = document.getElementById('online-invite-url');
+        var val = urlInp ? urlInp.value : '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).catch(function () {});
+        } else if (urlInp) {
+          urlInp.select();
+          try { document.execCommand('copy'); } catch (e) {}
+        }
+        self.onlineCopied = true;
+        BB.Audio.playSelect();
+        self.renderOnlineModal();
+      });
+    }
+
+    var bCancel = document.getElementById('btn-online-cancel');
+    if (bCancel) {
+      bCancel.addEventListener('click', function () {
+        BB.OnlineClient.leaveRoom();
+        self.onlineStatusMsg = '';
+        self.onlineCopied = false;
+        self.renderOnlineModal();
+      });
+    }
+
+    var bJoin = document.getElementById('btn-online-join');
+    if (bJoin) {
+      bJoin.addEventListener('click', function () {
+        var nameVal = (document.getElementById('online-player-name') || {}).value || 'Commander';
+        var rawCode = (document.getElementById('online-join-input') || {}).value || '';
+        self.onlineJoinPrefill = rawCode;
+        bJoin.disabled = true;
+        BB.OnlineClient.joinRoom(rawCode, { name: nameVal }).then(function (s) {
+          self.onlineStatusKind = 'ok';
+          self.onlineStatusMsg = BB.i18n.t('online_connected_wait', { room: s.roomId });
+          self.renderOnlineModal();
+        }).catch(function (err) {
+          var code = err && err.message;
+          self.onlineStatusKind = 'err';
+          var k = 'online_err_unreachable';
+          if (code === 'invalid_room') k = 'online_err_invalid';
+          else if (code === 'room_not_found') k = 'online_err_not_found';
+          else if (code === 'room_full') k = 'online_err_full';
+          self.onlineStatusMsg = BB.i18n.t(k);
+          self.renderOnlineModal();
+        });
+      });
+    }
+
+    var bSrvT = document.getElementById('btn-online-srv-toggle');
+    if (bSrvT) {
+      bSrvT.addEventListener('click', function () {
+        self.onlineServerOpen = !self.onlineServerOpen;
+        self.renderOnlineModal();
+      });
+    }
+    var bSrvS = document.getElementById('btn-online-srv-save');
+    if (bSrvS) {
+      bSrvS.addEventListener('click', function () {
+        var inp = document.getElementById('online-srv-url');
+        if (inp && BB.OnlineClient && BB.OnlineClient.setServerUrl) {
+          inp.value = BB.OnlineClient.setServerUrl(inp.value);
+          BB.Audio.playSelect();
+        }
+      });
+    }
   };
 
   BB.UIController.prototype.renderHandoffOrVictory = function () {
@@ -1524,6 +2011,22 @@
     if (!this.state) return;
     var self = this;
 
+    this.updateCrtState();
+
+    var isOnline = this.state.mode === 'ONLINE';
+    var localSide = this.state.localSide || 'BLUE';
+    var isOnlineOppTurn = isOnline && this.state.phase === 'BATTLE' && this.state.activeSide !== localSide;
+    var isOnlineDeployWait = isOnline && this.state.phase === 'DEPLOY' && !!this.onlineDeploySent;
+
+    if (this.dom.onlineRoomPill) {
+      var oSess = (BB.OnlineClient && BB.OnlineClient.getSession) ? BB.OnlineClient.getSession() : null;
+      var showRoom = isOnline && oSess && oSess.roomId && (this.state.phase === 'DEPLOY' || this.state.phase === 'BATTLE' || this.state.phase === 'FLEET_BUILDER');
+      this.dom.onlineRoomPill.classList.toggle('hidden', !showRoom);
+      if (showRoom) {
+        this.dom.onlineRoomPill.textContent = 'ONLINE // ' + oSess.roomId;
+      }
+    }
+
     if (this.isPlayingEnemyTurn) {
       this.dom.phasePill.textContent = BB.i18n.t('phase_ENEMY_OBS');
     } else if (this.state.phase === 'MAIN_MENU') {
@@ -1536,7 +2039,7 @@
       this.dom.phasePill.textContent = BB.i18n.t('phase_' + this.state.phase);
     }
 
-    var viewerSide = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : 'BLUE';
+    var viewerSide = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : (isOnline ? localSide : 'BLUE');
     var fBadgeId = (this.state.factions && this.state.factions[viewerSide]) || this.selectedFaction || 'UFN';
     if (this.dom.factionBadge) {
       var showBadge = (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY');
@@ -1556,23 +2059,24 @@
 
     var sat = this.state.satellite[this.state.activeSide];
     this.dom.btnSatHud.textContent = BB.i18n.t('btn_sat_hud', { charges: sat ? sat.charges : 0 });
-    this.dom.btnSatHud.disabled = this.isPlayingEnemyTurn || this.state.phase !== 'BATTLE' || !sat || sat.charges <= 0 || sat.cooldown > 0;
+    this.dom.btnSatHud.disabled = this.isPlayingEnemyTurn || isOnlineOppTurn || this.state.phase !== 'BATTLE' || !sat || sat.charges <= 0 || sat.cooldown > 0;
     this.dom.btnSatHud.classList.toggle('active', this.commandMode === 'SATELLITE');
     this.dom.btnLogToggle.textContent = BB.i18n.t('btn_log');
     this.dom.btnMenu.textContent = BB.i18n.t('btn_menu');
     this.dom.btnEndTurn.textContent = BB.i18n.t(this.state.phase === 'DEPLOY' ? 'btn_launch_battle' : 'btn_end_turn');
-    this.dom.btnEndTurn.disabled = this.isPlayingEnemyTurn || this.state.phase === 'MAIN_MENU' || this.state.phase === 'FLEET_BUILDER' || this.state.phase === 'GAME_OVER';
+    this.dom.btnEndTurn.disabled = this.isPlayingEnemyTurn || isOnlineOppTurn || isOnlineDeployWait || this.state.phase === 'MAIN_MENU' || this.state.phase === 'FLEET_BUILDER' || this.state.phase === 'GAME_OVER';
 
     var showDeploy = this.state.phase === 'DEPLOY' && !this.state.handoffPending;
     this.dom.deployBanner.classList.toggle('hidden', !showDeploy);
-    if (showDeploy) this.dom.deployBanner.textContent = BB.i18n.t('deploy_banner', { side: this.state.activeSide });
+    if (showDeploy) this.dom.deployBanner.textContent = BB.i18n.t('deploy_banner', { side: isOnline ? localSide : this.state.activeSide });
 
     // Slim Bottom-Left Active Ship Command Bar
     var showDock = (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') && !this.state.handoffPending && !this.isPlayingEnemyTurn;
     this.dom.bottomDock.classList.toggle('hidden', !showDock);
     if (showDock) {
+      var cmdSide = (isOnline && this.state.phase === 'DEPLOY') ? localSide : this.state.activeSide;
       var sel = this.selectedShipId && this.state.ships[this.selectedShipId];
-      if (sel && !sel.sunk && sel.side === this.state.activeSide) {
+      if (sel && !sel.sunk && sel.side === cmdSide && !isOnlineOppTurn) {
         var vDef = BB.getVariant(sel.variantId);
         this.dom.dockShipBanner.textContent = BB.i18n.t(vDef.nameKey) + ' · ' + BB.i18n.t(BB.CLASSES[sel.classId].nameKey);
         var cHtml = '';
@@ -1617,15 +2121,31 @@
         var bSn = document.getElementById('cmd-sonar');
         if (bSn) bSn.addEventListener('click', function () {
           var sr = BB.BattleState.activateSonarPing(self.state, sel.id);
-          if (sr.ok) { BB.Audio.playSonarPing(); self.pushLog(BB.i18n.t('log_sonar', { callsign: sel.callsign })); self.syncSanitizedView(); self.refreshAllUI(); }
+          if (sr.ok) {
+            BB.Audio.playSonarPing();
+            self.pushLog(BB.i18n.t('log_sonar', { callsign: sel.callsign }));
+            self.syncSanitizedView();
+            if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
+            self.refreshAllUI();
+          }
         });
         var bEm = document.getElementById('cmd-emcon');
         if (bEm) bEm.addEventListener('click', function () {
-          BB.BattleState.toggleEmcon(self.state, sel.id); BB.Audio.playClick(); self.syncSanitizedView(); self.recomputeSelectedCone(); self.refreshAllUI();
+          BB.BattleState.toggleEmcon(self.state, sel.id);
+          BB.Audio.playClick();
+          self.syncSanitizedView();
+          if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
+          self.recomputeSelectedCone();
+          self.refreshAllUI();
         });
         var bSb = document.getElementById('cmd-sub');
         if (bSb) bSb.addEventListener('click', function () {
-          BB.BattleState.toggleSubmerge(self.state, sel.id); BB.Audio.playMoveEngine('SS'); self.syncSanitizedView(); self.recomputeSelectedCone(); self.refreshAllUI();
+          BB.BattleState.toggleSubmerge(self.state, sel.id);
+          BB.Audio.playMoveEngine('SS');
+          self.syncSanitizedView();
+          if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
+          self.recomputeSelectedCone();
+          self.refreshAllUI();
         });
         document.getElementById('cmd-z').addEventListener('click', function () { self.onZoomCloseUp(); });
         document.getElementById('cmd-x').addEventListener('click', function () { self.onZoomStrategic(); });
@@ -1650,6 +2170,22 @@
       this.lastZoomTier = tier;
       var k = tier === 'CLOSEUP' ? 'zoom_closeup' : (tier === 'TACTICAL' ? 'zoom_tactical' : 'zoom_strategic');
       this.dom.zoomPill.textContent = BB.i18n.t(k);
+    }
+
+    if (this.state && this.state.phase === 'BATTLE' && this.renderer.activeAirMissions && this.renderer.activeAirMissions.length > 0) {
+      var nowAir = performance.now();
+      if (nowAir - (this.lastAirSpotMs || 0) >= 150) {
+        this.lastAirSpotMs = nowAir;
+        var vSide = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : (this.state.mode === 'ONLINE' ? (this.state.localSide || 'BLUE') : 'BLUE');
+        var prevKeys = Object.keys((this.state.intel[vSide] && this.state.intel[vSide].visibleShipIds) || {}).sort().join(',');
+        var liveAir = this.renderer.getLiveAirPositions ? this.renderer.getLiveAirPositions(vSide) : [];
+        BB.Sensors.recomputeVisibility(this.state, vSide, liveAir);
+        var nextKeys = Object.keys((this.state.intel[vSide] && this.state.intel[vSide].visibleShipIds) || {}).sort().join(',');
+        if (nextKeys !== prevKeys) {
+          this.syncSanitizedView();
+          this.renderFleetStatusPanel();
+        }
+      }
     }
 
     if (this.isPlayingEnemyTurn && performance.now() >= this.nextPlaybackMs) {

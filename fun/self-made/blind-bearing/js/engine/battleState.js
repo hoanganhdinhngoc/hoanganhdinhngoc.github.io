@@ -445,25 +445,30 @@
       var playerFaction = opts.playerFaction === 'CRN' ? 'CRN' : 'UFN';
       var aiFaction = playerFaction === 'UFN' ? 'CRN' : 'UFN';
       var aiDifficulty = opts.aiDifficulty || 'NORMAL';
+      var localSide = opts.localSide === 'RED' ? 'RED' : 'BLUE';
       var map = BB.MapGenerator.generateMap(seedStr, mapPresetId || 'ARCHIPELAGO_CLASSIC');
+      var blueFac = opts.blueFaction ? (opts.blueFaction === 'CRN' ? 'CRN' : 'UFN') : playerFaction;
+      var redFac = opts.redFaction ? (opts.redFaction === 'CRN' ? 'CRN' : 'UFN') : aiFaction;
       var state = {
         version: BB.VERSION,
         phase: startPhase || 'FLEET_BUILDER',
         mode: mode || 'SKIRMISH',
         turn: 1,
         activeSide: 'BLUE',
+        localSide: localSide,
+        playerNames: opts.playerNames || { BLUE: 'PLAYER 1', RED: mode === 'HOTSEAT' ? 'PLAYER 2' : (mode === 'ONLINE' ? 'OPPONENT' : 'AI COMMANDER') },
         handoffPending: null,
         winner: null,
         mapPresetId: map.presetId,
         map: map,
         aiDifficulty: aiDifficulty,
         factions: {
-          BLUE: playerFaction,
-          RED: aiFaction
+          BLUE: blueFac,
+          RED: redFac
         },
         drafts: {
-          BLUE: getDefaultFactionDraft(playerFaction),
-          RED: getDefaultFactionDraft(aiFaction)
+          BLUE: getDefaultFactionDraft(blueFac),
+          RED: getDefaultFactionDraft(redFac)
         },
         ships: {},
         shipOrder: { BLUE: [], RED: [] },
@@ -496,6 +501,35 @@
         state.drafts.BLUE = getDefaultFactionDraft(pf);
         state.drafts.RED = getDefaultFactionDraft(rf);
       }
+      return true;
+    },
+
+    setDrafts: function (state, side, list) {
+      if (!state || !list || !list.length) return false;
+      if (side !== 'BLUE' && side !== 'RED') return false;
+      state.drafts[side] = list.slice(0, 6);
+      return true;
+    },
+
+    exportDeployPositions: function (state, side) {
+      var list = BB.BattleState.getSideShips(state, side);
+      return list.map(function (s) {
+        return { id: s.id, variantId: s.variantId, x: s.x, z: s.z, heading: s.heading };
+      });
+    },
+
+    applyRemoteDeployPositions: function (state, side, positions) {
+      if (!state || !positions || !positions.length) return false;
+      for (var i = 0; i < positions.length; i++) {
+        var p = positions[i];
+        var ship = state.ships[p.id];
+        if (!ship || ship.side !== side) continue;
+        ship.x = p.x;
+        ship.z = p.z;
+        if (p.heading !== undefined) ship.heading = p.heading;
+      }
+      BB.Sensors.recomputeVisibility(state, 'BLUE');
+      BB.Sensors.recomputeVisibility(state, 'RED');
       return true;
     },
 
@@ -731,8 +765,25 @@
       return imp;
     },
 
+    commitPendingCapArrival: function (state, pendingCap) {
+      var res = BB.Combat.resolvePendingCapArrival(state, pendingCap);
+      if (res.ok) {
+        BB.Sensors.recomputeVisibility(state, 'BLUE');
+        BB.Sensors.recomputeVisibility(state, 'RED');
+      }
+      return res;
+    },
+
     endTurn: function (state) {
       if (state.phase !== 'BATTLE') return { ok: false };
+      if (state.mode === 'ONLINE') {
+        var nextSide = state.activeSide === 'BLUE' ? 'RED' : 'BLUE';
+        if (nextSide === 'BLUE') state.turn++;
+        state.activeSide = nextSide;
+        refreshSideTurnState(state, nextSide);
+        checkVictory(state);
+        return { ok: true, turn: state.turn, activeSide: state.activeSide, winner: state.winner, aiLogs: [], observedEvents: [] };
+      }
       if (state.mode === 'HOTSEAT') {
         if (state.activeSide === 'BLUE') {
           state.activeSide = 'RED';
