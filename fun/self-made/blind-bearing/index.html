@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="color-scheme" content="dark">
   <title>BLIND BEARING — Tactical Naval ASCII Warfare</title>
   <link rel="icon" href="data:,">
+  <link rel="preload" as="image" href="./assets/images/factions/ufn-logo.webp" type="image/webp" fetchpriority="high">
+  <link rel="preload" as="image" href="./assets/images/factions/crn-logo.webp" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
@@ -50,7 +53,7 @@
     <div class="fsp-inner">
       <div class="fsp-header">
         <span class="fsp-hdr-left">
-          <img id="fsp-faction-logo" class="fsp-faction-logo hidden" alt="">
+          <img id="fsp-faction-logo" class="fsp-faction-logo hidden" alt="" fetchpriority="high" decoding="async">
           <span id="fsp-title">TASK FORCE TELEMETRY</span>
         </span>
         <span id="fsp-alive-count">6/6</span>

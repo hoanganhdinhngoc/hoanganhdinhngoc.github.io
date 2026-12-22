@@ -6,6 +6,22 @@
 
 ---
 
+## [v0.7.0-crt1b-waterline-corvettes-multimove] — 2026-12-22
+
+- **Folder snapshot:** [`v0.7.0-crt1b-waterline-corvettes-multimove/`](./v0.7.0-crt1b-waterline-corvettes-multimove/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.7.0-crt1b-waterline-corvettes-multimove/index.html](./v0.7.0-crt1b-waterline-corvettes-multimove/index.html)
+- **Ghi chú chi tiết:** [v0.7.0-crt1b-waterline-corvettes-multimove/CHANGELOG.md](./v0.7.0-crt1b-waterline-corvettes-multimove/CHANGELOG.md)
+
+### Tóm tắt v0.7.0 — CRT 1B, Waterline Draft, 2 New Corvettes (`14/14` GLBs), `2×` Scale, Pivot Fix & Multi-Step Move
+- **Sửa lỗi tháp pháo/radar lệch khỏi tàu ([glbLoader.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/render/glbLoader.js))**: Nhân `node.extras.bbPivot` qua ma trận `world` (`bbPivotWorld`) và kiểm tra khoảng cách tới bbox part; khóa toàn bộ `14/14` GLB quay đúng tâm bệ gắn (`maxPivotR <= 0.28 * targetLen`).
+- **Tối ưu & tích hợp 2 Corvette mới (`UFN-corvette.glb`, `CRN-corvette.glb`) ([assetManifest.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/data/assetManifest.js), [models-manifest.json](../3D%20models/viewer/models-manifest.json))**: `UFN-corvette.glb` (`452 KB`, `11,854 tris`, 3 turret + 1 radar, xóa speck lạc), `CRN-corvette.glb` (`347 KB`, `9,613 tris`, 2 turret + 1 radar, xóa 5 ảnh nhúng); cập nhật viewer manifest `14/14` (thay `arleigh-burke-destroyer.glb` bằng `UFN-destroyer.glb`).
+- **Phóng to tàu `2×` bản `v0.5.0` ([ships.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/data/ships.js), [constants.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/core/constants.js), [webglAsciiRenderer.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/render/webglAsciiRenderer.js), [battleState.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/engine/battleState.js), [combat.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/engine/combat.js), [sensors.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/engine/sensors.js), [hudOverlay.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/render/hudOverlay.js))**: Đồng bộ kích thước tàu `4.40–10.80`, `ZOOM`, `SUBSURFACE_Y = -0.82`, giãn cách spawn `>= 18 km`, tiêm kích, đạn pháo/tên lửa/mìn, lửa khói 2D, `hitRadius`, `FIRE_GLOW` và nameplate.
+- **Ngấn nước thực tế & tàu ngầm lặn nông tối/đen ([webglAsciiRenderer.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/render/webglAsciiRenderer.js), [meshLibrary.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/render/meshLibrary.js))**: Mớn nước riêng theo lớp (`SS surfaced = +0.15` lộ nửa thân trên + tháp chỉ huy, `SS submerged = -0.82` đen mờ dưới mặt biển xanh trong suốt), cắt ngấn sóng (`uWaterClipMode`), viền ướt tối & bọt sóng ASCII `~`/`=`/`-`, bóng tiếp nước và gợn sóng quanh tàu kể cả khi đứng yên.
+- **CRT Phương án 1B & Logo WebP nhẹ hơn `93.5%` ([crtEffect.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/ui/crtEffect.js), [style.css](./v0.7.0-crt1b-waterline-corvettes-multimove/css/style.css), [index.html](./v0.7.0-crt1b-waterline-corvettes-multimove/index.html))**: Barrel warp `0.145`, quang sai RGB rìa, `r⁴` SVG `#crt-edge-warp` (`256×256`, `scale=18`), scanline đậm, RGB grille, bezel cong và viền `2px` chống gãy; logo `ufn-logo.webp` (`28 KB`) & `crn-logo.webp` (`28 KB`) kèm preload `fetchpriority="high"` và hoãn nạp GLB nền `300 ms`.
+- **Di chuyển nhiều chặng & dọn UI ([uiController.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/ui/uiController.js), [shipArt.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/ui/shipArt.js), [i18n.js](./v0.7.0-crt1b-waterline-corvettes-multimove/js/core/i18n.js))**: Cho phép đi nhiều lần đến khi hết hạn mức km/lượt (vòng tròn & pill co theo km còn lại); xóa `Cloudflare Worker Relay URL` khỏi `Game & Assets`; chặn nền trắng thumbnail (`color-scheme: dark`, bỏ SVG `<rect>` nền đặc); căn nút mũi tên telemetry đúng tâm dọc (`syncFspCollapseTabPos()`, lệch `0.14 px`); tuyên bố chiến thắng theo tên phe `UFN`/`CRN` kèm logo.
+
+---
+
 ## [v0.6.0-models-scale-fow-pvp] — 2026-12-22
 
 - **Folder snapshot:** [`v0.6.0-models-scale-fow-pvp/`](./v0.6.0-models-scale-fow-pvp/CHANGELOG.md)

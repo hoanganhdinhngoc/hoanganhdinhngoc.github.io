@@ -1287,16 +1287,56 @@
       var lb = new LineBuilder();
       var ctx = uiContext || {};
       var map = sanitizedState.map;
-      var subY = BB.SUBSURFACE_Y || -2.2;
+      var subY = BB.SUBSURFACE_Y || -0.82;
+
+      // 1a. Hull-Hugging Water Contact Shadow & Gentle Surface Waterline Ripple around EVERY surfaced ship (even stationary!)
+      var shipKeys = Object.keys(sanitizedState.ships || {});
+      for (var hri = 0; hri < shipKeys.length; hri++) {
+        var hsp = sanitizedState.ships[shipKeys[hri]];
+        if (hsp.sunk || hsp.submerged) continue;
+        var hvis = shipVisuals && shipVisuals[hsp.id];
+        var hx = hvis ? hvis.x : hsp.x;
+        var hz = hvis ? hvis.z : hsp.z;
+        var hyaw = hvis ? hvis.yaw : hsp.heading;
+        var hcos = Math.cos(hyaw), hsin = Math.sin(hyaw);
+        var halfL = (hsp.length || 6.0) * 0.54;
+        var halfB = (hsp.beam || 1.2) * 0.62;
+        var rpPhase = (timeSec * 0.42 + hri * 0.31) % 1.0;
+        var rpMul = 1.04 + rpPhase * 0.24;
+        var rpAlpha = (1.0 - rpPhase) * 0.36;
+        var shCol = [0.02, 0.08, 0.13, 0.50];
+        var ripCol = [0.68, 0.94, 1.0, rpAlpha];
+        var segsEl = 20;
+        for (var ei = 0; ei < segsEl; ei++) {
+          var a0 = (ei / segsEl) * Math.PI * 2;
+          var a1 = ((ei + 1) / segsEl) * Math.PI * 2;
+          var lx0 = Math.cos(a0) * halfL, lz0 = Math.sin(a0) * halfB;
+          var lx1 = Math.cos(a1) * halfL, lz1 = Math.sin(a1) * halfB;
+          lb.addLine(
+            [hx + hcos * lx0 - hsin * lz0, 0.014, hz + hsin * lx0 + hcos * lz0],
+            [hx + hcos * lx1 - hsin * lz1, 0.014, hz + hsin * lx1 + hcos * lz1],
+            shCol
+          );
+          if (ei % 2 === 0 || rpPhase < 0.55) {
+            var rx0 = lx0 * rpMul, rz0 = lz0 * (rpMul + 0.08);
+            var rx1 = lx1 * rpMul, rz1 = lz1 * (rpMul + 0.08);
+            lb.addLine(
+              [hx + hcos * rx0 - hsin * rz0, 0.020, hz + hsin * rx0 + hcos * rz0],
+              [hx + hcos * rx1 - hsin * rz1, 0.020, hz + hsin * rx1 + hcos * rz1],
+              ripCol
+            );
+          }
+        }
+      }
 
       // 1b. Expanding Kelvin Bow/Stern Wakes behind moving Surface Warships
-      var shipKeys = Object.keys(sanitizedState.ships || {});
       for (var wki = 0; wki < shipKeys.length; wki++) {
         var wsp = sanitizedState.ships[shipKeys[wki]];
         if (wsp.sunk || wsp.submerged) continue;
         var wvis = shipVisuals && shipVisuals[wsp.id];
         if (!wvis || !wvis.wakeTrail || wvis.wakeTrail.length < 2) continue;
         var wt = wvis.wakeTrail;
+        var baseHalfB = Math.max(0.45, (wsp.beam || 1.2) * 0.45);
         for (var tiW = 0; tiW < wt.length - 1; tiW++) {
           var wa = wt[tiW], wb = wt[tiW + 1];
           var ageA = timeSec - wa.t;
@@ -1305,8 +1345,8 @@
           var dirX = wb.x - wa.x, dirZ = wb.z - wa.z;
           var segLenW = Math.hypot(dirX, dirZ) || 1;
           var nxW = -dirZ / segLenW, nzW = dirX / segLenW;
-          var spA = 0.24 + (ageA / 5.5) * 1.45;
-          var spB = 0.24 + (Math.max(0, timeSec - wb.t) / 5.5) * 1.45;
+          var spA = baseHalfB + (ageA / 5.5) * 2.15;
+          var spB = baseHalfB + (Math.max(0, timeSec - wb.t) / 5.5) * 2.15;
           var colArm = [0.68, 0.94, 1.0, fadeW * 0.62];
           var colMid = [0.84, 0.98, 1.0, fadeW * 0.34];
           lb.addLine([wa.x + nxW * spA, 0.024, wa.z + nzW * spA], [wb.x + nxW * spB, 0.024, wb.z + nzW * spB], colArm);
@@ -1315,8 +1355,8 @@
         }
       }
 
-      // 2. Underwater Subsurface Layer (-0.85) Tethers & Animated Surface Water Layer Ripples for Submerged Submarines
-      var subRingCol = [0.42, 0.88, 0.96, 0.72];
+      // 2. Underwater Subsurface Layer (-0.82) Tethers & Animated Surface Water Layer Ripples for Submerged Submarines
+      var subRingCol = [0.36, 0.80, 0.92, 0.56];
       for (var si = 0; si < shipKeys.length; si++) {
         var sp = sanitizedState.ships[shipKeys[si]];
         if (sp.sunk || !sp.submerged) continue;
@@ -1325,12 +1365,13 @@
         var sz = svis ? svis.z : sp.z;
         var sy = svis && svis.depthY !== undefined ? svis.depthY : subY;
         if (sy < -0.18) {
-          var rPulse = 0.72 + ((timeSec * 0.65 + si * 0.37) % 1.0) * 1.15;
-          var rAlpha = 0.52 * (1.0 - ((timeSec * 0.65 + si * 0.37) % 1.0));
-          lb.addLine([sx, sy + 0.14, sz], [sx, 0.02, sz], [0.32, 0.82, 0.90, 0.44]);
-          lb.addClippedCircle(sx, 0.02, sz, Math.max(0.55, sp.length * 0.82), 18, subRingCol, true);
-          lb.addClippedCircle(sx, 0.03, sz, rPulse, 20, [0.58, 0.94, 1.0, rAlpha], true);
-          lb.addClippedCircle(sx, sy, sz, sp.length * 0.68, 20, [0.34, 0.95, 0.78, 0.42], false);
+          var subRBase = Math.max(1.4, sp.length * 0.44);
+          var rPulse = subRBase * (0.85 + ((timeSec * 0.55 + si * 0.37) % 1.0) * 0.55);
+          var rAlpha = 0.44 * (1.0 - ((timeSec * 0.55 + si * 0.37) % 1.0));
+          lb.addLine([sx, sy + 0.16, sz], [sx, 0.02, sz], [0.28, 0.72, 0.84, 0.42]);
+          lb.addClippedCircle(sx, 0.022, sz, subRBase, 22, subRingCol, true);
+          lb.addClippedCircle(sx, 0.032, sz, rPulse, 22, [0.58, 0.94, 1.0, rAlpha], true);
+          lb.addClippedCircle(sx, sy, sz, sp.length * 0.54, 22, [0.26, 0.72, 0.66, 0.36], false);
         }
       }
 
@@ -1460,8 +1501,10 @@
 
         // Move Radius OR Weapon Range Ring
         if (ctx.commandMode === 'MOVE') {
-          var spd = BB.getEffectiveSpeed(selShip);
-          lb.addClippedCircle(selShip.x, Math.max(0.06, selDepthY), selShip.z, spd, 112, [0.42, 1.0, 0.88, 0.72], true);
+          var remSpd = BB.getRemainingMoveRange ? BB.getRemainingMoveRange(selShip) : BB.getEffectiveSpeed(selShip);
+          if (remSpd >= 0.5) {
+            lb.addClippedCircle(selShip.x, Math.max(0.06, selDepthY), selShip.z, remSpd, 112, [0.42, 1.0, 0.88, 0.72], true);
+          }
         } else if (ctx.commandMode === 'ATTACK' && selWpn) {
           var effR = BB.getEffectiveWeaponRange(selShip, selWpn.id);
           if (selWpn.tier === BB.WEAPON_TIERS.MAP_WIDE) {

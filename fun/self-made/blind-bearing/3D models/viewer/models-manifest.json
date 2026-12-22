@@ -1,16 +1,18 @@
 {
   "root": "3D models",
   "models": [
-    {"name":"arleigh-burke-destroyer.glb","relPath":"arleigh-burke-destroyer.glb","ext":".glb","size":918728},
     {"name":"CRN-aircraft-carrier.glb","relPath":"CRN-aircraft-carrier.glb","ext":".glb","size":738636},
     {"name":"CRN-battleship.glb","relPath":"CRN-battleship.glb","ext":".glb","size":1284920},
+    {"name":"CRN-corvette.glb","relPath":"CRN-corvette.glb","ext":".glb","size":355404},
     {"name":"CRN-cruiser.glb","relPath":"CRN-cruiser.glb","ext":".glb","size":830344},
     {"name":"CRN-destroyer.glb","relPath":"CRN-destroyer.glb","ext":".glb","size":763924},
     {"name":"CRN-fighter.glb","relPath":"CRN-fighter.glb","ext":".glb","size":580304},
     {"name":"CRN-submarine.glb","relPath":"CRN-submarine.glb","ext":".glb","size":741524},
     {"name":"UFN-aircraft-carrier.glb","relPath":"UFN-aircraft-carrier.glb","ext":".glb","size":948348},
     {"name":"UFN-battleship.glb","relPath":"UFN-battleship.glb","ext":".glb","size":1308544},
+    {"name":"UFN-corvette.glb","relPath":"UFN-corvette.glb","ext":".glb","size":462644},
     {"name":"UFN-cruiser.glb","relPath":"UFN-cruiser.glb","ext":".glb","size":1052240},
+    {"name":"UFN-destroyer.glb","relPath":"UFN-destroyer.glb","ext":".glb","size":918728},
     {"name":"UFN-fighter.glb","relPath":"UFN-fighter.glb","ext":".glb","size":226420},
     {"name":"UFN-submarine.glb","relPath":"UFN-submarine.glb","ext":".glb","size":590912}
   ]

@@ -110,8 +110,12 @@
         if (self.dom.fleetPanel) self.dom.fleetPanel.classList.toggle('collapsed', self.fleetPanelCollapsed);
         document.body.classList.toggle('fsp-collapsed', self.fleetPanelCollapsed);
         self.dom.btnFspCollapse.setAttribute('aria-expanded', String(!self.fleetPanelCollapsed));
+        self.syncFspCollapseTabPos();
       });
     }
+    window.addEventListener('resize', function () {
+      self.syncFspCollapseTabPos();
+    });
     this.dom.btnMenu.addEventListener('click', function () { self.openMenu(self.menuTab); });
     this.dom.btnMenuClose.addEventListener('click', function () { self.closeMenu(); });
     this.dom.menuBackdrop.addEventListener('click', function (e) {
@@ -422,9 +426,10 @@
     if (key === this.lastHoverCellKey) return;
     this.lastHoverCellKey = key;
 
-    // Clamped beyond-range water preview works even if cursor goes outside 1-hour movement range or over land!
-    if (this.commandMode === 'MOVE' && selShip && !selShip.sunk && !selShip.hasMoved && !hit.ship && this.state.phase === 'BATTLE' && !this.isPlayingEnemyTurn) {
-      var plan = BB.MapGenerator.findClampedWaterPath(this.state.map, selShip.x, selShip.z, hit.rawX, hit.rawZ, BB.getEffectiveSpeed(selShip));
+    // Clamped beyond-range water preview works even if cursor goes outside remaining 1-hour movement range or over land!
+    var remMoveH = selShip ? BB.getRemainingMoveRange(selShip) : 0;
+    if (this.commandMode === 'MOVE' && selShip && !selShip.sunk && remMoveH >= 0.5 && !hit.ship && this.state.phase === 'BATTLE' && !this.isPlayingEnemyTurn) {
+      var plan = BB.MapGenerator.findClampedWaterPath(this.state.map, selShip.x, selShip.z, hit.rawX, hit.rawZ, remMoveH);
       if (plan && plan.path && plan.path.length >= 2) {
         this.previewPath = plan.path;
         this.previewClamped = !!plan.clamped;
@@ -610,13 +615,14 @@
       return;
     }
 
-    // 5. Move Mode (clamps beyond-range clicks to closest reachable water point!)
+    // 5. Move Mode (multi-step within turn budget; clamps beyond-range clicks to closest reachable water point!)
     var mRes = BB.BattleState.moveShip(this.state, ship.id, hit.rawX, hit.rawZ);
     if (mRes.ok) {
       this.renderer.startShipMoveAnim(ship.id, mRes.path);
       this.previewPath = null;
       this.previewClamped = false;
       this.previewRawTarget = null;
+      this.lastHoverCellKey = '';
       if (mRes.mineHit) {
         BB.Audio.playMineBlast();
         if (this.renderer && this.renderer.spawnImpactBurst) {
@@ -629,7 +635,10 @@
         }));
       } else {
         BB.Audio.playMoveEngine(ship.classId);
-        this.pushLog(BB.i18n.t('log_move', { callsign: ship.callsign, coord: BB.formatCoord(ship.x, ship.z), km: BB.formatKm(mRes.dist) }));
+        var remTxt = (mRes.remainingRange !== undefined && mRes.remainingRange >= 0.5)
+          ? (' [' + BB.formatKm(mRes.remainingRange) + ' LEFT]')
+          : '';
+        this.pushLog(BB.i18n.t('log_move', { callsign: ship.callsign, coord: BB.formatCoord(ship.x, ship.z), km: BB.formatKm(mRes.dist) }) + remTxt);
       }
       this.syncSanitizedView();
       if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
@@ -866,7 +875,7 @@
       '<div class="dossier-wrap">' +
         '<div class="dossier-header">' +
           '<div class="dossier-title-group">' +
-            (crestUrl ? '<img class="dossier-faction-crest" src="' + crestUrl + '" alt="">' : '') +
+            (crestUrl ? '<img class="dossier-faction-crest" src="' + crestUrl + '" alt="" fetchpriority="high" decoding="async">' : '') +
             '<div>' +
               '<h3 class="dossier-unit-name">' + typeTitle + '</h3>' +
               '<div class="dossier-unit-sub">' + (fac ? BB.i18n.t(fac.nameKey) : v.faction) + ' · ' + clsName + ' · ' + roleTxt + '</div>' +
@@ -1128,7 +1137,6 @@
         var pid = BB.MAP_PRESET_ORDER[mp];
         mOpts += '<option value="' + pid + '"' + (pid === curPid ? ' selected' : '') + '>' + BB.i18n.t('map_' + pid + '_name') + '</option>';
       }
-      var srvUrl = (BB.OnlineClient && BB.OnlineClient.getServerUrl) ? BB.OnlineClient.getServerUrl() : '';
       body.innerHTML =
         '<div class="menu-section"><h4>' + BB.i18n.t('grp_match') + '</h4>' +
         '<div class="menu-row" style="margin-bottom:8px;"><span>' + BB.i18n.t('lbl_map_preset') + '</span>' +
@@ -1140,12 +1148,7 @@
         '<button id="m-btn-fleetcam">' + BB.i18n.t('btn_reset_cam') + '</button>' +
         '</div>' +
         '<div style="margin-top:8px;"><button id="m-btn-mainmenu" style="width:100%;">' + BB.i18n.t('mm_back_menu') + '</button></div>' +
-        '<p class="menu-hint">SEED: ' + (this.state ? this.state.map.seed : '--') + ' // VERSION: ' + BB.VERSION + '</p></div>' +
-        '<div class="menu-section"><h4>' + BB.i18n.t('online_server_label') + '</h4>' +
-        '<div class="online-server-row">' +
-          '<input id="m-srv-url" class="online-input" type="text" value="' + srvUrl + '" spellcheck="false">' +
-          '<button id="m-btn-srv-save">' + BB.i18n.t('online_server_save') + '</button>' +
-        '</div></div>';
+        '<p class="menu-hint">SEED: ' + (this.state ? this.state.map.seed : '--') + ' // VERSION: ' + BB.VERSION + '</p></div>';
 
       document.getElementById('m-map-preset').addEventListener('change', function (e) {
         self.closeMenu();
@@ -1170,13 +1173,6 @@
         }
       });
       document.getElementById('m-btn-fleetcam').addEventListener('click', function () { self.closeMenu(); self.onResetFleetCam(); });
-      document.getElementById('m-btn-srv-save').addEventListener('click', function () {
-        var inp = document.getElementById('m-srv-url');
-        if (inp && BB.OnlineClient && BB.OnlineClient.setServerUrl) {
-          inp.value = BB.OnlineClient.setServerUrl(inp.value);
-          BB.Audio.playSelect();
-        }
-      });
     }
   };
 
@@ -1227,12 +1223,12 @@
 
     this.dom.mainMenuContent.innerHTML =
       '<div class="mm-hero">' +
-        (ufnLogo ? '<img class="mm-crest" src="' + ufnLogo + '" alt="UFN">' : '') +
+        (ufnLogo ? '<img class="mm-crest" src="' + ufnLogo + '" alt="UFN" fetchpriority="high" decoding="async">' : '') +
         '<div class="mm-hero-center">' +
           '<h1 class="mm-title">' + BB.i18n.t('app_title') + '</h1>' +
           '<div class="mm-subtitle">' + BB.i18n.t('mm_subtitle') + '</div>' +
         '</div>' +
-        (crnLogo ? '<img class="mm-crest" src="' + crnLogo + '" alt="CRN">' : '') +
+        (crnLogo ? '<img class="mm-crest" src="' + crnLogo + '" alt="CRN" fetchpriority="high" decoding="async">' : '') +
       '</div>' +
       '<div class="mm-stack">' +
         '<button id="mm-btn-start" class="mm-btn mm-primary">' + BB.i18n.t('mm_btn_start') + '</button>' +
@@ -1303,6 +1299,28 @@
     document.getElementById('mm-btn-about').addEventListener('click', function () { self.openAboutModal(); });
   };
 
+  BB.UIController.prototype.syncFspCollapseTabPos = function () {
+    var tab = this.dom.btnFspCollapse;
+    var panel = this.dom.fleetPanel;
+    if (!tab || !panel || panel.classList.contains('hidden')) return;
+    var rect = panel.getBoundingClientRect();
+    if (rect.height > 20) {
+      tab.style.top = Math.round(rect.top + rect.height * 0.5) + 'px';
+    }
+  };
+
+  BB.UIController.prototype.getWinnerFactionInfo = function () {
+    var w = this.state && this.state.winner;
+    if (!w || w === 'DRAW') {
+      return { code: 'DRAW', fullName: 'DRAW', logoUrl: '', isDraw: true };
+    }
+    var facId = (this.state.factions && this.state.factions[w]) || (w === 'RED' ? 'CRN' : 'UFN');
+    var fac = BB.FACTIONS && BB.FACTIONS[facId];
+    var fullName = (fac && BB.i18n.t(fac.nameKey)) || (facId === 'CRN' ? 'Cangzhou Republic Navy' : 'Union Federation Navy');
+    var logoUrl = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[facId]) || '';
+    return { code: facId, fullName: fullName + ' (' + facId + ')', logoUrl: logoUrl, isDraw: false };
+  };
+
   BB.UIController.prototype.renderFleetStatusPanel = function () {
     var self = this;
     var showPanel = this.state && (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') && !this.state.handoffPending;
@@ -1356,7 +1374,11 @@
       if (s.sunk) {
         pillsHtml = '<span class="fc-pill dead">' + BB.i18n.t('lbl_out_of_action') + '</span>';
       } else {
-        pillsHtml += '<span class="fc-pill ' + (!s.hasMoved ? 'rdy' : '') + '">' + BB.i18n.t(!s.hasMoved ? 'act_move_rdy' : 'act_moved') + '</span>';
+        var remMove = BB.getRemainingMoveRange ? BB.getRemainingMoveRange(s) : (s.hasMoved ? 0 : BB.getEffectiveSpeed(s));
+        var moveLbl = (remMove < 0.5)
+          ? BB.i18n.t('act_moved')
+          : ((s.moveUsed && s.moveUsed > 0.25) ? ('MOVE ' + BB.formatKm(remMove)) : BB.i18n.t('act_move_rdy'));
+        pillsHtml += '<span class="fc-pill ' + (remMove >= 0.5 ? 'rdy' : '') + '">' + moveLbl + '</span>';
         pillsHtml += '<span class="fc-pill ' + (!s.hasFired ? 'rdy' : '') + '">' + BB.i18n.t(!s.hasFired ? 'act_fire_rdy' : 'act_fired') + '</span>';
         pillsHtml += '<span class="fc-pill ' + (!s.hasScanned ? 'rdy' : '') + '">' + BB.i18n.t(!s.hasScanned ? 'act_sensor_rdy' : 'act_scanned') + '</span>';
         if (clsDef.canSubmerge) {
@@ -1389,6 +1411,10 @@
     for (var ci = 0; ci < cards.length; ci++) {
       cards[ci].addEventListener('click', function () { self.selectShip(this.dataset.sid, false); });
       cards[ci].addEventListener('dblclick', function () { self.selectShip(this.dataset.sid, true); });
+    }
+    this.syncFspCollapseTabPos();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () { self.syncFspCollapseTabPos(); });
     }
   };
 
@@ -1485,7 +1511,7 @@
         var lockedLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[pf]) || '';
         facPanelHtml =
           '<div class="fb-locked-fac-note">' +
-            (lockedLogo ? '<img class="faction-logo-img" src="' + lockedLogo + '" alt="' + pf + '" style="width:68px;height:68px;">' : '') +
+            (lockedLogo ? '<img class="faction-logo-img" src="' + lockedLogo + '" alt="' + pf + '" fetchpriority="high" decoding="async" style="width:68px;height:68px;">' : '') +
             '<div class="faction-meta">' +
               '<h3>' + (facObj ? BB.i18n.t(facObj.nameKey) + ' (' + facObj.shortCode + ')' : pf) + '</h3>' +
               (facObj ? '<div class="faction-tag">' + BB.i18n.t(facObj.taglineKey) + '</div>' : '') +
@@ -1501,7 +1527,7 @@
           var fLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[fid]) || '';
           facHtml +=
             '<button class="faction-card ' + fid.toLowerCase() + (pf === fid ? ' active' : '') + '" data-fid="' + fid + '">' +
-              (fLogo ? '<img class="faction-logo-img" src="' + fLogo + '" alt="' + fid + '">' : '') +
+              (fLogo ? '<img class="faction-logo-img" src="' + fLogo + '" alt="' + fid + '" fetchpriority="high" decoding="async">' : '') +
               '<div class="faction-meta">' +
                 '<h3>' + BB.i18n.t(fDef.nameKey) + ' (' + fDef.shortCode + ')</h3>' +
                 '<div class="faction-tag">' + BB.i18n.t(fDef.taglineKey) + '</div>' +
@@ -1682,7 +1708,7 @@
           '<div class="fb-opp-box">' +
             '<div class="fb-opp-hdr">' +
               '<span class="fb-opp-hdr-left">' +
-                (oppLogo ? '<img class="fb-opp-logo" src="' + oppLogo + '" alt="' + oppFacId + '">' : '') +
+                (oppLogo ? '<img class="fb-opp-logo" src="' + oppLogo + '" alt="' + oppFacId + '" fetchpriority="high" decoding="async">' : '') +
                 '<span>' + BB.i18n.t('online_opp_intel_hdr') + ' (' + oppFacId + ')</span>' +
               '</span>' +
               '<span class="fb-opp-badge' + (oppLocked ? ' ready' : '') + '">' + oppBadgeTxt + '</span>' +
@@ -1716,7 +1742,7 @@
       this.dom.fleetContent.innerHTML = headerHtml +
         '<div class="fb-step2-banner">' +
           '<div class="fb-step2-fac">' +
-            (facLogo ? '<img src="' + facLogo + '" alt="' + pf + '">' : '') +
+            (facLogo ? '<img src="' + facLogo + '" alt="' + pf + '" fetchpriority="high" decoding="async">' : '') +
             '<span>' + (facObj ? BB.i18n.t(facObj.nameKey) : pf) + '</span>' +
             '<span class="tb-pill">' + BB.i18n.t('map_' + curPid + '_name') + '</span>' +
           '</div>' +
@@ -2053,7 +2079,7 @@
       var fLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[fid]) || '';
       facCardsHtml +=
         '<button type="button" data-ofac="' + fid + '" class="online-fac-card ' + fid.toLowerCase() + (this.onlineCreateFaction === fid ? ' active' : '') + '">' +
-          (fLogo ? '<img class="online-fac-logo" src="' + fLogo + '" alt="' + fid + '">' : '') +
+          (fLogo ? '<img class="online-fac-logo" src="' + fLogo + '" alt="' + fid + '" fetchpriority="high" decoding="async">' : '') +
           '<div>' +
             '<div class="online-fac-title">' + (fDef ? BB.i18n.t(fDef.nameKey) + ' (' + fDef.shortCode + ')' : fid) + '</div>' +
             (fDef ? '<div class="online-fac-tag">' + BB.i18n.t(fDef.taglineKey) + '</div>' : '') +
@@ -2230,9 +2256,14 @@
     if (!show) return;
 
     if (this.state.phase === 'GAME_OVER') {
+      var winInfo = this.getWinnerFactionInfo();
+      var winLogoHtml = winInfo.logoUrl
+        ? '<img src="' + winInfo.logoUrl + '" alt="' + winInfo.code + '" fetchpriority="high" decoding="async" style="width:68px;height:68px;object-fit:contain;margin:0 auto 10px;display:block;">'
+        : '';
       this.dom.handoffContent.innerHTML =
+        winLogoHtml +
         '<h3>' + BB.i18n.t('win_title') + '</h3>' +
-        '<p>' + BB.i18n.t('win_desc', { winner: this.state.winner }) + '</p>' +
+        '<p>' + BB.i18n.t('win_desc', { winner: winInfo.fullName }) + '</p>' +
         '<button id="btn-ho-new" class="btn-primary">' + BB.i18n.t('win_new_match') + '</button>';
       document.getElementById('btn-ho-new').addEventListener('click', function () {
         self.initMatch(BB.randomSeedCode(), self.state.mode, 'MAIN_MENU');
@@ -2285,7 +2316,7 @@
     } else if (this.state.phase === 'BATTLE') {
       this.dom.phasePill.textContent = BB.i18n.t('phase_BATTLE', { turn: this.state.turn, side: this.state.activeSide });
     } else if (this.state.phase === 'GAME_OVER') {
-      this.dom.phasePill.textContent = BB.i18n.t('phase_GAME_OVER', { winner: this.state.winner });
+      this.dom.phasePill.textContent = BB.i18n.t('phase_GAME_OVER', { winner: this.getWinnerFactionInfo().code });
     } else {
       this.dom.phasePill.textContent = BB.i18n.t('phase_' + this.state.phase);
     }
@@ -2332,7 +2363,9 @@
         this.dom.dockShipBanner.textContent = BB.i18n.t(vDef.nameKey) + ' · ' + BB.i18n.t(BB.CLASSES[sel.classId].nameKey);
         var cHtml = '';
         if (this.state.phase === 'BATTLE') {
-          cHtml += '<button id="cmd-move" class="' + (this.commandMode === 'MOVE' ? 'active' : '') + '" ' + (sel.hasMoved ? 'disabled' : '') + '>' + BB.i18n.t('mode_MOVE') + '</button>';
+          var selRemMove = BB.getRemainingMoveRange ? BB.getRemainingMoveRange(sel) : (sel.hasMoved ? 0 : BB.getEffectiveSpeed(sel));
+          var cmdMoveLbl = BB.i18n.t('mode_MOVE') + ((sel.moveUsed && sel.moveUsed > 0.25 && selRemMove >= 0.5) ? ' (' + BB.formatKm(selRemMove) + ')' : '');
+          cHtml += '<button id="cmd-move" class="' + (this.commandMode === 'MOVE' ? 'active' : '') + '" ' + (selRemMove < 0.5 ? 'disabled' : '') + '>' + cmdMoveLbl + '</button>';
           for (var wi = 0; wi < vDef.weapons.length; wi++) {
             var wid = vDef.weapons[wi];
             var wDef = BB.WEAPONS[wid];

@@ -108,8 +108,7 @@
       var classId = v ? v.classId : 'BB';
       var accent = resolveAccent(v, factionId);
       var body = (PROFILES[classId] || PROFILES.BB)(variantId, accent);
-      return '<svg class="ship-thumb-svg ' + (extraClass || '') + '" viewBox="0 0 160 52" xmlns="http://www.w3.org/2000/svg" aria-label="' + (altText || variantId) + '">' +
-        '<rect x="0.5" y="0.5" width="159" height="51" fill="#04080d" stroke="rgba(136,255,238,0.22)"/>' +
+      return '<svg class="ship-thumb-svg ' + (extraClass || '') + '" style="background:transparent" viewBox="0 0 160 52" xmlns="http://www.w3.org/2000/svg" aria-label="' + (altText || variantId) + '">' +
         body +
       '</svg>';
     },

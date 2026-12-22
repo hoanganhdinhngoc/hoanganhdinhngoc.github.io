@@ -247,9 +247,9 @@
       id: 'CV',
       code: 'CV',
       nameKey: 'class_cv',
-      length: 1.80,
-      beam: 0.46,
-      closeUpDist: 2.55,
+      length: 10.80,
+      beam: 2.76,
+      closeUpDist: 19.5,
       turretSlewRad: 1.85,
       canSubmerge: false,
       sectionSpecs: [
@@ -288,9 +288,9 @@
       id: 'BB',
       code: 'BB',
       nameKey: 'class_bb',
-      length: 1.60,
-      beam: 0.35,
-      closeUpDist: 2.25,
+      length: 9.80,
+      beam: 2.12,
+      closeUpDist: 17.5,
       turretSlewRad: 1.35,
       canSubmerge: false,
       sectionSpecs: [
@@ -327,9 +327,9 @@
       id: 'CA',
       code: 'CA',
       nameKey: 'class_ca',
-      length: 1.28,
-      beam: 0.26,
-      closeUpDist: 1.85,
+      length: 7.80,
+      beam: 1.56,
+      closeUpDist: 14.5,
       turretSlewRad: 2.15,
       canSubmerge: false,
       sectionSpecs: [
@@ -364,9 +364,9 @@
       id: 'DD',
       code: 'DD',
       nameKey: 'class_dd',
-      length: 1.08,
-      beam: 0.22,
-      closeUpDist: 1.58,
+      length: 6.40,
+      beam: 1.28,
+      closeUpDist: 12.2,
       turretSlewRad: 2.75,
       canSubmerge: false,
       sectionSpecs: [
@@ -400,9 +400,9 @@
       id: 'FSG',
       code: 'FSG',
       nameKey: 'class_fsg',
-      length: 0.78,
-      beam: 0.17,
-      closeUpDist: 1.20,
+      length: 4.40,
+      beam: 0.92,
+      closeUpDist: 9.2,
       turretSlewRad: 3.25,
       canSubmerge: false,
       sectionSpecs: [
@@ -435,9 +435,9 @@
       id: 'SS',
       code: 'SS',
       nameKey: 'class_ss',
-      length: 0.96,
-      beam: 0.17,
-      closeUpDist: 1.40,
+      length: 5.80,
+      beam: 1.00,
+      closeUpDist: 11.2,
       turretSlewRad: 2.0,
       canSubmerge: true,
       sectionSpecs: [
@@ -596,6 +596,13 @@
     var f = BB.getRoleFactor(ship, 'ENGINE');
     var mul = f <= 0 ? 0.35 : (f < 0.65 ? (0.55 + f * 0.45) : 1.0);
     return Math.max(3, Math.round(v.speed * mul));
+  };
+
+  BB.getRemainingMoveRange = function (ship) {
+    if (!ship || ship.sunk) return 0;
+    var maxSpd = BB.getEffectiveSpeed(ship);
+    var used = ship.moveUsed || 0;
+    return Math.max(0, maxSpd - used);
   };
 
   BB.getEffectiveRadarRange = function (ship) {

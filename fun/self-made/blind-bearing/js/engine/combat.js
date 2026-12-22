@@ -354,7 +354,7 @@
         BB.Sensors.emitIncomingMissileBearing(state, attacker, tx, tz);
       }
 
-      var hitRadius = (wpn && wpn.overIslands) ? 2.8 : 2.4;
+      var hitRadius = (wpn && wpn.overIslands) ? 2.4 : 2.0;
       var hits = [];
       var foeKeys = Object.keys(state.ships);
       for (var e = 0; e < foeKeys.length; e++) {
@@ -363,7 +363,7 @@
         if (target.submerged && (!wpn || !wpn.antiSub)) continue;
 
         var dt = BB.dist(target.x, target.z, tx, tz);
-        if (dt <= hitRadius + target.length * 0.55) {
+        if (dt <= hitRadius + target.length * 0.44) {
           var relX = (tx - target.x) * Math.cos(target.heading) + (tz - target.z) * Math.sin(target.heading);
           var fracFromBow = BB.clamp(0.5 - (relX / Math.max(1.0, target.length)), 0.0, 0.999);
           var secIdx = Math.floor(fracFromBow * target.sections.length);

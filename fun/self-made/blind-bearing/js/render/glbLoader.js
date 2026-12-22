@@ -366,12 +366,16 @@
             var nTris = extractMeshTris(meshes[node.mesh], world);
             if (nTris.length) {
               var nName = node.name || meshes[node.mesh].name || ('Part_' + rawNodes.length);
+              var bbPivotWorld = (node.extras && Array.isArray(node.extras.bbPivot) && node.extras.bbPivot.length === 3)
+                ? xformPoint(world, node.extras.bbPivot)
+                : null;
               rawNodes.push({
                 name: nName,
                 role: classifyNodeRole(nName, isAircraftOpt),
                 tris: nTris,
                 worldOrigin: xformPoint(world, [0, 0, 0]),
-                hasNodeOrigin: !!(node.translation || node.matrix || (node.extras && Array.isArray(node.extras.bbPivot))),
+                bbPivotWorld: bbPivotWorld,
+                hasNodeOrigin: !!(node.translation || node.matrix || bbPivotWorld),
                 extras: node.extras || null
               });
             }
@@ -493,24 +497,27 @@
       for (var rn = 0; rn < rawNodes.length; rn++) {
         var nd = rawNodes[rn];
         if (nd.role === 'TURRET' || nd.role === 'RADAR') {
-          var pivRaw;
-          if (nd.extras && Array.isArray(nd.extras.bbPivot) && nd.extras.bbPivot.length === 3) {
-            pivRaw = nd.extras.bbPivot;
-          } else if (nd.hasNodeOrigin) {
-            pivRaw = nd.worldOrigin;
-          } else {
-            var pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMinZ = Infinity, pMaxZ = -Infinity;
-            for (var kt = 0; kt < nd.tris.length; kt++) {
-              var kPts = [nd.tris[kt].p0, nd.tris[kt].p1, nd.tris[kt].p2];
-              for (var kp = 0; kp < 3; kp++) {
-                if (kPts[kp][0] < pMinX) pMinX = kPts[kp][0];
-                if (kPts[kp][0] > pMaxX) pMaxX = kPts[kp][0];
-                if (kPts[kp][1] < pMinY) pMinY = kPts[kp][1];
-                if (kPts[kp][2] < pMinZ) pMinZ = kPts[kp][2];
-                if (kPts[kp][2] > pMaxZ) pMaxZ = kPts[kp][2];
-              }
+          var pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity, pMinZ = Infinity, pMaxZ = -Infinity;
+          for (var kt = 0; kt < nd.tris.length; kt++) {
+            var kPts = [nd.tris[kt].p0, nd.tris[kt].p1, nd.tris[kt].p2];
+            for (var kp = 0; kp < 3; kp++) {
+              if (kPts[kp][0] < pMinX) pMinX = kPts[kp][0];
+              if (kPts[kp][0] > pMaxX) pMaxX = kPts[kp][0];
+              if (kPts[kp][1] < pMinY) pMinY = kPts[kp][1];
+              if (kPts[kp][1] > pMaxY) pMaxY = kPts[kp][1];
+              if (kPts[kp][2] < pMinZ) pMinZ = kPts[kp][2];
+              if (kPts[kp][2] > pMaxZ) pMaxZ = kPts[kp][2];
             }
-            pivRaw = [(pMinX + pMaxX) * 0.5, pMinY, (pMinZ + pMaxZ) * 0.5];
+          }
+          var bcX = (pMinX + pMaxX) * 0.5;
+          var bcZ = (pMinZ + pMaxZ) * 0.5;
+          var partMaxDim = Math.max(pMaxX - pMinX, pMaxY - pMinY, pMaxZ - pMinZ, 0.02);
+          var pivCand = nd.bbPivotWorld || (nd.hasNodeOrigin ? nd.worldOrigin : null);
+          var pivRaw;
+          if (pivCand && Math.hypot(pivCand[0] - bcX, pivCand[1] - pMinY, pivCand[2] - bcZ) <= partMaxDim * 1.65) {
+            pivRaw = pivCand;
+          } else {
+            pivRaw = [bcX, pMinY, bcZ];
           }
           var pivNorm = toNormPt(pivRaw);
           var fracBow = Math.max(0, Math.min(0.999, (nMaxX - pivNorm[0]) / nSpanX));

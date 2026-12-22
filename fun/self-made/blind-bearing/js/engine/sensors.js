@@ -630,7 +630,7 @@
           var fvis = shipVisuals && shipVisuals[fs.id];
           var fx = fvis ? fvis.x : fs.x;
           var fz = fvis ? fvis.z : fs.z;
-          paintUnobstructedCircle(fx, fz, Math.max(2.0, (fs.length || 1.2) * 1.45));
+          paintUnobstructedCircle(fx, fz, Math.max(4.2, (fs.length || 5.0) * 0.82));
         }
       }
       featherKm = prevFeather;

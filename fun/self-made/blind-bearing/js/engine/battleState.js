@@ -94,6 +94,7 @@
       weaponStates: createWeaponStates(v),
       sections: BB.buildSectionsForVariant(variantId),
       hasMoved: false,
+      moveUsed: 0,
       hasScanned: false,
       hasFired: false,
       sunk: false,
@@ -109,16 +110,32 @@
     var rng = BB.createRNG(map.seed + ':' + side + ':DEPLOY');
     var list = [];
     var usedNames = {};
-    var span = Math.round(BB.MAP_SIZE * 0.56); // 168 km spread across 300 km front
+    var span = Math.round(BB.MAP_SIZE * 0.60); // 180 km spread across 300 km front
     var count = Math.max(1, draftIds.length);
     var startX = Math.round((BB.MAP_SIZE - span) * 0.5);
+    var minSep = 18.0;
 
     for (var i = 0; i < draftIds.length; i++) {
       var frac = count === 1 ? 0.5 : (i / (count - 1));
-      var baseX = startX + frac * span + (rng() - 0.5) * 14;
-      var baseZ = centerZ + (rng() - 0.5) * 16;
-      var water = BB.MapGenerator.findNearestWaterTile(map, baseX, BB.clamp(baseZ, zone.minZ + 2, zone.maxZ - 2));
-      list.push(createShipEntity(side, i, draftIds[i], water.x, water.z, heading, usedNames));
+      var baseX = startX + frac * span + (rng() - 0.5) * 10;
+      var baseZ = centerZ + (rng() - 0.5) * 14;
+      var chosen = BB.MapGenerator.findNearestWaterTile(map, baseX, BB.clamp(baseZ, zone.minZ + 3, zone.maxZ - 3));
+      for (var tries = 0; tries < 12; tries++) {
+        var tooClose = false;
+        for (var j = 0; j < list.length; j++) {
+          if (BB.dist(chosen.x, chosen.z, list[j].x, list[j].z) < minSep) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (!tooClose) break;
+        var angT = (tries * 2.15) + rng() * 0.4;
+        var radT = 18.0 + tries * 3.5;
+        var candX = BB.clamp(baseX + Math.cos(angT) * radT, 14, BB.MAP_SIZE - 14);
+        var candZ = BB.clamp(baseZ + Math.sin(angT) * radT * 0.5, zone.minZ + 3, zone.maxZ - 3);
+        chosen = BB.MapGenerator.findNearestWaterTile(map, candX, candZ);
+      }
+      list.push(createShipEntity(side, i, draftIds[i], chosen.x, chosen.z, heading, usedNames));
     }
     return list;
   }
@@ -129,6 +146,7 @@
       var s = state.ships[keys[i]];
       if (s.side !== side || s.sunk) continue;
       s.hasMoved = false;
+      s.moveUsed = 0;
       s.hasScanned = false;
       s.hasFired = false;
       s.radarActive = false;
@@ -627,10 +645,10 @@
     moveShip: function (state, shipId, tx, tz) {
       var ship = state.ships[shipId];
       if (!ship || ship.sunk) return { ok: false, reason: 'NO_SHIP' };
-      if (ship.hasMoved) return { ok: false, reason: 'ALREADY_MOVED' };
+      var remSpeed = BB.getRemainingMoveRange(ship);
+      if (ship.hasMoved || remSpeed < 0.5) return { ok: false, reason: 'ALREADY_MOVED' };
 
-      var maxSpeed = BB.getEffectiveSpeed(ship);
-      var plan = BB.MapGenerator.findClampedWaterPath(state.map, ship.x, ship.z, tx, tz, maxSpeed);
+      var plan = BB.MapGenerator.findClampedWaterPath(state.map, ship.x, ship.z, tx, tz, remSpeed);
       if (!plan || !plan.path || plan.path.length < 2 || plan.dist < 0.25) {
         return { ok: false, reason: 'OUT_OF_RANGE' };
       }
@@ -639,6 +657,7 @@
       var totalLen = plan.dist;
       var mineHit = BB.Combat.checkMineTriggers(state, ship, path);
       if (mineHit) {
+        ship.moveUsed = BB.getEffectiveSpeed(ship);
         ship.hasMoved = true;
         BB.Sensors.recomputeVisibility(state, 'BLUE');
         BB.Sensors.recomputeVisibility(state, 'RED');
@@ -647,6 +666,7 @@
           ok: true,
           path: [path[0], { x: mineHit.x, z: mineHit.z }],
           dist: BB.dist(path[0].x, path[0].z, mineHit.x, mineHit.z),
+          remainingRange: 0,
           clamped: plan.clamped,
           mineHit: mineHit
         };
@@ -661,11 +681,13 @@
       if (!ship.hasFired) ship.turretYaw = ship.heading;
       if (ship.radarActive) ship.radarYaw = ship.heading;
       ship.radarAimTargetYaw = ship.radarYaw;
-      ship.hasMoved = true;
+      ship.moveUsed = (ship.moveUsed || 0) + totalLen;
+      var remAfter = BB.getRemainingMoveRange(ship);
+      ship.hasMoved = (remAfter < 0.5);
 
       BB.Sensors.recomputeVisibility(state, 'BLUE');
       BB.Sensors.recomputeVisibility(state, 'RED');
-      return { ok: true, path: path, dist: totalLen, clamped: plan.clamped };
+      return { ok: true, path: path, dist: totalLen, remainingRange: remAfter, clamped: plan.clamped };
     },
 
     activateRadarSweep: function (state, shipId, tx, tz) {

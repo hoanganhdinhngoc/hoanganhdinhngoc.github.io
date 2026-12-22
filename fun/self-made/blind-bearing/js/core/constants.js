@@ -1,25 +1,25 @@
 (function (BB) {
   'use strict';
 
-  BB.VERSION = '0.6.0-models-scale-fow-pvp';
+  BB.VERSION = '0.7.0-crt1b-waterline-corvettes-multimove';
   BB.MAP_SIZE = 300;          // 300x300 tactical theater (300 km x 300 km)
   BB.UNIT_METERS = 1000;      // 1,000 m (1 km) per logical unit
   BB.TURN_HOURS = 1;          // Each turn represents 1 real-time hour
   BB.LOS_BLOCK_HEIGHT = 0.38; // Terrain elevation >= 0.38 blocks direct cannon & radar LoS
   BB.CLIFF_SLOPE = 0.14;      // Elevation gradient threshold for rocky cliff escarpments
-  BB.SUBSURFACE_Y = -0.85;    // Dedicated underwater layer depth for submerged submarines & torpedoes
+  BB.SUBSURFACE_Y = -0.82;    // Shallow underwater layer depth (keeps 5.8-unit SS conning sail cleanly under y=0!)
   BB.ELEV_SCALE = 4.0;        // Terrain peak height scale for mountains & sea cliffs
   BB.AIR_VISION_RADIUS = 46;  // High-altitude airborne visual scouting radius (strictly > surface ships)
   BB.SUB_SUBMERGED_VISION = 8;// Close periscope/passive visual horizon when submerged
   BB.SUB_SURFACE_VISION = 14; // Low-sail surfaced submarine visual horizon
 
   BB.ZOOM = {
-    MIN: 0.85,
+    MIN: 4.0,
     MAX: 380.0,
-    CLOSE_MAX: 14.0,
-    STRATEGIC_START: 78.0,
-    STRATEGIC_FULL: 120.0,
-    PROP_CULL: 82.0
+    CLOSE_MAX: 28.0,
+    STRATEGIC_START: 105.0,
+    STRATEGIC_FULL: 155.0,
+    PROP_CULL: 95.0
   };
 
   BB.ZONES = {

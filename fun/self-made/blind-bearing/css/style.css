@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #000000;
   --panel: rgba(5, 8, 12, 0.92);
   --panel-solid: #060a0f;
@@ -19,6 +20,7 @@
 }
 
 html, body {
+  color-scheme: dark;
   margin: 0;
   padding: 0;
   width: 100%;
@@ -373,10 +375,13 @@ body.fsp-collapsed #bottom-dock {
   justify-content: center;
   width: 64px;
   height: 36px;
-  background: #03060a;
+  background: #03060a !important;
+  background-color: #03060a !important;
   border: 1px solid rgba(138, 160, 176, 0.24);
   overflow: hidden;
   align-self: center;
+  color-scheme: dark;
+  forced-color-adjust: none;
 }
 
 .ship-thumb-svg, .ship-thumb-img {
@@ -384,6 +389,8 @@ body.fsp-collapsed #bottom-dock {
   height: 100%;
   object-fit: cover;
   display: block;
+  background: transparent !important;
+  forced-color-adjust: none;
 }
 
 .fc-body {
@@ -1553,7 +1560,7 @@ input[type="file"]::file-selector-button:hover {
 }
 
 /* =====================================================================
-   v0.6.0 — Smooth Optical Radar CRT Overlay (Main Menu & Setup ONLY)
+   v0.7.0 — CRT Option 1B: Authentic Curved Radar CRT + Anti-Breakup 2px UI
    ===================================================================== */
 #crt-overlay {
   position: fixed;
@@ -1566,30 +1573,37 @@ input[type="file"]::file-selector-button:hover {
 .crt-scanlines {
   position: absolute;
   inset: 0;
-  background:
-    repeating-linear-gradient(
-      0deg,
-      rgba(0, 0, 0, 0.18) 0px,
-      rgba(0, 0, 0, 0.18) 1px,
-      rgba(255, 255, 255, 0.012) 1px,
-      rgba(255, 255, 255, 0.012) 3px
-    ),
-    repeating-linear-gradient(
-      90deg,
-      rgba(120, 255, 238, 0.012) 0px,
-      rgba(120, 255, 238, 0.012) 1px,
-      transparent 1px,
-      transparent 4px
-    );
-  opacity: 0.42;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.38) 0px,
+    rgba(0, 0, 0, 0.38) 1px,
+    rgba(255, 255, 255, 0.015) 1px,
+    rgba(255, 255, 255, 0.015) 3px
+  );
+  opacity: 0.74;
+}
+
+.crt-grille {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 70, 70, 0.032) 0px,
+    rgba(255, 70, 70, 0.032) 1px,
+    rgba(70, 255, 140, 0.032) 1px,
+    rgba(70, 255, 140, 0.032) 2px,
+    rgba(70, 155, 255, 0.036) 2px,
+    rgba(70, 155, 255, 0.036) 3px
+  );
+  opacity: 0.85;
 }
 
 .crt-glass-sheen {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(135deg, rgba(165, 255, 245, 0.05) 0%, rgba(165, 255, 245, 0.012) 18%, transparent 36%),
-    radial-gradient(ellipse at 50% 44%, rgba(136, 255, 238, 0.04) 0%, transparent 62%);
+    linear-gradient(132deg, rgba(175, 255, 245, 0.075) 0%, rgba(165, 255, 245, 0.018) 20%, transparent 40%),
+    radial-gradient(ellipse at 50% 42%, rgba(136, 255, 238, 0.055) 0%, transparent 64%);
   pointer-events: none;
 }
 
@@ -1597,10 +1611,10 @@ input[type="file"]::file-selector-button:hover {
   position: absolute;
   left: 0;
   right: 0;
-  height: 110px;
-  top: -120px;
-  background: linear-gradient(180deg, transparent 0%, rgba(136, 255, 238, 0.042) 50%, transparent 100%);
-  animation: crt-radar-sweep 9.5s linear infinite;
+  height: 120px;
+  top: -130px;
+  background: linear-gradient(180deg, transparent 0%, rgba(136, 255, 238, 0.062) 50%, transparent 100%);
+  animation: crt-radar-sweep 8.8s linear infinite;
 }
 
 @keyframes crt-radar-sweep {
@@ -1611,33 +1625,41 @@ input[type="file"]::file-selector-button:hover {
 .crt-vignette {
   position: absolute;
   inset: 0;
-  border-radius: 26px;
+  border-radius: 34px;
   box-shadow:
-    inset 0 0 120px 30px rgba(0, 0, 0, 0.84),
-    inset 0 0 42px 8px rgba(4, 24, 28, 0.64),
-    inset 0 0 0 4px rgba(10, 28, 32, 0.90);
+    inset 0 0 155px 46px rgba(0, 0, 0, 0.90),
+    inset 0 0 64px 12px rgba(4, 28, 34, 0.72),
+    inset 0 0 0 6px rgba(8, 22, 26, 0.94);
   background: radial-gradient(
     ellipse at 50% 50%,
-    transparent 58%,
-    rgba(0, 6, 10, 0.30) 80%,
-    rgba(0, 0, 0, 0.78) 100%
+    transparent 50%,
+    rgba(0, 6, 10, 0.36) 76%,
+    rgba(0, 0, 0, 0.86) 100%
   );
+}
+
+.crt-bezel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .crt-glitch-band {
   position: absolute;
   left: 0;
   right: 0;
-  height: 8px;
+  height: 10px;
   top: 40%;
   opacity: 0;
   pointer-events: none;
   background: linear-gradient(
     90deg,
-    rgba(120, 255, 238, 0.14) 0%,
-    rgba(255, 255, 255, 0.09) 35%,
-    rgba(255, 110, 120, 0.10) 70%,
-    rgba(120, 255, 238, 0.14) 100%
+    rgba(120, 255, 238, 0.18) 0%,
+    rgba(255, 255, 255, 0.12) 35%,
+    rgba(255, 100, 115, 0.14) 70%,
+    rgba(120, 255, 238, 0.18) 100%
   );
   mix-blend-mode: screen;
 }
@@ -1646,15 +1668,17 @@ input[type="file"]::file-selector-button:hover {
   opacity: 1;
 }
 
-/* Crisp Phosphor Glass Styling — zero harsh SVG displacement on 1px borders or text! */
+/* Option 1B: r^4 curved outer edges + strictly flat center text + 2px anti-breakup borders */
 body.crt-active .modal-shell {
-  border: 2px solid rgba(136, 255, 238, 0.58);
-  border-radius: 10px;
+  border: 2px solid rgba(136, 255, 238, 0.72);
+  border-radius: 16px;
+  filter: url(#crt-edge-warp);
+  font-size: 12.5px;
   box-shadow:
-    0 0 46px rgba(0, 0, 0, 0.94),
-    0 0 24px rgba(136, 255, 238, 0.14),
-    inset 0 0 36px rgba(10, 38, 42, 0.30);
-  text-shadow: 0 0 5px rgba(136, 255, 238, 0.22);
+    0 0 54px rgba(0, 0, 0, 0.96),
+    0 0 28px rgba(136, 255, 238, 0.18),
+    inset 0 0 42px rgba(10, 44, 48, 0.34);
+  text-shadow: 0 0 5px rgba(136, 255, 238, 0.30);
 }
 
 body.crt-active .modal-shell button,
@@ -1663,23 +1687,32 @@ body.crt-active .modal-shell select,
 body.crt-active .modal-shell .online-guide,
 body.crt-active .modal-shell .fb-panel-box,
 body.crt-active .modal-shell .fb-card,
-body.crt-active .modal-shell .faction-card {
-  border-width: 1.5px;
-  border-radius: 3px;
+body.crt-active .modal-shell .faction-card,
+body.crt-active .modal-shell .online-fac-card,
+body.crt-active .modal-shell .menu-section,
+body.crt-active .modal-shell .mm-card,
+body.crt-active .modal-shell .fb-roster-slot,
+body.crt-active .modal-shell .dossier-bar-track {
+  border-width: 2px !important;
+  border-radius: 4px;
+  box-shadow: 0 0 5px rgba(136, 255, 238, 0.14);
 }
 
-body.crt-active .modal-shell {
-  font-size: 12px;
+body.crt-active .modal-shell .fb-card-meta,
+body.crt-active .modal-shell .online-fac-tag,
+body.crt-active .modal-shell .online-fac-doc,
+body.crt-active .modal-shell .mm-sub {
+  font-size: 11.5px;
 }
 
 body.crt-active.crt-glitch-flicker #crt-overlay {
-  opacity: 0.90;
-  background: rgba(136, 255, 238, 0.025);
+  opacity: 0.88;
+  background: rgba(136, 255, 238, 0.032);
 }
 
 body.crt-active.crt-glitch-jitter .modal-shell {
-  transform: translateX(1.5px);
-  text-shadow: -1.5px 0 rgba(255, 90, 100, 0.28), 1.5px 0 rgba(120, 255, 238, 0.32);
+  transform: translateX(1.8px);
+  text-shadow: -2px 0 rgba(255, 85, 100, 0.34), 2px 0 rgba(120, 255, 238, 0.38);
 }
 
 /* Clean Single-Line Setup Step Title Header */

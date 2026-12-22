@@ -294,7 +294,7 @@
     var activeShips = {};
     var shipKeys = Object.keys(sanitizedState.ships);
     var npAlpha = 1.0 - BB.clamp((cam.distance - 210.0) / 95.0, 0.0, 1.0);
-    var npScale = BB.clamp(Math.pow(24.0 / Math.max(12.0, cam.distance), 0.24), 0.58, 1.0);
+    var npScale = BB.clamp(Math.pow(36.0 / Math.max(16.0, cam.distance), 0.24), 0.58, 1.0);
     var npPointer = npAlpha > 0.22 ? 'auto' : 'none';
 
     for (var si = 0; si < shipKeys.length; si++) {
@@ -305,7 +305,7 @@
       if (npAlpha <= 0.02) { card.el.style.display = 'none'; continue; }
       var vis = this.renderer.shipVisuals[ship.id];
       var wx = vis ? vis.x : ship.x, wz = vis ? vis.z : ship.z;
-      var wyBase = (vis && vis.depthY !== undefined ? vis.depthY : (ship.submerged ? (BB.SUBSURFACE_Y || -0.85) : 0));
+      var wyBase = (vis && vis.depthY !== undefined ? vis.depthY : (ship.submerged ? (BB.SUBSURFACE_Y || -0.82) : 0));
       var wyAnchor = tier === 'CLOSEUP' ? (wyBase + 0.04) : (wyBase - 0.04);
 
       var pt = BB.Math3D.projectPoint([wx, wyAnchor, wz], vp, w, h);
@@ -354,7 +354,7 @@
       var rawH = card.el.offsetHeight || (tier === 'STRATEGIC' ? 44 : 32);
       var cardW = rawW * npScale;
       var cardH = rawH * npScale;
-      var gapBelow = Math.max(12, Math.round(18 * npScale));
+      var gapBelow = Math.max(16, Math.round(24 * npScale));
       // transform-origin is 'top center': visual centerX is (px + rawW/2), top is py, visual bottom is (py + cardH)
       var basePx = BB.clamp(pt.x - rawW * 0.5, 42 - (rawW - cardW) * 0.5, rightLimit - cardW - (rawW - cardW) * 0.5);
       var basePy = BB.clamp(pt.y + gapBelow, 54, h - cardH - 94);

@@ -48,8 +48,8 @@
         CRN_CA: './3D%20models/CRN-cruiser.glb',
         UFN_DD: './3D%20models/UFN-destroyer.glb',
         CRN_DD: './3D%20models/CRN-destroyer.glb',
-        UFN_FSG: null,
-        CRN_FSG: null,
+        UFN_FSG: './3D%20models/UFN-corvette.glb',
+        CRN_FSG: './3D%20models/CRN-corvette.glb',
         UFN_SS: './3D%20models/UFN-submarine.glb',
         CRN_SS: './3D%20models/CRN-submarine.glb',
         UFN_FIGHTER: './3D%20models/UFN-fighter.glb',
@@ -80,8 +80,8 @@
     ],
     images: {
       factions: {
-        UFN: './assets/images/factions/ufn-logo.png',
-        CRN: './assets/images/factions/crn-logo.png'
+        UFN: './assets/images/factions/ufn-logo.webp',
+        CRN: './assets/images/factions/crn-logo.webp'
       },
       ships: {
         DREADNOUGHT_BB: null,
