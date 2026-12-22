@@ -531,6 +531,54 @@
       return mb.toFloat32();
     },
 
+    // 2D camera-facing ASCII flame billboard card (XY plane, normal +Z, bank=0.88)
+    buildFireSpriteMesh: function () {
+      var mb = new MeshBuilder();
+      var F = 0.88;
+      var n = [0, 0, 1];
+      // Outer flame tongue silhouette (lower bright base -> tapered upper flicker tip)
+      mb.pushTriSmooth([-0.36, 0.00, 0], n, [0.36, 0.00, 0], n, [0.42, 0.38, 0], n, F, 0.86);
+      mb.pushTriSmooth([-0.36, 0.00, 0], n, [0.42, 0.38, 0], n, [-0.42, 0.38, 0], n, F, 0.84);
+      mb.pushTriSmooth([-0.42, 0.38, 0], n, [0.42, 0.38, 0], n, [0.22, 0.78, 0], n, F, 0.68);
+      mb.pushTriSmooth([-0.42, 0.38, 0], n, [0.22, 0.78, 0], n, [-0.22, 0.78, 0], n, F, 0.66);
+      mb.pushTriSmooth([-0.22, 0.78, 0], n, [0.22, 0.78, 0], n, [0.02, 1.15, 0], n, F, 0.48);
+      // Secondary side licks
+      mb.pushTriSmooth([-0.42, 0.22, 0], n, [-0.14, 0.28, 0], n, [-0.34, 0.74, 0], n, F, 0.58);
+      mb.pushTriSmooth([0.14, 0.28, 0], n, [0.42, 0.22, 0], n, [0.34, 0.74, 0], n, F, 0.58);
+      // White-hot inner core
+      mb.pushTriSmooth([-0.18, 0.04, 0.01], n, [0.18, 0.04, 0.01], n, [0.0, 0.52, 0.01], n, F, 1.00);
+      return mb.toFloat32();
+    },
+
+    // 2D camera-facing ASCII smoke puff billboard card (XY plane, normal +Z, bank=0.79)
+    buildSmokeSpriteMesh: function () {
+      var mb = new MeshBuilder();
+      var S = 0.79;
+      var n = [0, 0, 1];
+      var lobes = [
+        { cx: 0.00, cy: 0.00, rx: 0.46, ry: 0.40, acc: 0.76 },
+        { cx: -0.26, cy: -0.06, rx: 0.32, ry: 0.28, acc: 0.58 },
+        { cx: 0.28, cy: 0.04, rx: 0.34, ry: 0.30, acc: 0.54 },
+        { cx: 0.05, cy: 0.26, rx: 0.34, ry: 0.28, acc: 0.46 }
+      ];
+      for (var li = 0; li < lobes.length; li++) {
+        var lb = lobes[li];
+        var segs = 10;
+        var z = li * 0.002;
+        for (var k = 0; k < segs; k++) {
+          var a0 = (k / segs) * Math.PI * 2;
+          var a1 = ((k + 1) / segs) * Math.PI * 2;
+          mb.pushTriSmooth(
+            [lb.cx, lb.cy, z], n,
+            [lb.cx + Math.cos(a0) * lb.rx, lb.cy + Math.sin(a0) * lb.ry, z], n,
+            [lb.cx + Math.cos(a1) * lb.rx, lb.cy + Math.sin(a1) * lb.ry, z], n,
+            S, lb.acc
+          );
+        }
+      }
+      return mb.toFloat32();
+    },
+
     buildSeaMineMesh: function () {
       var mb = new MeshBuilder();
       var FX = 0.86;
@@ -1267,8 +1315,8 @@
         }
       }
 
-      // 2. Underwater Subsurface Layer (-2.2) Tethers for Submerged Submarines
-      var subRingCol = [0.26, 0.78, 0.85, 0.62];
+      // 2. Underwater Subsurface Layer (-0.85) Tethers & Animated Surface Water Layer Ripples for Submerged Submarines
+      var subRingCol = [0.42, 0.88, 0.96, 0.72];
       for (var si = 0; si < shipKeys.length; si++) {
         var sp = sanitizedState.ships[shipKeys[si]];
         if (sp.sunk || !sp.submerged) continue;
@@ -1276,10 +1324,13 @@
         var sx = svis ? svis.x : sp.x;
         var sz = svis ? svis.z : sp.z;
         var sy = svis && svis.depthY !== undefined ? svis.depthY : subY;
-        if (sy < -0.3) {
-          lb.addLine([sx, sy + 0.25, sz], [sx, 0.02, sz], [0.26, 0.78, 0.85, 0.48]);
-          lb.addClippedCircle(sx, 0.02, sz, 1.25, 16, subRingCol, true);
-          lb.addClippedCircle(sx, sy, sz, sp.length * 0.68, 20, [0.34, 0.95, 0.78, 0.45], false);
+        if (sy < -0.18) {
+          var rPulse = 0.72 + ((timeSec * 0.65 + si * 0.37) % 1.0) * 1.15;
+          var rAlpha = 0.52 * (1.0 - ((timeSec * 0.65 + si * 0.37) % 1.0));
+          lb.addLine([sx, sy + 0.14, sz], [sx, 0.02, sz], [0.32, 0.82, 0.90, 0.44]);
+          lb.addClippedCircle(sx, 0.02, sz, Math.max(0.55, sp.length * 0.82), 18, subRingCol, true);
+          lb.addClippedCircle(sx, 0.03, sz, rPulse, 20, [0.58, 0.94, 1.0, rAlpha], true);
+          lb.addClippedCircle(sx, sy, sz, sp.length * 0.68, 20, [0.34, 0.95, 0.78, 0.42], false);
         }
       }
 

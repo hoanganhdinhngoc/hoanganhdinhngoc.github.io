@@ -6,6 +6,21 @@
 
 ---
 
+## [v0.6.0-models-scale-fow-pvp] — 2026-12-22
+
+- **Folder snapshot:** [`v0.6.0-models-scale-fow-pvp/`](./v0.6.0-models-scale-fow-pvp/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.6.0-models-scale-fow-pvp/index.html](./v0.6.0-models-scale-fow-pvp/index.html)
+- **Ghi chú chi tiết:** [v0.6.0-models-scale-fow-pvp/CHANGELOG.md](./v0.6.0-models-scale-fow-pvp/CHANGELOG.md)
+
+### Tóm tắt v0.6.0 — 12 Optimized GLBs, Realistic Scale, Translucent FoW/Ocean, Live Cloud-Relay PvP & Collapsible Telemetry
+- **12 model `.glb` thật & Override theo phe ([assetManifest.js](./v0.6.0-models-scale-fow-pvp/js/data/assetManifest.js), [glbLoader.js](./v0.6.0-models-scale-fow-pvp/js/render/glbLoader.js), [webglAsciiRenderer.js](./v0.6.0-models-scale-fow-pvp/js/render/webglAsciiRenderer.js))**: Nạp trực tiếp 12 model `UFN`/`CRN` từ `./3D models/` kèm khớp xoay tháp pháo/radar chuẩn (`bbPivot`, `bbRestYaw`), `sectionVertices`, `flightDeck` và `exhaustAnchors`; dropdown `Settings -> Graphics` sinh động `14` slot (`UFN/CRN` × `6` lớp tàu + `Fighter Jet`) kèm badge `[GLB ✓]` (`12/12`).
+- **CRT mượt không gãy viền ([crtEffect.js](./v0.6.0-models-scale-fow-pvp/js/ui/crtEffect.js), [style.css](./v0.6.0-models-scale-fow-pvp/css/style.css))**: Bỏ `feDisplacementMap` (`#crt-edge-warp`) gây răng cưa viền 1px và méo chữ nhỏ; thay bằng kính phosphor CRT bo góc mịn (`.crt-glass-sheen`, scanline dịu, vignette, glitch hiếm).
+- **Online PvP Cloud Relay & Lobby trực quan ([onlineClient.js](./v0.6.0-models-scale-fow-pvp/js/net/onlineClient.js), [blind-bearing-online-worker.js](./v0.6.0-models-scale-fow-pvp/cloudflare-worker/blind-bearing-online-worker.js), [uiController.js](./v0.6.0-models-scale-fow-pvp/js/ui/uiController.js), [i18n.js](./v0.6.0-models-scale-fow-pvp/js/core/i18n.js))**: Bổ sung fallback MQTT-over-WSS (`EMQX` → `HiveMQ`) với `room_probe` → `room_meta` sửa triệt để lỗi `unreachable`; hộp thoại Tạo phòng chỉ chọn phe (logo + doctrine + Random), chọn bản đồ ở Bước 1 đồng bộ trực tiếp (`map_update`), thanh `.online-lobby-bar` báo đối thủ vào phòng và bảng `.fb-opp-box` hiện đội hình đối thủ live (`draft_update`).
+- **Tỉ lệ tàu, chân trời cận cảnh, FoW xám mờ, cháy lộ 1 lượt & khói lửa 2D ([constants.js](./v0.6.0-models-scale-fow-pvp/js/core/constants.js), [ships.js](./v0.6.0-models-scale-fow-pvp/js/data/ships.js), [battleState.js](./v0.6.0-models-scale-fow-pvp/js/engine/battleState.js), [combat.js](./v0.6.0-models-scale-fow-pvp/js/engine/combat.js), [sensors.js](./v0.6.0-models-scale-fow-pvp/js/engine/sensors.js), [meshLibrary.js](./v0.6.0-models-scale-fow-pvp/js/render/meshLibrary.js))**: Thu nhỏ tàu tương xứng `300×300 km` & đạn pháo (`BB.ZOOM.MIN = 0.85`, close-up `pitch = 0.26` thấy tàu đồng minh và đảo ở chân trời); biển xanh nhạt trong suốt + màng nước mờ trên tàu ngầm lặn; FoW xám dịu hơn; radar quét hết hiệu lực sau `1` lượt; tàu địch trúng đạn/mìn cháy chỉ lộ đúng thân tàu `1` lượt (`FIRE_GLOW`); lửa & khói 2D ASCII luôn quay về phía người dùng.
+- **Nameplate & Telemetry thu gọn bằng chuột ([hudOverlay.js](./v0.6.0-models-scale-fow-pvp/js/render/hudOverlay.js), [index.html](./v0.6.0-models-scale-fow-pvp/index.html), [style.css](./v0.6.0-models-scale-fow-pvp/css/style.css))**: Hết tràn chữ nameplate khi zoom gần, neo dưới tàu khi zoom xa, thu nhỏ chậm và mờ hẳn gần `BB.ZOOM.MAX`; nút kéo `#btn-fsp-collapse` (`▶`/`◀`) tách `position: fixed; z-index: 32` trượt mượt bằng `right`.
+
+---
+
 ## [v0.5.0-crt-fow-pvp-shoreline] — 2026-12-21
 
 - **Folder snapshot:** [`v0.5.0-crt-fow-pvp-shoreline/`](./v0.5.0-crt-fow-pvp-shoreline/CHANGELOG.md)

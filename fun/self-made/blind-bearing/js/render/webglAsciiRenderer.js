@@ -85,7 +85,7 @@
     '  float outFlag = uEntityFlag;',
     '  if (uApplyFow > 0.5) {',
     '    float fowVal = texture2D(uFowTex, clamp(vWorldPos.xz / max(uMapSize, 1.0), 0.001, 0.999)).r;',
-    '    lum = clamp(lum * mix(0.44, 1.10, fowVal), 0.10, 1.0);',
+    '    lum = clamp(lum * mix(0.62, 1.12, fowVal), 0.16, 1.0);',
     '    outFlag = 0.01 + clamp(fowVal, 0.0, 1.0) * 0.08;',
     '  }',
     '  gl_FragColor = vec4(lum, bankCode, outFlag, uObjectId);',
@@ -149,13 +149,13 @@
     '  float crtVig = 1.0;',
     '  if (uCrtMode > 0.5) {',
     '    float r2 = dot(pNdc, pNdc);',
-    '    vec2 warpedNdc = pNdc * (1.0 + 0.055 * r2);',
+    '    vec2 warpedNdc = pNdc * (1.0 + 0.048 * r2);',
     '    vec2 wUv = warpedNdc * 0.5 + 0.5;',
     '    if (wUv.x < 0.0 || wUv.x > 1.0 || wUv.y < 0.0 || wUv.y > 1.0) {',
     '      gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return;',
     '    }',
     '    pixel = wUv * uResolution;',
-    '    crtVig = clamp(1.0 - smoothstep(0.65, 1.55, length(pNdc)) * 0.42, 0.52, 1.0);',
+    '    crtVig = clamp(1.0 - smoothstep(0.68, 1.56, length(pNdc)) * 0.36, 0.58, 1.0);',
     '  }',
     '  vec2 cellIdx = floor(pixel / uCellSize);',
     '  vec2 cellLocal = fract(pixel / uCellSize);',
@@ -180,7 +180,7 @@
     '            texture2D(uLit, clamp(centerUV - vec2(halo.x, 0.0), 0.001, 0.999)).a),',
     '        max(texture2D(uLit, clamp(centerUV + vec2(0.0, halo.y), 0.001, 0.999)).a,',
     '            texture2D(uLit, clamp(centerUV - vec2(0.0, halo.y), 0.001, 0.999)).a));',
-    '      if (nearObj >= 0.02) { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.56); return; }',
+    '      if (nearObj >= 0.02) { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.42); return; }',
     '      discard;',
     '    }',
     '  }',
@@ -190,6 +190,11 @@
     '  float entFlag = litC.b;',
     '  float objId = litC.a;',
     '  float depthC = normC.a;',
+    '',
+    '  bool isCloud = (bank > 0.64 && bank < 0.76);',
+    '  bool isSmoke = (bank > 0.775 && bank < 0.805);',
+    '  bool isFireSprite = (bank > 0.855 && entFlag > 0.44 && entFlag < 0.56);',
+    '  bool isSpriteFx = isCloud || isSmoke || isFireSprite;',
     '',
     '  vec2 stepX = vec2(uCellSize.x / uResolution.x, 0.0);',
     '  vec2 stepY = vec2(0.0, uCellSize.y / uResolution.y);',
@@ -208,12 +213,11 @@
     '  bool diffU = litU.a < 0.02 || abs(litU.a - objId) > 0.0028;',
     '  bool diffD = litD.a < 0.02 || abs(litD.a - objId) > 0.0028;',
     '',
-    '  bool isCloud = (bank > 0.64 && bank < 0.76);',
-    '  bool frontL = (!isCloud && litL.a >= 0.02 && !(litL.g > 0.64 && litL.g < 0.76) && diffL && (normL.a + 0.0025 < depthC));',
-    '  bool frontR = (!isCloud && litR.a >= 0.02 && !(litR.g > 0.64 && litR.g < 0.76) && diffR && (normR.a + 0.0025 < depthC));',
-    '  bool frontU = (!isCloud && litU.a >= 0.02 && !(litU.g > 0.64 && litU.g < 0.76) && diffU && (normU.a + 0.0025 < depthC));',
-    '  bool frontD = (!isCloud && litD.a >= 0.02 && !(litD.g > 0.64 && litD.g < 0.76) && diffD && (normD.a + 0.0025 < depthC));',
-    '  if (frontL || frontR || frontU || frontD) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }',
+    '  bool frontL = (!isSpriteFx && litL.a >= 0.02 && !(litL.g > 0.64 && litL.g < 0.805) && diffL && (normL.a + 0.0025 < depthC));',
+    '  bool frontR = (!isSpriteFx && litR.a >= 0.02 && !(litR.g > 0.64 && litR.g < 0.805) && diffR && (normR.a + 0.0025 < depthC));',
+    '  bool frontU = (!isSpriteFx && litU.a >= 0.02 && !(litU.g > 0.64 && litU.g < 0.805) && diffU && (normU.a + 0.0025 < depthC));',
+    '  bool frontD = (!isSpriteFx && litD.a >= 0.02 && !(litD.g > 0.64 && litD.g < 0.805) && diffD && (normD.a + 0.0025 < depthC));',
+    '  if (frontL || frontR || frontU || frontD) { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.92); return; }',
     '',
     '  float row = (bank > 0.83) ? 3.0 : ((bank > 0.58 && bank <= 0.78) ? 2.0 : 0.0);',
     '  float col = floor(clamp(lum, 0.0, 0.999) * 16.0);',
@@ -228,16 +232,23 @@
     '  bool isFlatTerrain = (bank >= 0.30 && bank < 0.35);',
     '  bool isCliff = (bank >= 0.35 && bank < 0.40);',
     '  bool isLkp = (entFlag > 0.57 && entFlag < 0.65);',
+    '  bool isSubmerged = (entFlag > 0.10 && entFlag < 0.25);',
     '  float brightness = clamp(lum * 0.94 + 0.08, 0.22, 1.0);',
-    '  if (isFlatTerrain) brightness = clamp(lum * 0.58 + 0.08, 0.16, 0.62);',
-    '  if (isCliff) brightness = clamp(lum * 0.88 + 0.12, 0.30, 0.92);',
+    '  if (isFlatTerrain) brightness = clamp(lum * 0.62 + 0.10, 0.20, 0.68);',
+    '  if (isCliff) brightness = clamp(lum * 0.90 + 0.14, 0.34, 0.94);',
     '  if (isCloud) {',
-    '    row = 0.0; col = floor(clamp(lum * 0.40, 0.04, 0.36) * 16.0); brightness = (bank > 0.70) ? 0.54 : 0.34;',
+    '    row = 0.0; col = floor(clamp(lum * 0.42, 0.06, 0.38) * 16.0); brightness = (bank > 0.70) ? 0.58 : 0.40;',
+    '  } else if (isSmoke) {',
+    '    float flick = 0.06 * sin(uTime * 3.1 + cellIdx.x * 0.9 + cellIdx.y * 0.7);',
+    '    row = 0.0; col = floor(clamp(0.18 + lum * 0.32 + flick, 0.08, 0.54) * 16.0); brightness = clamp(0.46 + lum * 0.26, 0.42, 0.74);',
+    '  } else if (isFireSprite) {',
+    '    float ff = 0.10 * sin(uTime * 16.0 + cellIdx.x * 1.7 + cellIdx.y * 2.3);',
+    '    row = 3.0; col = floor(clamp(0.32 + lum * 0.62 + ff, 0.22, 0.98) * 16.0); brightness = clamp(0.86 + lum * 0.22, 0.85, 1.0);',
     '  } else if (isOuterEdge > 0.5) {',
     '    float ex = extR + extL; float ey = extU + extD; row = 1.0;',
     '    if (ey > ex * 1.45) col = 0.0; else if (ex > ey * 1.45) col = 2.0;',
     '    else if ((extU > 0.5 && extL > 0.5) || (extD > 0.5 && extR > 0.5)) col = 4.0; else col = 5.0;',
-    '    brightness = isFlatTerrain ? 0.78 : 0.98;',
+    '    brightness = isFlatTerrain ? 0.80 : 0.98;',
     '  } else if (sameBreak > 0.36 && bank < 0.80 && !isFlatTerrain) {',
     '    row = 1.0;',
     '    if (intGrad.y > intGrad.x * 1.45) col = 0.0; else if (intGrad.x > intGrad.y * 1.45) col = 2.0; else col = 4.0;',
@@ -246,7 +257,11 @@
     '',
     '  vec2 safeLocal = clamp(cellLocal, 0.04, 0.96);',
     '  float glyph = texture2D(uAtlas, vec2((col + safeLocal.x) / 16.0, (row + (1.0 - safeLocal.y)) / 4.0)).r;',
-    '  float outLum = glyph * brightness * (isLkp ? 0.55 : 1.0);',
+    '  float outLum = glyph * brightness * (isLkp ? 0.58 : 1.0);',
+    '  if (isSubmerged) {',
+    '    float softG = mix(0.28, glyph, 0.56);',
+    '    outLum = softG * brightness * 0.58;',
+    '  }',
     '  vec3 color = vec3(outLum);',
     '',
     '  bool isTerrainFow = (entFlag > 0.004 && entFlag < 0.098);',
@@ -254,38 +269,48 @@
     '',
     '  if (uAccentMode > 0.5) {',
     '    vec3 tint = vec3(0.90, 0.93, 0.95);',
-    '    if (bank < 0.12) tint = vec3(0.76, 0.88, 0.98);',
+    '    if (isFireSprite) tint = mix(vec3(0.98, 0.26, 0.08), vec3(1.00, 0.90, 0.42), smoothstep(0.68, 0.98, lum));',
+    '    else if (isSmoke) tint = mix(vec3(0.38, 0.42, 0.46), vec3(0.72, 0.75, 0.78), clamp(lum, 0.0, 1.0));',
+    '    else if (bank < 0.12) tint = vec3(0.76, 0.88, 0.98);',
     '    else if (bank < 0.20) tint = vec3(0.68, 0.78, 0.88);',
     '    else if (bank < 0.30) tint = vec3(0.52, 0.90, 0.86);',
-    '    else if (bank < 0.35) tint = vec3(0.46, 0.72, 0.48);',
+    '    else if (bank < 0.35) tint = vec3(0.46, 0.74, 0.50);',
     '    else if (bank < 0.40) tint = vec3(0.86, 0.76, 0.58);',
     '    else if (bank < 0.46) tint = vec3(0.30, 0.82, 0.44);',
     '    else if (bank < 0.56) tint = vec3(0.50, 0.90, 0.46);',
     '    else if (bank < 0.64) tint = vec3(1.00, 0.88, 0.62);',
-    '    else if (bank < 0.70) tint = vec3(0.62, 0.76, 0.88);',
-    '    else if (bank < 0.78) tint = vec3(0.74, 0.68, 0.92);',
+    '    else if (bank < 0.70) tint = vec3(0.66, 0.78, 0.90);',
+    '    else if (bank < 0.78) tint = vec3(0.76, 0.70, 0.92);',
     '    else if (bank < 0.84) tint = vec3(0.94, 0.97, 1.00);',
     '    else tint = vec3(1.00, 0.48, 0.22);',
     '',
     '    if (isTerrainFow) {',
     '      float gray = dot(tint, vec3(0.299, 0.587, 0.114));',
-    '      tint = mix(vec3(gray * 0.50), clamp(tint * 1.24, 0.0, 1.0), visFow);',
-    '      outLum *= mix(0.60, 1.18, visFow);',
-    '    } else if (bank <= 0.83) {',
+    '      tint = mix(vec3(gray * 0.68), clamp(tint * 1.24, 0.0, 1.0), visFow);',
+    '      outLum *= mix(0.72, 1.18, visFow);',
+    '    } else if (!isSpriteFx && bank <= 0.83) {',
     '      if (isLkp) tint = vec3(0.58, 0.68, 0.78);',
     '      else if (entFlag > 0.68 && entFlag < 0.84) tint = mix(tint, vec3(0.98, 0.48, 0.46), 0.68);',
-    '      else if (entFlag > 0.10 && entFlag < 0.25) { tint = mix(tint, vec3(0.32, 0.62, 0.66), 0.55); outLum *= 0.65; }',
+    '      else if (isSubmerged) {',
+    '        tint = entFlag >= 0.185 ? mix(tint, vec3(0.64, 0.38, 0.46), 0.52) : mix(tint, vec3(0.28, 0.64, 0.74), 0.56);',
+    '      }',
     '      else if (entFlag > 0.26 && entFlag < 0.42) tint = mix(tint, vec3(0.98, 0.52, 0.30), 0.48);',
     '      else if (entFlag > 0.86) { float sp = 0.90 + 0.10 * sin(uTime * 5.0); tint = mix(tint, vec3(0.54, 1.00, 0.90), 0.56) * sp; }',
     '    }',
     '    color = tint * outLum;',
+    '    if (isSubmerged) {',
+    '      float wWave = 0.5 + 0.5 * sin(pixel.x * 0.045 + pixel.y * 0.028 + uTime * 2.1) * cos(pixel.x * 0.020 - pixel.y * 0.036 - uTime * 1.4);',
+    '      color = mix(color, vec3(0.22, 0.62, 0.78), 0.38 + wWave * 0.16);',
+    '    }',
     '  } else {',
-    '    if (isTerrainFow) outLum *= mix(0.55, 1.10, visFow);',
+    '    if (isTerrainFow) outLum *= mix(0.68, 1.10, visFow);',
     '    color = vec3(entFlag > 0.86 ? min(1.0, outLum * 1.18 * (0.92 + 0.08 * sin(uTime * 5.0))) : outLum);',
+    '    if (isSubmerged) color = mix(color, vec3(0.28, 0.34, 0.38), 0.42);',
     '  }',
     '',
     '  color *= crtVig;',
-    '  gl_FragColor = vec4(color, isCloud ? (0.52 * mix(0.45, 1.0, visFow)) : (isLkp ? 0.65 : 1.0));',
+    '  float outA = isCloud ? (0.54 * mix(0.62, 1.0, visFow)) : (isSmoke ? 0.58 : (isFireSprite ? 0.92 : (isSubmerged ? 0.72 : (isLkp ? 0.65 : 1.0))));',
+    '  gl_FragColor = vec4(color, outA);',
     '}'
   ].join('\n');
 
@@ -308,20 +333,21 @@
     'varying vec2 vWorldXZ;',
     'void main() {',
     '  float fow = texture2D(uFowTex, clamp(vWorldXZ / max(uMapSize, 1.0), 0.0, 1.0)).r;',
-    '  if (fow < 0.008) discard;',
     '  float r1 = sin(vWorldXZ.x * 0.28 + vWorldXZ.y * 0.16 - uTime * 1.05);',
     '  float r2 = sin(vWorldXZ.x * 0.14 - vWorldXZ.y * 0.24 + uTime * 0.72);',
     '  float ripple = 0.5 + 0.5 * (r1 * 0.55 + r2 * 0.45);',
-    '  vec3 deepBlue = vec3(0.055, 0.215, 0.345);',
-    '  vec3 lightBlue = vec3(0.145, 0.425, 0.605);',
-    '  vec3 col = mix(deepBlue, lightBlue, ripple * 0.85 + 0.15);',
+    '  vec3 fowGray = vec3(0.11, 0.13, 0.155) + vec3(0.024, 0.028, 0.032) * ripple;',
+    '  vec3 deepBlue = vec3(0.15, 0.44, 0.60);',
+    '  vec3 lightBlue = vec3(0.28, 0.68, 0.82);',
+    '  vec3 litCol = mix(deepBlue, lightBlue, ripple * 0.85 + 0.15);',
+    '  vec3 col = mix(fowGray, litCol, fow);',
     '  float frontier = smoothstep(0.02, 0.18, fow) * (1.0 - smoothstep(0.18, 0.52, fow));',
-    '  col += vec3(0.06, 0.20, 0.26) * frontier * 0.65;',
+    '  col += vec3(0.07, 0.22, 0.28) * frontier * 0.60;',
     '  if (uAccentMode < 0.5) {',
     '    float g = dot(col, vec3(0.3, 0.55, 0.15));',
-    '    col = vec3(g * 0.92, g * 0.98, g * 1.05);',
+    '    col = vec3(g * 0.94, g * 0.98, g * 1.04);',
     '  }',
-    '  float alpha = smoothstep(0.01, 0.26, fow) * 0.74;',
+    '  float alpha = mix(0.36, 0.46, fow);',
     '  gl_FragColor = vec4(col, alpha);',
     '}'
   ].join('\n');
@@ -363,10 +389,10 @@
     'void main() {',
     '  float fow = texture2D(uFowTex, clamp(vWorldXZ / max(uMapSize, 1.0), 0.0, 1.0)).r;',
     '  float ribbonShape = sin(clamp(vEdge, 0.0, 1.0) * 3.14159);',
-    '  vec3 litFoam = mix(vec3(0.32, 0.84, 0.96), vec3(0.92, 0.99, 1.0), vBreak * 0.82);',
-    '  vec3 dimFoam = vec3(0.30, 0.34, 0.38);',
+    '  vec3 litFoam = mix(vec3(0.36, 0.86, 0.98), vec3(0.94, 0.99, 1.0), vBreak * 0.82);',
+    '  vec3 dimFoam = vec3(0.42, 0.46, 0.50);',
     '  vec3 col = mix(dimFoam, litFoam, fow);',
-    '  float visMul = mix(0.09, 0.82, fow);',
+    '  float visMul = mix(0.24, 0.84, fow);',
     '  gl_FragColor = vec4(col, clamp(vAlpha * ribbonShape * visMul, 0.0, 0.92));',
     '}'
   ].join('\n');
@@ -552,7 +578,7 @@
     this.inTransitCapIds = {};
     this.liveAirCoords = [];
     this.crtMode = false;
-    this.fowGridN = 150;
+    this.fowGridN = 200;
     this.fowPixels = new Uint8Array(this.fowGridN * this.fowGridN * 4);
     this.fowTex = null;
     this.lastFowUpdateMs = 0;
@@ -564,11 +590,13 @@
     this.allyCount = 0;
 
     this.shipPartCache = {};
+    this.factionModelCache = {};
+    this.loadedUnitCount = 0;
     this.sharedMeshes = {};
     this.carrierFighterLoaded = false;
     this.fighterExhausts = [
-      { x: -0.32, y: 0.055, z: 0.045 },
-      { x: -0.32, y: 0.055, z: -0.045 }
+      { x: -0.14, y: 0.025, z: 0.02 },
+      { x: -0.14, y: 0.025, z: -0.02 }
     ];
     this.islandMeshes = [];
     this.weatherMeshes = { fog: null, storm: null };
@@ -631,10 +659,10 @@
   };
 
   BB.WebGLAsciiRenderer.prototype.computeDynScale = function (camDist) {
-    if (camDist <= 22.0) return 1.0;
-    if (camDist <= 85.0) return 1.0 + (camDist - 22.0) * 0.020;
-    if (camDist <= 240.0) return Math.min(3.35, 2.26 + (camDist - 85.0) * 0.0068);
-    return Math.min(3.85, 3.314 + (camDist - 240.0) * 0.0038);
+    if (camDist <= 20.0) return 1.0;
+    if (camDist <= 95.0) return 1.0 + (camDist - 20.0) * 0.022;
+    if (camDist <= 260.0) return 2.65 + (camDist - 95.0) * 0.011;
+    return Math.min(5.2, 4.465 + (camDist - 260.0) * 0.006);
   };
 
   BB.WebGLAsciiRenderer.prototype.isCapZoneInTransit = function (capId) {
@@ -721,6 +749,13 @@
     if (this.gl && item && item.buf) this.gl.deleteBuffer(item.buf);
   };
 
+  BB.WebGLAsciiRenderer.prototype.getShipFaction = function (ship) {
+    if (!ship) return 'UFN';
+    var v = ship.variantId && BB.getVariant ? BB.getVariant(ship.variantId) : null;
+    if (v && v.faction) return v.faction;
+    return ship.side === 'RED' ? 'CRN' : 'UFN';
+  };
+
   BB.WebGLAsciiRenderer.prototype.buildReusableCaches = function () {
     for (var i = 0; i < BB.CLASS_ORDER.length; i++) {
       var clsId = BB.CLASS_ORDER[i];
@@ -729,21 +764,26 @@
       var turretItems = [];
       for (var t = 0; t < parts.turrets.length; t++) {
         var tr = parts.turrets[t];
-        turretItems.push({ meshItem: this.uploadMesh(tr.mesh), ox: tr.ox, oy: tr.oy, oz: tr.oz, secIdx: tr.secIdx });
+        turretItems.push({ meshItem: this.uploadMesh(tr.mesh), ox: tr.ox, oy: tr.oy, oz: tr.oz, restYaw: 0, secIdx: tr.secIdx });
       }
+      var rdrItem = {
+        meshItem: this.uploadMesh(parts.radarDish.mesh),
+        ox: parts.radarDish.ox, oy: parts.radarDish.oy, oz: parts.radarDish.oz,
+        secIdx: parts.radarDish.secIdx
+      };
       this.shipPartCache[clsId] = {
         sections: secItems,
         secCenters: parts.secCenters,
         turrets: turretItems,
-        radarDish: {
-          meshItem: this.uploadMesh(parts.radarDish.mesh),
-          ox: parts.radarDish.ox, oy: parts.radarDish.oy, oz: parts.radarDish.oz,
-          secIdx: parts.radarDish.secIdx
-        },
+        radars: [rdrItem],
+        radarDish: rdrItem,
+        proceduralScale: clsId === 'CV' ? (1.80 / 5.40) : (clsId === 'BB' ? (1.60 / 4.90) : (clsId === 'CA' ? (1.28 / 3.90) : (clsId === 'DD' ? (1.08 / 3.20) : (clsId === 'SS' ? (0.96 / 2.90) : (0.78 / 2.20))))),
         customOverride: null
       };
     }
     this.sharedMeshes.plume = this.uploadMesh(BB.MeshLibrary.buildDamagePlumeMesh());
+    this.sharedMeshes.fireSprite = this.uploadMesh(BB.MeshLibrary.buildFireSpriteMesh());
+    this.sharedMeshes.smokeSprite = this.uploadMesh(BB.MeshLibrary.buildSmokeSpriteMesh());
     this.sharedMeshes.mine = this.uploadMesh(BB.MeshLibrary.buildSeaMineMesh());
     this.sharedMeshes.shell = this.uploadMesh(BB.MeshLibrary.buildShellMesh());
     this.sharedMeshes.missile = this.uploadMesh(BB.MeshLibrary.buildMissileMesh());
@@ -755,33 +795,109 @@
     this.loadManifestAssets();
   };
 
+  BB.WebGLAsciiRenderer.prototype.setCustomUnitModel = function (slotKey, parsed) {
+    if (!this.gl || !parsed || !slotKey) return false;
+    var old = this.factionModelCache[slotKey];
+    if (old) {
+      if (old.meshItem) this.deleteMesh(old.meshItem);
+      if (old.sections) old.sections.forEach(this.deleteMesh.bind(this));
+      if (old.turrets) old.turrets.forEach(function (t) { this.deleteMesh(t.meshItem); }, this);
+      if (old.radars) old.radars.forEach(function (r) { this.deleteMesh(r.meshItem); }, this);
+    }
+
+    if (/_FIGHTER$/i.test(slotKey)) {
+      this.factionModelCache[slotKey] = {
+        isAircraft: true,
+        meshItem: this.uploadMesh(parsed.vertices),
+        exhaustAnchors: (parsed.exhaustAnchors && parsed.exhaustAnchors.length) ? parsed.exhaustAnchors : this.fighterExhausts,
+        bounds: parsed.bounds
+      };
+      this.carrierFighterLoaded = true;
+      this.loadedUnitCount = Object.keys(this.factionModelCache).length;
+      return true;
+    }
+
+    var secVerts = (parsed.sectionVertices && parsed.sectionVertices.length) ? parsed.sectionVertices : [parsed.hullVertices || parsed.vertices];
+    var secItems = secVerts.map(this.uploadMesh.bind(this));
+    var minX = (parsed.bounds && parsed.bounds.min) ? parsed.bounds.min[0] : -0.8;
+    var maxX = (parsed.bounds && parsed.bounds.max) ? parsed.bounds.max[0] : 0.8;
+    var secCenters = [];
+    for (var i = 0; i < secItems.length; i++) {
+      var frac = (i + 0.5) / secItems.length;
+      secCenters.push(maxX - frac * (maxX - minX));
+    }
+
+    var turretItems = (parsed.turrets || []).map(function (tr) {
+      return {
+        meshItem: this.uploadMesh(tr.vertices),
+        ox: tr.pivot[0], oy: tr.pivot[1], oz: tr.pivot[2],
+        restYaw: tr.restYaw || 0,
+        secIdx: tr.secIdx || 0
+      };
+    }, this);
+    var radarItems = (parsed.radars || []).map(function (rd) {
+      return {
+        meshItem: this.uploadMesh(rd.vertices),
+        ox: rd.pivot[0], oy: rd.pivot[1], oz: rd.pivot[2],
+        secIdx: rd.secIdx || 0
+      };
+    }, this);
+
+    this.factionModelCache[slotKey] = {
+      isGlb: true,
+      sections: secItems,
+      secCenters: secCenters,
+      turrets: turretItems,
+      radars: radarItems,
+      radarDish: radarItems[0] || null,
+      shipMeta: parsed.shipMeta || null,
+      bounds: parsed.bounds || null,
+      proceduralScale: 1.0
+    };
+    this.loadedUnitCount = Object.keys(this.factionModelCache).length;
+    return true;
+  };
+
   BB.WebGLAsciiRenderer.prototype.loadManifestAssets = function () {
     var self = this;
     if (typeof fetch !== 'function' || typeof location === 'undefined' || !/^https?:$/i.test(location.protocol)) return;
-    var models = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.models && BB.ASSET_MANIFEST.models.aircraft;
-    var url = models && (models.CARRIER_FIGHTER || models.CARRIER_PLANE);
-    if (!url || !BB.GLBLoader || !BB.GLBLoader.parseGLB) return;
+    if (!BB.GLBLoader || !BB.GLBLoader.parseGLB) return;
 
-    fetch(url)
-      .then(function (res) { return res.ok ? res.arrayBuffer() : null; })
-      .then(function (buf) {
-        if (!buf || !self.gl) return;
-        var parsed = BB.GLBLoader.parseGLB(buf, {
-          targetSize: 0.82,
-          matBank: 0.08,
-          accent: 0.96,
-          isAircraft: true,
-          autoAlignForwardX: true
-        });
-        if (!parsed || !parsed.vertices || parsed.vertices.length === 0) return;
-        self.deleteMesh(self.sharedMeshes.aircraft);
-        self.sharedMeshes.aircraft = self.uploadMesh(parsed.vertices);
-        if (parsed.exhaustAnchors && parsed.exhaustAnchors.length) {
-          self.fighterExhausts = parsed.exhaustAnchors;
-        }
-        self.carrierFighterLoaded = true;
-      })
-      .catch(function () { /* keep proportional procedural fallback when offline or blocked */ });
+    var units = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.models && BB.ASSET_MANIFEST.models.units;
+    if (!units) return;
+
+    var keys = Object.keys(units);
+    keys.forEach(function (unitKey) {
+      var url = units[unitKey];
+      if (!url) return;
+      var isFighter = /_FIGHTER$/i.test(unitKey);
+      var classId = isFighter ? null : unitKey.split('_').slice(1).join('_');
+      var clsDef = classId && BB.CLASSES ? BB.CLASSES[classId] : null;
+      var targetLen = isFighter ? 0.28 : (clsDef ? clsDef.length : 1.2);
+      var secCount = clsDef && clsDef.sectionSpecs ? clsDef.sectionSpecs.length : 1;
+
+      fetch(url)
+        .then(function (res) { return res.ok ? res.arrayBuffer() : null; })
+        .then(function (buf) {
+          if (!buf || !self.gl) return;
+          var parsed = BB.GLBLoader.parseGLB(buf, {
+            targetSize: targetLen,
+            sectionCount: secCount,
+            normalizeXZ: !isFighter,
+            centerY: classId === 'SS',
+            matBank: classId === 'SS' ? 0.25 : 0.08,
+            accent: isFighter ? 0.96 : 0.94,
+            isAircraft: isFighter,
+            autoAlignForwardX: true
+          });
+          if (!parsed || !parsed.vertices || parsed.vertices.length === 0) return;
+          self.setCustomUnitModel(unitKey, parsed);
+          if (unitKey === 'UFN_FIGHTER' && parsed.exhaustAnchors && parsed.exhaustAnchors.length) {
+            self.fighterExhausts = parsed.exhaustAnchors;
+          }
+        })
+        .catch(function () { /* keep proportional procedural fallback when offline or file missing */ });
+    });
   };
 
   BB.WebGLAsciiRenderer.prototype.setCustomShipMesh = function (classId, float32) {
@@ -848,7 +964,7 @@
   BB.WebGLAsciiRenderer.prototype.flyToShipCloseUp = function (ship) {
     if (!ship) return;
     var cls = BB.CLASSES[ship.classId];
-    this.flyTo(ship.x, ship.z, cls ? cls.closeUpDist : 8.5, 0.42, false, 0.84);
+    this.flyTo(ship.x, ship.z, cls ? Math.max(BB.ZOOM.MIN + 0.25, cls.closeUpDist * 0.82) : 2.1, 0.26, false, 0.84);
   };
 
   BB.WebGLAsciiRenderer.prototype.flyToStrategicOverview = function () {
@@ -1192,13 +1308,13 @@
     var cam = this.camera;
     var M = BB.Math3D;
     var aspect = (this.cssWidth || 1280) / (this.cssHeight || 720);
-    var farPlane = Math.max(780.0, cam.distance * 3.4);
-    var proj = M.mat4Perspective(42 * Math.PI / 180, aspect, 0.30, farPlane);
+    var farPlane = Math.max(920.0, cam.distance * 3.8);
+    var proj = M.mat4Perspective(42 * Math.PI / 180, aspect, 0.06, farPlane);
     var horiz = Math.cos(cam.pitch) * cam.distance;
     var eyeY = Math.sin(cam.pitch) * cam.distance;
     var eyeX = cam.targetX + Math.sin(cam.yaw) * horiz;
     var eyeZ = cam.targetZ + Math.cos(cam.yaw) * horiz;
-    var view = M.mat4LookAt([eyeX, eyeY, eyeZ], [cam.targetX, 0.14, cam.targetZ], [0, 1, 0]);
+    var view = M.mat4LookAt([eyeX, eyeY, eyeZ], [cam.targetX, 0.08, cam.targetZ], [0, 1, 0]);
     var vp = M.mat4Multiply(proj, view);
     this.lastView = view;
     this.lastProj = proj;
@@ -1206,6 +1322,18 @@
     this.lastInvVP = M.mat4Invert(vp);
     return vp;
   };
+
+  function mat4Billboard(wx, wy, wz, scaleW, scaleH, viewMat) {
+    var rx = viewMat[0], ry = viewMat[4], rz = viewMat[8];
+    var ux = viewMat[1], uy = viewMat[5], uz = viewMat[9];
+    var fx = viewMat[2], fy = viewMat[6], fz = viewMat[10];
+    var out = new Float32Array(16);
+    out[0] = rx * scaleW; out[1] = ry * scaleW; out[2] = rz * scaleW; out[3] = 0;
+    out[4] = ux * scaleH; out[5] = uy * scaleH; out[6] = uz * scaleH; out[7] = 0;
+    out[8] = fx;          out[9] = fy;          out[10] = fz;         out[11] = 0;
+    out[12] = wx;         out[13] = wy;         out[14] = wz;         out[15] = 1;
+    return out;
+  }
 
   BB.WebGLAsciiRenderer.prototype.drawMesh = function (gl, loc, item, modelMat, viewMat, projMat, depthNear, depthSpan, objId, colorClass, entityFlag) {
     if (!item || !item.buf || item.count === 0) return;
@@ -1260,13 +1388,15 @@
     var cam = this.camera;
     var camDist = cam.distance;
     var dynScale = this.computeDynScale(camDist);
-    var depthNear = Math.max(0.30, camDist * 0.20);
-    var depthSpan = Math.max(8.0, camDist * 2.10);
-    var cullRadius = camDist * 1.75 + 22.0;
+    var depthNear = Math.max(0.06, camDist * 0.12);
+    var depthSpan = Math.max(55.0, camDist * 2.40);
+    // Keep wide horizon visible at closest zoom so neighboring allied ships & islands always appear when rotating!
+    var cullRadius = Math.max(165.0, camDist * 2.35 + 65.0);
     var showProps = camDist <= BB.ZOOM.PROP_CULL;
     var ident = M.mat4Create();
     var slotCounter = 2;
-    var subY = BB.SUBSURFACE_Y || -2.2;
+    var subY = BB.SUBSURFACE_Y || -0.85;
+    var self = this;
 
     // Collect friendly ship coordinates for cloud anti-occlusion uniform
     this.allyCount = 0;
@@ -1292,7 +1422,7 @@
       gl.uniform1i(loc.u.uFowTex, 3);
     }
 
-    // 1. Procedural Smooth Islands (Full natural color in revealed zones, dim monochrome gray in Fog of War!)
+    // 1. Procedural Smooth Islands (Full natural color in revealed zones, translucent soft gray in Fog of War!)
     if (loc.u.uApplyFow) gl.uniform1f(loc.u.uApplyFow, 1.0);
     for (var ii = 0; ii < this.islandMeshes.length; ii++) {
       var im = this.islandMeshes[ii];
@@ -1309,32 +1439,42 @@
     }
     if (loc.u.uApplyFow) gl.uniform1f(loc.u.uApplyFow, 0.0);
 
-    // 2. Underwater Moored Sea Mines (-1.5 depth)
+    // 2. Underwater Moored Sea Mines (proportional scale)
     var mines = sanitizedState.mines || [];
+    var mineScale = Math.max(0.32, Math.min(1.6, dynScale * 0.42));
     for (var mi = 0; mi < mines.length; mi++) {
       var mn = mines[mi];
       if (BB.dist(cam.targetX, cam.targetZ, mn.x, mn.z) > cullRadius) continue;
       slotCounter++;
-      var mMat = M.mat4FromTransform(mn.x, subY + 0.65 + Math.sin(timeSec * 2.2 + mi) * 0.05, mn.z, timeSec * 0.4, 0, dynScale);
+      var mMat = M.mat4FromTransform(mn.x, subY + 0.35 + Math.sin(timeSec * 2.2 + mi) * 0.03, mn.z, timeSec * 0.4, 0, mineScale);
       var mFlag = mn.side === sanitizedState.viewerSide ? 0.50 : 0.74;
       this.drawMesh(gl, loc, this.sharedMeshes.mine, mMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, -1.0, mFlag);
     }
 
-    // 3. LKP Ghost Silhouettes
+    // 3. LKP Ghost Silhouettes (faction-aware GLB or scaled procedural fallback)
     var lkps = sanitizedState.lkps || [];
     for (var li = 0; li < lkps.length; li++) {
       var lkp = lkps[li];
-      var lParts = this.shipPartCache[lkp.classId];
+      var lFac = lkp.variantId && BB.getVariant(lkp.variantId) ? BB.getVariant(lkp.variantId).faction : 'CRN';
+      var lParts = this.factionModelCache[lFac + '_' + lkp.classId] || this.shipPartCache[lkp.classId];
       if (!lParts || BB.dist(cam.targetX, cam.targetZ, lkp.x, lkp.z) > cullRadius) continue;
       slotCounter++;
       var lObjId = ((slotCounter % 230) + 12) / 255.0;
-      var lMat = M.mat4FromTransform(lkp.x, 0.02, lkp.z, lkp.heading || 0, 0, dynScale);
+      var lScale = dynScale * (lParts.proceduralScale || 1.0);
+      var lMat = M.mat4FromTransform(lkp.x, 0.01, lkp.z, lkp.heading || 0, 0, lScale);
       for (var ls = 0; ls < lParts.sections.length; ls++) {
         this.drawMesh(gl, loc, lParts.sections[ls], lMat, viewMat, projMat, depthNear, depthSpan, lObjId, 0.06, 0.60);
       }
     }
 
-    // 4. Surviving Friendly & Visible Enemy Warships (Half-Submerged Surface vs -2.2 Subsurface Layer!)
+    // Helper: pick faction fighter mesh & exhaust anchors
+    function getFighterRig(fac) {
+      var fm = self.factionModelCache[fac + '_FIGHTER'];
+      if (fm && fm.meshItem && fm.meshItem.buf) return fm;
+      return { meshItem: self.sharedMeshes.aircraft, exhaustAnchors: self.fighterExhausts };
+    }
+
+    // 4. Surviving Friendly & Visible Enemy Warships (Articulated Faction GLBs + Realistic Scale + 2D Fire/Smoke!)
     var nowMs = performance.now();
     var busyCarrierIds = {};
     for (var bmi = 0; bmi < this.activeAirMissions.length; bmi++) {
@@ -1350,12 +1490,13 @@
     for (var si = 0; si < shipKeys.length; si++) {
       var s = sanitizedState.ships[shipKeys[si]];
       if (s.sunk) continue;
-      var parts = this.shipPartCache[s.classId];
+      var sFac = this.getShipFaction(s);
+      var parts = this.factionModelCache[sFac + '_' + s.classId] || this.shipPartCache[s.classId];
       if (!parts) continue;
       var vis = this.shipVisuals[s.id];
       var sx = vis ? vis.x : s.x;
       var sz = vis ? vis.z : s.z;
-      if (BB.dist(cam.targetX, cam.targetZ, sx, sz) > cullRadius + s.length) continue;
+      if (BB.dist(cam.targetX, cam.targetZ, sx, sz) > cullRadius + s.length * 2.0) continue;
 
       slotCounter++;
       var shipObjId = ((slotCounter % 230) + 12) / 255.0;
@@ -1363,17 +1504,19 @@
       var stYaw = vis ? vis.turretYaw : s.turretYaw;
       var srYaw = vis ? vis.radarYaw : s.radarYaw;
 
+      var shipRenderScale = dynScale * (parts.proceduralScale || 1.0);
       var baseDepth = vis && vis.depthY !== undefined ? vis.depthY : (s.submerged ? subY : (s.classId === 'SS' ? -0.02 : 0));
-      var bob = s.submerged ? (Math.sin(timeSec * 1.1 + sx) * 0.04) : (Math.sin(timeSec * 1.65 + sx * 0.14 + sz * 0.09) * 0.055);
+      var bob = s.submerged ? (Math.sin(timeSec * 1.1 + sx) * 0.015) : (Math.sin(timeSec * 1.65 + sx * 0.14 + sz * 0.09) * 0.02);
       var turnRoll = (vis && vis.turnBank) ? vis.turnBank : 0.0;
-      var roll = s.submerged ? 0.0 : (Math.sin(timeSec * 1.25 + sz * 0.18) * 0.038 + turnRoll);
-      var hullMat = M.mat4FromTransform(sx, baseDepth + bob, sz, syaw, roll, dynScale);
+      var roll = s.submerged ? 0.0 : (Math.sin(timeSec * 1.25 + sz * 0.18) * 0.032 + turnRoll);
+      var hullMat = M.mat4FromTransform(sx, baseDepth + bob, sz, syaw, roll, shipRenderScale);
       var isSel = (selId === s.id);
       var isEnemy = s.side !== sanitizedState.viewerSide;
       var baseColor = (s.classId === 'SS') ? 0.25 : 0.06;
 
       function secFlag(secIdx) {
-        if (s.submerged) return isEnemy ? 0.74 : 0.16;
+        // Both friendly (0.16) and detected enemy (0.21) submerged subs pass through the translucent water-veil shader!
+        if (s.submerged) return isEnemy ? 0.21 : 0.16;
         var sec = s.sections[secIdx];
         if (sec && sec.hp < sec.maxHp * 0.65) return 0.34;
         if (isEnemy) return 0.74;
@@ -1391,66 +1534,114 @@
         var relTurretYaw = BB.angleDiff(syaw, stYaw);
         for (var ti = 0; ti < parts.turrets.length; ti++) {
           var tr = parts.turrets[ti];
-          var tWorld = M.mat4Multiply(hullMat, M.mat4Multiply(M.mat4Translate(ident, tr.ox, tr.oy, tr.oz), M.mat4RotateY(relTurretYaw)));
-          this.drawMesh(gl, loc, tr.meshItem, tWorld, viewMat, projMat, depthNear, depthSpan, shipObjId, baseColor, secFlag(tr.secIdx));
+          var deltaYaw = BB.angleDiff(tr.restYaw || 0, relTurretYaw);
+          var tWorld = M.mat4Multiply(hullMat, M.mat4Multiply(M.mat4Translate(ident, tr.ox, tr.oy, tr.oz), M.mat4RotateY(deltaYaw)));
+          this.drawMesh(gl, loc, tr.meshItem, tWorld, viewMat, projMat, depthNear, depthSpan, shipObjId, baseColor, secFlag(Math.min(s.sections.length - 1, tr.secIdx || 0)));
         }
 
-        var rd = parts.radarDish;
-        var rWorld = M.mat4Multiply(hullMat, M.mat4Multiply(M.mat4Translate(ident, rd.ox, rd.oy, rd.oz), M.mat4RotateY(BB.angleDiff(syaw, srYaw))));
-        this.drawMesh(gl, loc, rd.meshItem, rWorld, viewMat, projMat, depthNear, depthSpan, shipObjId, baseColor, secFlag(rd.secIdx));
+        var radarList = parts.radars && parts.radars.length ? parts.radars : (parts.radarDish ? [parts.radarDish] : []);
+        for (var ri = 0; ri < radarList.length; ri++) {
+          var rd = radarList[ri];
+          var rWorld = M.mat4Multiply(hullMat, M.mat4Multiply(M.mat4Translate(ident, rd.ox, rd.oy, rd.oz), M.mat4RotateY(BB.angleDiff(syaw, srYaw))));
+          this.drawMesh(gl, loc, rd.meshItem, rWorld, viewMat, projMat, depthNear, depthSpan, shipObjId, baseColor, secFlag(Math.min(s.sections.length - 1, rd.secIdx || 0)));
+        }
 
-        // Idle Carrier Jets parked strictly off-runway on port apron; 100% hidden when flight ops are active!
-        if (s.classId === 'CV' && !busyCarrierIds[s.id] && this.sharedMeshes.aircraft && this.sharedMeshes.aircraft.buf) {
-          var parkedSpots = [
-            { x:  1.15, z: -0.34, yaw:  0.22 },
-            { x: -1.18, z: -0.34, yaw: -0.20 }
-          ];
-          for (var pki = 0; pki < parkedSpots.length; pki++) {
-            var sp = parkedSpots[pki];
-            var apMat = M.mat4Multiply(hullMat, M.mat4FromPosYawPitchRoll(sp.x, 0.45, sp.z, sp.yaw, 0, 0, 1.0));
-            this.drawMesh(gl, loc, this.sharedMeshes.aircraft, apMat, viewMat, projMat, depthNear, depthSpan, shipObjId, 0.82, isEnemy ? 0.74 : (isSel ? 0.94 : 0.70));
+        // Idle Carrier Jets parked strictly off-runway on flight deck apron; 100% hidden when flight ops are active!
+        if (s.classId === 'CV' && !busyCarrierIds[s.id]) {
+          var fRig = getFighterRig(sFac);
+          if (fRig && fRig.meshItem && fRig.meshItem.buf) {
+            var fd = parts.shipMeta && parts.shipMeta.flightDeck;
+            var deckY = fd ? fd.y : 0.16;
+            var parkedSpots;
+            if (fd) {
+              var deckLen = Math.max(0.4, fd.maxX - fd.minX);
+              var parkSide = fd.islandZ >= fd.centerZ ? -1 : 1;
+              var parkZ = fd.centerZ + parkSide * fd.width * 0.28;
+              parkedSpots = [
+                { x: fd.minX + deckLen * 0.22, z: parkZ, yaw: parkSide * -0.18 },
+                { x: fd.minX + deckLen * 0.42, z: parkZ, yaw: parkSide * -0.16 }
+              ];
+            } else {
+              parkedSpots = [
+                { x:  0.34, z: -0.12, yaw:  0.20 },
+                { x: -0.34, z: -0.12, yaw: -0.20 }
+              ];
+            }
+            for (var pki = 0; pki < parkedSpots.length; pki++) {
+              var sp = parkedSpots[pki];
+              var apMat = M.mat4Multiply(hullMat, M.mat4FromPosYawPitchRoll(sp.x, deckY, sp.z, sp.yaw, 0, 0, parts.isGlb ? 0.56 : 0.90));
+              this.drawMesh(gl, loc, fRig.meshItem, apMat, viewMat, projMat, depthNear, depthSpan, shipObjId, 0.82, isEnemy ? 0.74 : (isSel ? 0.94 : 0.70));
+            }
           }
         }
       }
 
+      // Realistic 2D Camera-Facing Billboard ASCII Fire & Rising Drifting Smoke on damaged ship compartments!
+      var cosS = Math.cos(syaw), sinS = Math.sin(syaw);
+      var hullH = (parts.bounds && parts.bounds.max) ? (parts.bounds.max[1] * 0.45) : 0.18;
       for (var sk = 0; sk < s.sections.length; sk++) {
         var sec = s.sections[sk];
         if (!sec || sec.hp >= sec.maxHp * 0.65 || s.submerged) continue;
-        var lx = parts.secCenters[sk] || 0;
-        var pScale = (sec.hp <= 0 ? 1.35 : 0.85) * (0.9 + 0.14 * Math.sin(timeSec * 8.0 + sk * 2.1));
-        var pOff = M.mat4Multiply(hullMat, M.mat4FromTransform(lx, 0.36, 0.0, timeSec * 1.4 + sk, 0, pScale));
-        this.drawMesh(gl, loc, this.sharedMeshes.plume, pOff, viewMat, projMat, depthNear, depthSpan, shipObjId, 0.88, 0.50);
+        var isCrit = sec.hp <= 0;
+        var lx = ((parts.secCenters && parts.secCenters[sk] !== undefined) ? parts.secCenters[sk] : 0) * shipRenderScale;
+        var bx = sx + cosS * lx;
+        var bz = sz + sinS * lx;
+        var baseY = baseDepth + bob + hullH * dynScale;
+        var fxScale = (isCrit ? 0.34 : 0.24) * Math.max(0.95, Math.min(2.8, dynScale * 0.85));
+
+        // 2-3 flickering 2D flame tongues facing the viewer
+        var fCount = isCrit ? 3 : 2;
+        for (var fi2 = 0; fi2 < fCount; fi2++) {
+          var flk = 0.82 + 0.32 * Math.sin(timeSec * (11.5 + fi2 * 3.1) + sk * 2.4 + fi2);
+          var fOffX = Math.sin(fi2 * 2.3 + sk) * fxScale * 0.32;
+          var fOffZ = Math.cos(fi2 * 1.9 + sk) * fxScale * 0.22;
+          var fMat = mat4Billboard(bx + fOffX, baseY, bz + fOffZ, fxScale * (0.72 + fi2 * 0.12), fxScale * flk * 1.15, viewMat);
+          this.drawMesh(gl, loc, this.sharedMeshes.fireSprite, fMat, viewMat, projMat, depthNear, depthSpan, shipObjId, 0.88, 0.50);
+        }
+
+        // 5 rising, expanding, wind-drifting 2D ASCII smoke puffs
+        var puffCount = isCrit ? 5 : 3;
+        for (var spIdx = 0; spIdx < puffCount; spIdx++) {
+          var phase = (timeSec * 0.42 + spIdx / puffCount + sk * 0.19) % 1.0;
+          var rise = phase * (isCrit ? 1.55 : 1.10) * Math.max(0.9, Math.min(2.6, dynScale * 0.85));
+          var windX = phase * 0.72 * Math.max(0.9, dynScale * 0.75) + Math.sin(timeSec * 1.2 + spIdx * 2.0) * 0.08;
+          var windZ = phase * 0.34 * Math.max(0.9, dynScale * 0.75);
+          var puffSz = fxScale * (0.58 + phase * 1.45);
+          var smMat = mat4Billboard(bx + windX, baseY + rise + 0.12 * fxScale, bz + windZ, puffSz * 1.18, puffSz * 0.92, viewMat);
+          this.drawMesh(gl, loc, this.sharedMeshes.smokeSprite, smMat, viewMat, projMat, depthNear, depthSpan, shipObjId, 0.79, 0.50);
+        }
       }
     }
 
-    // 5. Distinct Live 3D Projectiles (Shells, Cruise Missiles, Underwater Torpedoes, ASW Rockets)
+    // 5. Distinct Live 3D Projectiles (Realistic scale relative to ships!)
+    var projScaleBase = Math.max(0.75, Math.min(2.6, dynScale * 0.72));
     for (var pi = 0; pi < this.activeProjectiles.length; pi++) {
       var pj = this.activeProjectiles[pi];
       if (nowMs < pj.startTime) continue;
       var pose = evalProjectilePose(pj, nowMs);
-      if (pj.trail.length === 0 || BB.dist(pose.pos[0], pose.pos[2], pj.trail[pj.trail.length - 1][0], pj.trail[pj.trail.length - 1][2]) > 0.6) {
+      if (pj.trail.length === 0 || BB.dist(pose.pos[0], pose.pos[2], pj.trail[pj.trail.length - 1][0], pj.trail[pj.trail.length - 1][2]) > 0.45) {
         pj.trail.push(pose.pos.slice());
-        if (pj.trail.length > 18) pj.trail.shift();
+        if (pj.trail.length > 20) pj.trail.shift();
       }
       var meshItem = pj.kind === 'TORPEDO' ? this.sharedMeshes.torpedo :
         (pj.kind === 'SHELL' ? this.sharedMeshes.shell :
         (pj.kind === 'ROCKET' ? this.sharedMeshes.rocket : this.sharedMeshes.missile));
+      var baseKindScale = pj.kind === 'TORPEDO' ? 0.34 : (pj.kind === 'SHELL' ? 0.24 : (pj.kind === 'ROCKET' ? 0.28 : 0.36));
       slotCounter++;
-      var pMat = M.mat4FromPosYawPitchRoll(pose.pos[0], pose.pos[1], pose.pos[2], pose.yaw, pose.pitch, 0, Math.max(0.9, dynScale * 1.05));
+      var pMat = M.mat4FromPosYawPitchRoll(pose.pos[0], pose.pos[1], pose.pos[2], pose.yaw, pose.pitch, 0, baseKindScale * projScaleBase);
       var pBank = pj.kind === 'TORPEDO' ? 0.25 : 0.86;
-      this.drawMesh(gl, loc, meshItem, pMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, pBank, 0.94);
+      this.drawMesh(gl, loc, meshItem, pMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, pBank, pj.kind === 'TORPEDO' ? 0.16 : 0.94);
     }
 
-    // 6. Live Multi-Stage Carrier Air Wing Squadrons (Catapult Launch -> Dogfight -> Dive Bomb -> Clear-Runway RTB)
-    var self = this;
-    var jetScale = Math.max(0.85, dynScale);
-    var drawJetFlames = function (jetMat, seed, power) {
+    // 6. Live Multi-Stage Carrier Air Wing Squadrons (Faction Fighter GLBs + Clear-Runway Catapult & RTB)
+    var jetScale = Math.max(0.55, Math.min(2.8, dynScale * 0.62));
+    var drawJetFlames = function (jetMat, seed, power, exhausts) {
       if (!self.sharedMeshes.afterburner || !self.sharedMeshes.afterburner.buf || power <= 0.05) return;
-      for (var ei = 0; ei < self.fighterExhausts.length; ei++) {
-        var ez = self.fighterExhausts[ei];
+      var list = (exhausts && exhausts.length) ? exhausts : self.fighterExhausts;
+      for (var ei = 0; ei < list.length; ei++) {
+        var ez = list[ei];
         var flk = (0.85 + 0.30 * Math.sin(timeSec * 38.0 + seed * 2.3 + ei)) * power;
         var fMat = M.mat4Multiply(jetMat, M.mat4Translate(ident, ez.x, ez.y, ez.z));
-        // Scale flame length along -X cleanly without skewing nozzle attachment
         fMat[0] *= flk; fMat[1] *= flk; fMat[2] *= flk;
         self.drawMesh(gl, loc, self.sharedMeshes.afterburner, fMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.88, 1.0);
       }
@@ -1466,17 +1657,25 @@
         inTransitCapIds[am.capZoneId] = true;
       }
 
-      // Keep carrier deck updated if ship still alive
       var carShip = am.carrierId && sanitizedState.ships[am.carrierId];
       var carVis = carShip && this.shipVisuals[carShip.id];
+      var carFac = carShip ? this.getShipFaction(carShip) : (am.side === 'RED' ? 'CRN' : 'UFN');
+      var carParts = this.factionModelCache[carFac + '_CV'] || this.shipPartCache.CV;
+      var carFd = carParts && carParts.shipMeta && carParts.shipMeta.flightDeck;
+      var carFighter = getFighterRig(carFac);
+      var foeFighter = getFighterRig(carFac === 'UFN' ? 'CRN' : 'UFN');
+
       var curCx = carVis ? carVis.x : (carShip ? carShip.x : am.cx);
       var curCz = carVis ? carVis.z : (carShip ? carShip.z : am.cz);
       var curHeading = carVis ? carVis.yaw : (carShip ? carShip.heading : am.carrierHeading);
       var cosH = Math.cos(curHeading), sinH = Math.sin(curHeading);
       var aimAng = Math.atan2(am.tz - curCz, am.tx - curCx);
       var targetDist = Math.max(1.0, BB.dist(curCx, curCz, am.tx, am.tz));
-      var bowX = Math.min(2.15 * dynScale, targetDist * 0.45);
-      var climbDist = Math.min(3.2, Math.max(0.8, targetDist * 0.35));
+      var cvDeckY = (carFd ? carFd.y : 0.16) * dynScale;
+      var deckMinX = (carFd ? carFd.minX : -0.82) * dynScale;
+      var deckMaxX = (carFd ? carFd.maxX : 0.82) * dynScale;
+      var bowX = Math.min(deckMaxX, targetDist * 0.45);
+      var climbDist = Math.min(2.8, Math.max(0.7, targetDist * 0.35));
 
       for (var wIdx = 0; wIdx < 3; wIdx++) {
         var stagger = wIdx * 0.08;
@@ -1484,8 +1683,8 @@
         if (prog < stagger) continue;
         if (!am.isCap && prog > stagger + activeSpan) continue;
         var p = BB.clamp((prog - stagger) / activeSpan, 0, 1);
-        var x = curCx, y = 0.45, z = curCz, yaw = curHeading, pitch = 0, bank = 0, flamePow = 1.0;
-        var latOff = (wIdx - 1) * 1.4;
+        var x = curCx, y = cvDeckY, z = curCz, yaw = curHeading, pitch = 0, bank = 0, flamePow = 1.0;
+        var latOff = (wIdx - 1) * 1.1;
         var pxPerp = -Math.sin(aimAng), pzPerp = Math.cos(aimAng);
 
         if (am.isCap) {
@@ -1498,7 +1697,7 @@
             var hAng = ringAng + holdSec * 0.55;
             x = am.tx + Math.cos(hAng) * orbR0;
             z = am.tz + Math.sin(hAng) * orbR0;
-            y = 3.8 + wIdx * 0.15;
+            y = 3.2 + wIdx * 0.14;
             yaw = hAng + Math.PI * 0.5;
             bank = 0.32;
             flamePow = 0.85;
@@ -1506,21 +1705,21 @@
             var uCap = p / 0.24;
             if (uCap < 0.42) {
               var rollT = uCap / 0.42;
-              var deckX = -1.55 + rollT * (1.55 + bowX);
-              var deckZ = 0.02 * dynScale;
+              var deckX = deckMinX * 0.85 + rollT * (bowX - deckMinX * 0.85);
+              var deckZ = (carFd ? carFd.centerZ : 0.0) * dynScale;
               x = curCx + cosH * deckX - sinH * deckZ;
               z = curCz + sinH * deckX + cosH * deckZ;
-              y = 0.45 * dynScale + rollT * 0.02;
+              y = cvDeckY + rollT * 0.02;
               yaw = curHeading;
               pitch = rollT * 0.08;
               flamePow = 1.25;
             } else {
               var climbT = (uCap - 0.42) / 0.58;
               var distOut = bowX + climbT * climbDist;
-              var deckZ2 = 0.02 * dynScale * (1 - climbT);
+              var deckZ2 = (carFd ? carFd.centerZ : 0.0) * dynScale * (1 - climbT);
               x = curCx + cosH * distOut - sinH * deckZ2 + pxPerp * latOff * climbT;
               z = curCz + sinH * distOut + cosH * deckZ2 + pzPerp * latOff * climbT;
-              y = 0.47 * dynScale + climbT * 3.4;
+              y = cvDeckY + 0.02 + climbT * 3.1;
               yaw = curHeading + BB.angleDiff(curHeading, aimAng) * climbT;
               pitch = 0.42;
               bank = BB.clamp(BB.angleDiff(curHeading, aimAng) * 0.35, -0.45, 0.45) * (1 - climbT * 0.5);
@@ -1534,7 +1733,7 @@
             var destZ = am.tz + pzPerp * latOff + (ringZ - (am.tz + pzPerp * latOff)) * Math.max(0, (u2 - 0.65) / 0.35);
             x = startX + (destX - startX) * u2;
             z = startZ + (destZ - startZ) * u2;
-            y = 3.8 + Math.sin(u2 * Math.PI) * 0.4;
+            y = 3.2 + Math.sin(u2 * Math.PI) * 0.4;
             var entryYaw = ringAng + Math.PI * 0.5;
             yaw = u2 < 0.75 ? aimAng : (aimAng + BB.angleDiff(aimAng, entryYaw) * ((u2 - 0.75) / 0.25));
             bank = u2 < 0.75 ? ((wIdx - 1) * 0.14) : 0.32 * ((u2 - 0.75) / 0.25);
@@ -1545,11 +1744,11 @@
             var u0 = p / 0.18;
             if (u0 < 0.42) {
               var catT = u0 / 0.42;
-              var dX = -1.55 + catT * (1.55 + bowX);
-              var dZ = 0.02 * dynScale;
+              var dX = deckMinX * 0.85 + catT * (bowX - deckMinX * 0.85);
+              var dZ = (carFd ? carFd.centerZ : 0.0) * dynScale;
               x = curCx + cosH * dX - sinH * dZ;
               z = curCz + sinH * dX + cosH * dZ;
-              y = 0.45 * dynScale + catT * 0.02;
+              y = cvDeckY + catT * 0.02;
               yaw = curHeading;
               pitch = catT * 0.09;
               flamePow = 1.30;
@@ -1558,7 +1757,7 @@
               var launchDist = bowX + clT * climbDist;
               x = curCx + cosH * launchDist + pxPerp * latOff * clT;
               z = curCz + sinH * launchDist + pzPerp * latOff * clT;
-              y = 0.47 * dynScale + clT * 3.9;
+              y = cvDeckY + 0.02 + clT * 3.4;
               yaw = curHeading + BB.angleDiff(curHeading, aimAng) * clT;
               pitch = 0.46;
               bank = BB.clamp(BB.angleDiff(curHeading, aimAng) * 0.35, -0.45, 0.45) * (1 - clT * 0.5);
@@ -1570,128 +1769,134 @@
             var sZ = curCz + sinH * (bowX + climbDist) + pzPerp * latOff;
             x = sX + (am.tx + pxPerp * latOff - sX) * u1;
             z = sZ + (am.tz + pzPerp * latOff - sZ) * u1;
-            y = 4.3;
+            y = 3.6;
             yaw = aimAng;
             flamePow = 0.95;
           } else if (p < 0.68) {
             var u2b = (p - 0.38) / 0.30;
             var orbA = aimAng + u2b * Math.PI * 1.4 + wIdx * 2.1;
-            var orbR = Math.min(3.8, Math.max(1.4, targetDist * 0.45));
+            var orbR = Math.min(3.4, Math.max(1.2, targetDist * 0.45));
             x = am.tx + Math.cos(orbA) * orbR;
             z = am.tz + Math.sin(orbA) * orbR;
             yaw = orbA + Math.PI * 0.5;
             bank = 0.45;
             flamePow = 1.05;
-            // Dive bombing dip at u2b ~ 0.55..1.00
             if (u2b > 0.55) {
               var dive = Math.sin(((u2b - 0.55) / 0.45) * Math.PI);
-              y = 4.3 - dive * 2.1;
+              y = 3.6 - dive * 1.9;
               pitch = u2b < 0.78 ? -0.45 : 0.35;
               var bFrac = BB.clamp((u2b - 0.62) / 0.30, 0, 1);
               var bx = x + (am.tx - x) * bFrac;
               var bz = z + (am.tz - z) * bFrac;
-              var by = (4.3 - 1.2) * (1 - bFrac) + 0.2;
+              var by = (3.6 - 1.0) * (1 - bFrac) + 0.12;
               slotCounter++;
-              var bMat = M.mat4FromPosYawPitchRoll(bx, by, bz, yaw, -1.1, 0, Math.max(0.85, dynScale * 0.9));
+              var bMat = M.mat4FromPosYawPitchRoll(bx, by, bz, yaw, -1.1, 0, 0.22 * projScaleBase);
               this.drawMesh(gl, loc, this.sharedMeshes.bomb, bMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.88, 0.94);
             } else {
-              y = 4.3;
+              y = 3.6;
             }
 
             if (am.dogfight && wIdx < 2) {
               var eOrbA = -orbA + 1.2;
-              var ex = am.dogfight.capX + Math.cos(eOrbA) * 3.4;
-              var ez = am.dogfight.capZ + Math.sin(eOrbA) * 3.4;
+              var ex = am.dogfight.capX + Math.cos(eOrbA) * 3.0;
+              var ez = am.dogfight.capZ + Math.sin(eOrbA) * 3.0;
               slotCounter++;
-              var eMat = M.mat4FromPosYawPitchRoll(ex, 4.1, ez, eOrbA - Math.PI * 0.5, 0.1, -0.5, jetScale);
-              this.drawMesh(gl, loc, this.sharedMeshes.aircraft, eMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, 0.74);
-              drawJetFlames(eMat, wIdx + 7, 1.0);
+              var eMat = M.mat4FromPosYawPitchRoll(ex, 3.4, ez, eOrbA - Math.PI * 0.5, 0.1, -0.5, jetScale);
+              this.drawMesh(gl, loc, foeFighter.meshItem, eMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, 0.74);
+              drawJetFlames(eMat, wIdx + 7, 1.0, foeFighter.exhaustAnchors);
               if (Math.sin(timeSec * 18 + wIdx * 2.5) > 0.2) {
-                am.tracers.push({ p0: [x, y, z], p1: [ex, 4.1, ez], col: [1.0, 0.85, 0.35, 0.9] });
+                am.tracers.push({ p0: [x, y, z], p1: [ex, 3.4, ez], col: [1.0, 0.85, 0.35, 0.9] });
               }
             }
           } else {
             var u3 = (p - 0.68) / 0.32;
-            var sternX = curCx - cosH * 3.6;
-            var sternZ = curCz - sinH * 3.6;
+            var sternX = curCx - cosH * 2.4 * dynScale;
+            var sternZ = curCz - sinH * 2.4 * dynScale;
             if (u3 < 0.72) {
               var qApp = u3 / 0.72;
               var rtbAng = Math.atan2(sternZ - am.tz, sternX - am.tx);
-              var rtbOff = Math.sin(qApp * Math.PI) * 2.6;
+              var rtbOff = Math.sin(qApp * Math.PI) * 2.1;
               x = am.tx + (sternX - am.tx) * qApp + pxPerp * latOff * (1 - qApp) + sinH * rtbOff;
               z = am.tz + (sternZ - am.tz) * qApp + pzPerp * latOff * (1 - qApp) - cosH * rtbOff;
-              y = 4.3 * (1 - qApp) + (0.62 * dynScale) * qApp;
+              y = 3.6 * (1 - qApp) + (cvDeckY + 0.18) * qApp;
               yaw = qApp > 0.75 ? (rtbAng + BB.angleDiff(rtbAng, curHeading) * ((qApp - 0.75) / 0.25)) : rtbAng;
               pitch = -0.22 * (1 - qApp);
               flamePow = 0.65 * (1 - qApp * 0.4);
             } else {
               var qArr = (u3 - 0.72) / 0.28;
-              var landX = -2.1 + qArr * 2.0;
-              var landZ = 0.02 * dynScale;
-              x = curCx + cosH * landX * dynScale - sinH * landZ;
-              z = curCz + sinH * landX * dynScale + cosH * landZ;
-              y = (0.62 * (1 - qArr) + 0.45 * qArr) * dynScale;
+              var landX = deckMinX + qArr * (deckMaxX * 0.3 - deckMinX);
+              var landZ = (carFd ? carFd.centerZ : 0.0) * dynScale;
+              x = curCx + cosH * landX - sinH * landZ;
+              z = curCz + sinH * landX + cosH * landZ;
+              y = cvDeckY + 0.18 * (1 - qArr);
               yaw = curHeading;
               pitch = 0.06 * (1 - qArr);
-              flamePow = 0.0; // idle thrust for arrested deck trap
+              flamePow = 0.0;
             }
           }
         }
 
-        if (wIdx === 0 && y > 1.2) {
+        if (wIdx === 0 && y > 1.0) {
           liveAirCoords.push({ x: x, z: z, side: am.side || 'BLUE', radius: BB.AIR_VISION_RADIUS || 46 });
         }
 
         slotCounter++;
         var plMat = M.mat4FromPosYawPitchRoll(x, y, z, yaw, pitch, bank, jetScale);
-        this.drawMesh(gl, loc, this.sharedMeshes.aircraft, plMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, 0.94);
-        drawJetFlames(plMat, wIdx + ai * 3, flamePow);
+        this.drawMesh(gl, loc, carFighter.meshItem, plMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, 0.94);
+        drawJetFlames(plMat, wIdx + ai * 3, flamePow, carFighter.exhaustAnchors);
       }
     }
     this.inTransitCapIds = inTransitCapIds;
     this.liveAirCoords = liveAirCoords;
 
-    // 7. Continuous Circling Fighter CAP Patrols inside active CAP Zones (delayed cleanly until launched CAP jets finish flying out!)
+    // 7. Continuous Circling Fighter CAP Patrols inside active CAP Zones
     var capZones = sanitizedState.capZones || [];
     for (var czI = 0; czI < capZones.length; czI++) {
       var cap = capZones[czI];
       if (cap.arrived === false || (cap.id && inTransitCapIds[cap.id])) continue;
       if (BB.dist(cam.targetX, cam.targetZ, cap.x, cap.z) > cullRadius + cap.radius) continue;
       var capEnemy = cap.side !== sanitizedState.viewerSide;
+      var capRig = getFighterRig(cap.side === 'RED' ? 'CRN' : 'UFN');
       for (var cp = 0; cp < 3; cp++) {
         var cAng = timeSec * 0.55 + (cp / 3) * Math.PI * 2 + czI;
         var cR = Math.min(cap.radius * 0.58, 7.5);
         var cpx = cap.x + Math.cos(cAng) * cR;
         var cpz = cap.z + Math.sin(cAng) * cR;
         slotCounter++;
-        var capMat = M.mat4FromPosYawPitchRoll(cpx, 3.8 + cp * 0.15, cpz, cAng + Math.PI * 0.5, 0, 0.32, jetScale);
-        this.drawMesh(gl, loc, this.sharedMeshes.aircraft, capMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, capEnemy ? 0.74 : 0.94);
-        drawJetFlames(capMat, cp + czI * 5, 0.85);
+        var capMat = M.mat4FromPosYawPitchRoll(cpx, 3.2 + cp * 0.14, cpz, cAng + Math.PI * 0.5, 0, 0.32, jetScale);
+        this.drawMesh(gl, loc, capRig.meshItem, capMat, viewMat, projMat, depthNear, depthSpan, ((slotCounter % 230) + 12) / 255.0, 0.82, capEnemy ? 0.74 : 0.94);
+        drawJetFlames(capMat, cp + czI * 5, 0.85, capRig.exhaustAnchors);
       }
     }
 
-    // 7b. Dramatic 3D ASCII Impact Fireballs, Smoke Plumes & Water Splashes (strictly spawned on physical impact!)
+    // 7b. 2D Camera-Facing Billboard ASCII Impact Fireballs, Rising Smoke & Water Splashes
     for (var ib = 0; ib < this.impactBursts.length; ib++) {
       var bst = this.impactBursts[ib];
       var bAge = BB.clamp((nowMs - bst.startTime) / bst.durationMs, 0, 1);
-      if (BB.dist(cam.targetX, cam.targetZ, bst.x, bst.z) > cullRadius + 12) continue;
+      if (BB.dist(cam.targetX, cam.targetZ, bst.x, bst.z) > cullRadius + 16) continue;
       var isSplash = bst.kind === 'SPLASH';
       var isSink = bst.kind === 'SINK';
-      var riseY = (isSplash ? 0.9 : (isSink ? 4.2 : 2.8)) * Math.pow(bAge, 0.72);
+      var riseY = (isSplash ? 0.75 : (isSink ? 2.6 : 1.75)) * Math.pow(bAge, 0.72);
       var fadeEnv = Math.sin(bAge * Math.PI);
-      var bScale = (isSink ? 2.8 : (isSplash ? 1.45 : 2.1)) * Math.max(0.45, dynScale * 0.72) * (0.45 + fadeEnv * 0.85);
+      var bScale = (isSink ? 1.55 : (isSplash ? 0.72 : 1.05)) * Math.max(0.85, Math.min(2.6, dynScale * 0.78)) * (0.45 + fadeEnv * 0.85);
       slotCounter++;
       var idBurst = ((slotCounter % 230) + 12) / 255.0;
-      var coreBank = isSplash ? 0.06 : (bAge < 0.45 ? 0.88 : 0.34);
-      var bMat1 = M.mat4FromTransform(bst.x, 0.25 + riseY * 0.55, bst.z, timeSec * 1.8 + ib, 0, bScale);
-      this.drawMesh(gl, loc, this.sharedMeshes.plume, bMat1, viewMat, projMat, depthNear, depthSpan, idBurst, coreBank, isSplash ? 0.52 : 0.94);
-      if (!isSplash) {
-        var bMat2 = M.mat4FromTransform(bst.x + Math.sin(ib * 2.1) * 0.55, 0.65 + riseY, bst.z + Math.cos(ib * 1.7) * 0.55, -timeSec * 1.2 + ib, 0, bScale * 0.78);
-        this.drawMesh(gl, loc, this.sharedMeshes.plume, bMat2, viewMat, projMat, depthNear, depthSpan, idBurst, bAge < 0.30 ? 0.88 : 0.34, 0.50);
+      if (isSplash) {
+        var spMat = mat4Billboard(bst.x, 0.08 + riseY * 0.45, bst.z, bScale * 0.95, bScale * 1.15, viewMat);
+        this.drawMesh(gl, loc, this.sharedMeshes.smokeSprite, spMat, viewMat, projMat, depthNear, depthSpan, idBurst, 0.06, 0.52);
+      } else {
+        if (bAge < 0.62) {
+          var bfMat = mat4Billboard(bst.x, 0.08 + riseY * 0.30, bst.z, bScale * 0.95, bScale * 1.25 * (1.0 - bAge * 0.4), viewMat);
+          this.drawMesh(gl, loc, this.sharedMeshes.fireSprite, bfMat, viewMat, projMat, depthNear, depthSpan, idBurst, 0.88, 0.50);
+        }
+        var bsMat1 = mat4Billboard(bst.x + Math.sin(ib * 2.1) * 0.25, 0.22 + riseY * 0.78, bst.z + Math.cos(ib * 1.7) * 0.25, bScale * 1.12, bScale * 0.96, viewMat);
+        this.drawMesh(gl, loc, this.sharedMeshes.smokeSprite, bsMat1, viewMat, projMat, depthNear, depthSpan, idBurst, 0.79, 0.50);
+        var bsMat2 = mat4Billboard(bst.x + bAge * 0.65, 0.55 + riseY * 1.15, bst.z + bAge * 0.25, bScale * 1.40, bScale * 1.10, viewMat);
+        this.drawMesh(gl, loc, this.sharedMeshes.smokeSprite, bsMat2, viewMat, projMat, depthNear, depthSpan, idBurst, 0.79, 0.50);
       }
     }
 
-    // 8. Soft Anti-Occluding Ellipsoid Clouds (fade automatically around friendly ships & dim in FoW!)
+    // 8. Soft Anti-Occluding Ellipsoid Clouds (fade automatically around friendly ships & visible in translucent gray FoW!)
     if (this.showWeather) {
       if (loc.u.uIsCloudPass) gl.uniform1f(loc.u.uIsCloudPass, 1.0);
       if (loc.u.uApplyFow) gl.uniform1f(loc.u.uApplyFow, 1.0);
@@ -1876,10 +2081,10 @@
       if (s.sunk) continue;
       var vis = this.shipVisuals[s.id];
       var wx = vis ? vis.x : s.x, wz = vis ? vis.z : s.z;
-      var wy = (vis && vis.depthY !== undefined ? vis.depthY : (s.submerged ? (BB.SUBSURFACE_Y || -2.2) : 0)) + 0.30 * dynScale;
+      var wy = (vis && vis.depthY !== undefined ? vis.depthY : (s.submerged ? (BB.SUBSURFACE_Y || -0.85) : 0)) + 0.14 * dynScale;
       var pt = BB.Math3D.projectPoint([wx, wy, wz], this.lastVP, rect.width, rect.height);
       if (!pt) continue;
-      var hitPx = Math.max(22, (s.length * dynScale * 410) / Math.max(3.5, this.camera.distance));
+      var hitPx = Math.max(20, (s.length * dynScale * 440) / Math.max(1.1, this.camera.distance));
       var pd = Math.hypot(sxScreen - pt.x, syScreen - pt.y);
       if (pd < hitPx && pd < bestScore) { bestScore = pd; bestShip = s; }
     }

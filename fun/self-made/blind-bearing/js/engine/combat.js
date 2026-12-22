@@ -354,7 +354,7 @@
         BB.Sensors.emitIncomingMissileBearing(state, attacker, tx, tz);
       }
 
-      var hitRadius = (wpn && wpn.overIslands) ? 3.8 : 3.2;
+      var hitRadius = (wpn && wpn.overIslands) ? 2.8 : 2.4;
       var hits = [];
       var foeKeys = Object.keys(state.ships);
       for (var e = 0; e < foeKeys.length; e++) {
@@ -363,7 +363,7 @@
         if (target.submerged && (!wpn || !wpn.antiSub)) continue;
 
         var dt = BB.dist(target.x, target.z, tx, tz);
-        if (dt <= hitRadius + target.length * 0.45) {
+        if (dt <= hitRadius + target.length * 0.55) {
           var relX = (tx - target.x) * Math.cos(target.heading) + (tz - target.z) * Math.sin(target.heading);
           var fracFromBow = BB.clamp(0.5 - (relX / Math.max(1.0, target.length)), 0.0, 0.999);
           var secIdx = Math.floor(fracFromBow * target.sections.length);
@@ -373,6 +373,10 @@
           }
 
           var outcome = BB.Combat.applyHullDamage(target, secIdx, rawDmg, wpn ? wpn.splashFactor : 0.35);
+          if (outcome.damages && outcome.damages.length > 0 && !outcome.sunk && !target.submerged) {
+            target.fireRevealFor = target.fireRevealFor || {};
+            target.fireRevealFor[attackerSide] = state.turn + 1;
+          }
           hits.push({
             targetId: target.id,
             callsign: target.callsign,
@@ -419,6 +423,10 @@
             movingShip.z = mine.z;
             state.mines.splice(m, 1);
             var out = BB.Combat.applyHullDamage(movingShip, 0, mine.damage, mine.splashFactor);
+            if (!out.sunk && !movingShip.submerged) {
+              movingShip.fireRevealFor = movingShip.fireRevealFor || {};
+              movingShip.fireRevealFor[foeSide] = state.turn + 1;
+            }
             state.fxEvents.push({ kind: 'MINE_BLAST', x1: mine.x, z1: mine.z, x2: mine.x, z2: mine.z, bornAt: Date.now() });
             return {
               triggered: true,

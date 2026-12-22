@@ -141,7 +141,7 @@
         cam.goalPitch = null;
         cam.goalYaw = null;
         cam.yaw -= dx * 0.0075;
-        cam.pitch = BB.clamp(cam.pitch + dy * 0.0055, 0.20, 1.48);
+        cam.pitch = BB.clamp(cam.pitch + dy * 0.0055, 0.06, 1.48);
       } else if (self.draggingLeft && self.dragMoved > 6) {
         self.renderer.spin360ShipId = null;
         cam.goalX = null;
@@ -214,12 +214,12 @@
     if (this.keys['arrowup']) {
       this.renderer.spin360ShipId = null;
       cam.goalPitch = null;
-      cam.pitch = BB.clamp(cam.pitch - 1.05 * dt, 0.18, 1.48);
+      cam.pitch = BB.clamp(cam.pitch - 1.05 * dt, 0.06, 1.48);
     }
     if (this.keys['arrowdown']) {
       this.renderer.spin360ShipId = null;
       cam.goalPitch = null;
-      cam.pitch = BB.clamp(cam.pitch + 1.05 * dt, 0.18, 1.48);
+      cam.pitch = BB.clamp(cam.pitch + 1.05 * dt, 0.06, 1.48);
     }
 
     // Total War Style Screen-Edge Left / Right Camera Rotation (outside top bar)

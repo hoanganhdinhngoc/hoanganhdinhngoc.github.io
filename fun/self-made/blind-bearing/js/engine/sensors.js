@@ -211,6 +211,15 @@
         }
       }
 
+      // 1-Turn Tight Fire-Glow Reveal (ONLY the burning damaged enemy ship itself, NEVER neighboring ships!)
+      for (var ef = 0; ef < foes.length; ef++) {
+        var esf = foes[ef];
+        if (!esf || esf.sunk || esf.submerged || visShips[esf.id]) continue;
+        if (esf.fireRevealFor && esf.fireRevealFor[side] && state.turn <= esf.fireRevealFor[side]) {
+          visShips[esf.id] = 'FIRE_GLOW';
+        }
+      }
+
       // Update Last Known Position (LKP) Ghosts
       for (var e3 = 0; e3 < foes.length; e3++) {
         var foe = foes[e3];
@@ -389,9 +398,9 @@
       };
     },
 
-    // GPU Fog-of-War Mask Builder (150x150 RGBA texture across 300x300 km theater; R = 0 shrouded .. 255 illuminated)
+    // GPU Fog-of-War Mask Builder (200x200 RGBA texture across 300x300 km theater; R = 0 shrouded .. 255 illuminated)
     fillFogTexture: function (sanitizedState, liveAirPositions, shipVisuals, outRGBA, gridN) {
-      var N = gridN || 150;
+      var N = gridN || 200;
       var total = N * N;
       if (!outRGBA || outRGBA.length < total * 4) return outRGBA;
 
@@ -402,7 +411,7 @@
         return outRGBA;
       }
 
-      // Clear entire map to pitch-black Fog of War (R=0, A=255)
+      // Clear entire map to translucent gray Fog of War baseline (R=0, A=255)
       if (typeof Uint32Array !== 'undefined' && (outRGBA.byteOffset % 4) === 0 && outRGBA.length >= total * 4) {
         new Uint32Array(outRGBA.buffer, outRGBA.byteOffset, total).fill(0xFF000000);
       } else {
@@ -610,6 +619,21 @@
           paintUnobstructedCircle(airP.x, airP.z, airP.radius || BB.AIR_VISION_RADIUS || 46);
         }
       }
+
+      // 4. 1-Turn Tight Fire-Glow Reveal around burning damaged enemy ships (hugging ONLY that hull!)
+      var prevFeather = featherKm;
+      featherKm = 1.1;
+      for (var fi = 0; fi < shipKeys.length; fi++) {
+        var fs = sanitizedState.ships[shipKeys[fi]];
+        if (!fs || fs.sunk || fs.submerged || fs.side === viewerSide) continue;
+        if (fs.fireRevealFor && fs.fireRevealFor[viewerSide] && sanitizedState.turn <= fs.fireRevealFor[viewerSide]) {
+          var fvis = shipVisuals && shipVisuals[fs.id];
+          var fx = fvis ? fvis.x : fs.x;
+          var fz = fvis ? fvis.z : fs.z;
+          paintUnobstructedCircle(fx, fz, Math.max(2.0, (fs.length || 1.2) * 1.45));
+        }
+      }
+      featherKm = prevFeather;
 
       return outRGBA;
     }

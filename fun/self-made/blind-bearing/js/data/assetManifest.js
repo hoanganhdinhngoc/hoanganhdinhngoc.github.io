@@ -39,8 +39,24 @@
       }
     },
     models: {
+      units: {
+        UFN_BB: './3D%20models/UFN-battleship.glb',
+        CRN_BB: './3D%20models/CRN-battleship.glb',
+        UFN_CV: './3D%20models/UFN-aircraft-carrier.glb',
+        CRN_CV: './3D%20models/CRN-aircraft-carrier.glb',
+        UFN_CA: './3D%20models/UFN-cruiser.glb',
+        CRN_CA: './3D%20models/CRN-cruiser.glb',
+        UFN_DD: './3D%20models/UFN-destroyer.glb',
+        CRN_DD: './3D%20models/CRN-destroyer.glb',
+        UFN_FSG: null,
+        CRN_FSG: null,
+        UFN_SS: './3D%20models/UFN-submarine.glb',
+        CRN_SS: './3D%20models/CRN-submarine.glb',
+        UFN_FIGHTER: './3D%20models/UFN-fighter.glb',
+        CRN_FIGHTER: './3D%20models/CRN-fighter.glb'
+      },
       ships: {
-        CV: null,     // e.g. './assets/models/ships/cv.glb'
+        CV: null,
         BB: null,
         CA: null,
         DD: null,
@@ -48,8 +64,8 @@
         SS: null
       },
       aircraft: {
-        CARRIER_PLANE: './assets/models/aircraft/fighter.glb',
-        CARRIER_FIGHTER: './assets/models/aircraft/fighter.glb'
+        CARRIER_PLANE: './3D%20models/UFN-fighter.glb',
+        CARRIER_FIGHTER: './3D%20models/UFN-fighter.glb'
       },
       missiles: {
         CRUISE_MISSILE: null,
@@ -59,6 +75,9 @@
       },
       props: {}
     },
+    aircraftTypes: [
+      { id: 'FIGHTER', nameKey: 'aircraft_fighter' }
+    ],
     images: {
       factions: {
         UFN: './assets/images/factions/ufn-logo.png',
@@ -79,5 +98,41 @@
         SSGN_MISSILE: null
       }
     }
+  };
+
+  // Data-driven override slot enumeration: stays synced whenever factions, ship classes, or aircraft types change
+  BB.getModelOverrideSlots = function () {
+    var slots = [];
+    var factions = BB.FACTION_ORDER || ['UFN', 'CRN'];
+    var classes = BB.CLASS_ORDER || ['BB', 'CV', 'CA', 'DD', 'FSG', 'SS'];
+    for (var c = 0; c < classes.length; c++) {
+      var cid = classes[c];
+      var cDef = BB.CLASSES && BB.CLASSES[cid];
+      for (var f = 0; f < factions.length; f++) {
+        var fid = factions[f];
+        slots.push({
+          key: fid + '_' + cid,
+          faction: fid,
+          classId: cid,
+          kind: 'SHIP',
+          nameKey: cDef ? cDef.nameKey : ('class_' + cid.toLowerCase())
+        });
+      }
+    }
+    var airTypes = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.aircraftTypes) || [];
+    for (var a = 0; a < airTypes.length; a++) {
+      var at = airTypes[a];
+      for (var f2 = 0; f2 < factions.length; f2++) {
+        var fid2 = factions[f2];
+        slots.push({
+          key: fid2 + '_' + at.id,
+          faction: fid2,
+          aircraftId: at.id,
+          kind: 'AIRCRAFT',
+          nameKey: at.nameKey
+        });
+      }
+    }
+    return slots;
   };
 })(window.BB = window.BB || {});

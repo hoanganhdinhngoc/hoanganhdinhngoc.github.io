@@ -131,6 +131,7 @@
       s.hasMoved = false;
       s.hasScanned = false;
       s.hasFired = false;
+      s.radarActive = false;
       s.sonarActiveThisTurn = false;
       if (s.weaponStates) {
         var wKeys = Object.keys(s.weaponStates);

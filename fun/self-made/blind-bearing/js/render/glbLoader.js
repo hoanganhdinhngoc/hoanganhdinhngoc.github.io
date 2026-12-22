@@ -240,13 +240,50 @@
         throw new Error('GLB missing meshes or BIN chunk');
       }
 
-      var rawTris = [];
+      var rawNodes = [];
+      var allRawTris = [];
       var minX = Infinity, minY = Infinity, minZ = Infinity;
       var maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
-      function appendMesh(mesh, worldMat) {
+      function classifyNodeRole(name, isAircraft) {
+        if (isAircraft) return 'HULL';
+        var n = String(name || '').toLowerCase();
+        if (/radar|dish|mast|antenna|scanner|array/.test(n)) return 'RADAR';
+        if (/turret|cannon|gun|battery|ciws/.test(n)) return 'TURRET';
+        return 'HULL';
+      }
+
+      function materialStyleFromGLTF(prim, fallbackBank, fallbackAccent) {
+        var bank = fallbackBank;
+        var accent = fallbackAccent;
+        if (prim.material !== undefined && jsonChunk.materials && jsonChunk.materials[prim.material]) {
+          var mat = jsonChunk.materials[prim.material];
+          var pbr = mat.pbrMetallicRoughness || {};
+          var bc = pbr.baseColorFactor;
+          if (bc && bc.length >= 3) {
+            var r = bc[0], g = bc[1], b = bc[2];
+            var lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            accent = Math.max(0.60, Math.min(1.0, 0.62 + lum * 0.38));
+            if (r > b * 1.25 && r > 0.24) bank = 0.58;
+            else if (lum > 0.72) bank = 0.06;
+            else if (lum < 0.22) bank = 0.22;
+          }
+          if (mat.emissiveFactor && (mat.emissiveFactor[0] + mat.emissiveFactor[1] + mat.emissiveFactor[2]) > 0.4) {
+            bank = 0.85;
+            accent = 1.0;
+          }
+        }
+        return { bank: bank, accent: accent };
+      }
+
+      var defaultBank = (opts && opts.matBank !== undefined) ? opts.matBank : 0.14;
+      var defaultAccent = (opts && opts.accent !== undefined) ? opts.accent : 0.92;
+      var isAircraftOpt = !!(opts && opts.isAircraft);
+
+      function extractMeshTris(mesh, worldMat) {
         var prims = mesh.primitives || [];
         var flipWinding = matUpperDet(worldMat) < 0;
+        var nodeTris = [];
         for (var p = 0; p < prims.length; p++) {
           var prim = prims[p];
           var mode = (prim.mode !== undefined) ? prim.mode : 4;
@@ -258,6 +295,7 @@
           var normIdx = prim.attributes && prim.attributes.NORMAL;
           var normAcc = (normIdx !== undefined) ? readAccessor(jsonChunk, binChunk, normIdx) : null;
           var idxAcc = (prim.indices !== undefined) ? readAccessor(jsonChunk, binChunk, prim.indices) : null;
+          var mStyle = materialStyleFromGLTF(prim, defaultBank, defaultAccent);
 
           var rawIdx = [];
           if (idxAcc) {
@@ -293,7 +331,9 @@
             var n1 = nData ? xformNorm(worldMat, [nData[i1 * 3], nData[i1 * 3 + 1], nData[i1 * 3 + 2]]) : null;
             var n2 = nData ? xformNorm(worldMat, [nData[i2 * 3], nData[i2 * 3 + 1], nData[i2 * 3 + 2]]) : null;
 
-            rawTris.push({ p0: p0, p1: p1, p2: p2, n0: n0, n1: n1, n2: n2 });
+            var triObj = { p0: p0, p1: p1, p2: p2, n0: n0, n1: n1, n2: n2, bank: mStyle.bank, accent: mStyle.accent };
+            nodeTris.push(triObj);
+            allRawTris.push(triObj);
             var pts = [p0, p1, p2];
             for (var q = 0; q < 3; q++) {
               if (pts[q][0] < minX) minX = pts[q][0];
@@ -305,6 +345,7 @@
             }
           }
         }
+        return nodeTris;
       }
 
       var nodes = jsonChunk.nodes || [];
@@ -321,7 +362,20 @@
             ? node.matrix
             : mat4FromTRS(node.translation, node.rotation, node.scale);
           var world = mat4Mul(parentMat, local);
-          if (node.mesh !== undefined && meshes[node.mesh]) appendMesh(meshes[node.mesh], world);
+          if (node.mesh !== undefined && meshes[node.mesh]) {
+            var nTris = extractMeshTris(meshes[node.mesh], world);
+            if (nTris.length) {
+              var nName = node.name || meshes[node.mesh].name || ('Part_' + rawNodes.length);
+              rawNodes.push({
+                name: nName,
+                role: classifyNodeRole(nName, isAircraftOpt),
+                tris: nTris,
+                worldOrigin: xformPoint(world, [0, 0, 0]),
+                hasNodeOrigin: !!(node.translation || node.matrix || (node.extras && Array.isArray(node.extras.bbPivot))),
+                extras: node.extras || null
+              });
+            }
+          }
           var kids = node.children || [];
           for (var c = 0; c < kids.length; c++) traverse(kids[c], world);
         };
@@ -338,30 +392,42 @@
         for (var ri = 0; ri < rootList.length; ri++) traverse(rootList[ri], mat4Identity());
       } else {
         var ident = mat4Identity();
-        for (var mi = 0; mi < meshes.length; mi++) appendMesh(meshes[mi], ident);
+        for (var mi = 0; mi < meshes.length; mi++) {
+          var mTris = extractMeshTris(meshes[mi], ident);
+          if (mTris.length) {
+            var mName = meshes[mi].name || ('Mesh_' + mi);
+            rawNodes.push({
+              name: mName,
+              role: classifyNodeRole(mName, isAircraftOpt),
+              tris: mTris,
+              worldOrigin: [0, 0, 0],
+              hasNodeOrigin: false,
+              extras: null
+            });
+          }
+        }
       }
 
-      if (rawTris.length === 0) throw new Error('GLB contained no triangle primitives');
+      if (allRawTris.length === 0) throw new Error('GLB contained no triangle primitives');
 
       var dx = maxX - minX, dy = maxY - minY, dz = maxZ - minZ;
       var targetSize = (opts && opts.targetSize) || 2.4;
-      var matBank = (opts && opts.matBank !== undefined) ? opts.matBank : 0.15;
-      var accent = (opts && opts.accent !== undefined) ? opts.accent : 0.85;
       var useXZSpan = !!(opts && (opts.isAircraft || opts.normalizeXZ));
       var maxSpan = useXZSpan ? Math.max(dx, dz, 1e-5) : Math.max(dx, dy, dz, 1e-5);
       var scale = targetSize / maxSpan;
       var cx = (minX + maxX) * 0.5;
       var cz = (minZ + maxZ) * 0.5;
+      var baseY = (opts && opts.centerY) ? ((minY + maxY) * 0.5) : minY;
 
       var autoAlignYaw = 0;
-      if (opts && opts.isAircraft) autoAlignYaw = estimateAircraftAlignYaw(rawTris);
-      else if (opts && opts.autoAlignForwardX && dz > dx * 1.15) autoAlignYaw = estimateBowSignAfterRotY90(rawTris);
+      if (opts && opts.isAircraft) autoAlignYaw = estimateAircraftAlignYaw(allRawTris);
+      else if (opts && opts.autoAlignForwardX && dz > dx * 1.15) autoAlignYaw = estimateBowSignAfterRotY90(allRawTris);
 
       var alignCos = Math.cos(-autoAlignYaw), alignSin = Math.sin(-autoAlignYaw);
 
       function toNormPt(p) {
         var rx = (p[0] - cx) * scale;
-        var ry = (p[1] - minY) * scale;
+        var ry = (p[1] - baseY) * scale;
         var rz = (p[2] - cz) * scale;
         if (autoAlignYaw !== 0) {
           var tx = rx * alignCos + rz * alignSin;
@@ -376,44 +442,169 @@
         return [n[0] * alignCos + n[2] * alignSin, n[1], -n[0] * alignSin + n[2] * alignCos];
       }
 
-      var triCount = rawTris.length;
-      var out = new Float32Array(triCount * 3 * 8);
+      function packTrisToFloat32(tris, originOffset) {
+        var ox = originOffset ? originOffset[0] : 0;
+        var oy = originOffset ? originOffset[1] : 0;
+        var oz = originOffset ? originOffset[2] : 0;
+        var arr = new Float32Array(tris.length * 3 * 8);
+        for (var ti = 0; ti < tris.length; ti++) {
+          var tr = tris[ti];
+          var b0 = toNormPt(tr.p0), b1 = toNormPt(tr.p1), b2 = toNormPt(tr.p2);
+          var ux = b1[0] - b0[0], uy = b1[1] - b0[1], uz = b1[2] - b0[2];
+          var vx = b2[0] - b0[0], vy = b2[1] - b0[1], vz = b2[2] - b0[2];
+          var fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+          var nlen = Math.hypot(fx, fy, fz) || 1;
+          fx /= nlen; fy /= nlen; fz /= nlen;
+          var sn0 = tr.n0 ? rotNormVec(tr.n0) : [fx, fy, fz];
+          var sn1 = tr.n1 ? rotNormVec(tr.n1) : [fx, fy, fz];
+          var sn2 = tr.n2 ? rotNormVec(tr.n2) : [fx, fy, fz];
+          var triPts = [b0, b1, b2];
+          var triNorms = [sn0, sn1, sn2];
+          for (var v = 0; v < 3; v++) {
+            var pt = triPts[v], nm = triNorms[v];
+            var base = (ti * 3 + v) * 8;
+            arr[base]     = pt[0] - ox; arr[base + 1] = pt[1] - oy; arr[base + 2] = pt[2] - oz;
+            arr[base + 3] = nm[0];      arr[base + 4] = nm[1];      arr[base + 5] = nm[2];
+            arr[base + 6] = tr.bank;    arr[base + 7] = tr.accent;
+          }
+        }
+        return arr;
+      }
+
+      // Compute normalized bounds across all triangles
       var nMinX = Infinity, nMinY = Infinity, nMinZ = Infinity;
       var nMaxX = -Infinity, nMaxY = -Infinity, nMaxZ = -Infinity;
+      var out = packTrisToFloat32(allRawTris, null);
+      for (var bi = 0; bi + 7 < out.length; bi += 8) {
+        var px = out[bi], py = out[bi + 1], pz = out[bi + 2];
+        if (px < nMinX) nMinX = px; if (py < nMinY) nMinY = py; if (pz < nMinZ) nMinZ = pz;
+        if (px > nMaxX) nMaxX = px; if (py > nMaxY) nMaxY = py; if (pz > nMaxZ) nMaxZ = pz;
+      }
+      var nSpanX = Math.max(1e-4, nMaxX - nMinX);
 
-      for (var ti = 0; ti < triCount; ti++) {
-        var tr = rawTris[ti];
-        var b0 = toNormPt(tr.p0), b1 = toNormPt(tr.p1), b2 = toNormPt(tr.p2);
-        var ux = b1[0] - b0[0], uy = b1[1] - b0[1], uz = b1[2] - b0[2];
-        var vx = b2[0] - b0[0], vy = b2[1] - b0[1], vz = b2[2] - b0[2];
-        var fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
-        var nlen = Math.hypot(fx, fy, fz) || 1;
-        fx /= nlen; fy /= nlen; fz /= nlen;
+      // Separate articulated HULL, TURRET, and RADAR nodes preserving exact local pivots & restYaw
+      var hullTris = [];
+      var turrets = [];
+      var radars = [];
+      var secCount = (opts && opts.sectionCount > 1) ? Math.floor(opts.sectionCount) : 1;
+      var secBuckets = [];
+      for (var sb = 0; sb < secCount; sb++) secBuckets.push([]);
 
-        var sn0 = tr.n0 ? rotNormVec(tr.n0) : [fx, fy, fz];
-        var sn1 = tr.n1 ? rotNormVec(tr.n1) : [fx, fy, fz];
-        var sn2 = tr.n2 ? rotNormVec(tr.n2) : [fx, fy, fz];
-
-        var triPts = [b0, b1, b2];
-        var triNorms = [sn0, sn1, sn2];
-        for (var v = 0; v < 3; v++) {
-          var pt = triPts[v], nm = triNorms[v];
-          if (pt[0] < nMinX) nMinX = pt[0]; if (pt[1] < nMinY) nMinY = pt[1]; if (pt[2] < nMinZ) nMinZ = pt[2];
-          if (pt[0] > nMaxX) nMaxX = pt[0]; if (pt[1] > nMaxY) nMaxY = pt[1]; if (pt[2] > nMaxZ) nMaxZ = pt[2];
-          var base = (ti * 3 + v) * 8;
-          out[base]     = pt[0]; out[base + 1] = pt[1]; out[base + 2] = pt[2];
-          out[base + 3] = nm[0]; out[base + 4] = nm[1]; out[base + 5] = nm[2];
-          out[base + 6] = matBank; out[base + 7] = accent;
+      for (var rn = 0; rn < rawNodes.length; rn++) {
+        var nd = rawNodes[rn];
+        if (nd.role === 'TURRET' || nd.role === 'RADAR') {
+          var pivRaw;
+          if (nd.extras && Array.isArray(nd.extras.bbPivot) && nd.extras.bbPivot.length === 3) {
+            pivRaw = nd.extras.bbPivot;
+          } else if (nd.hasNodeOrigin) {
+            pivRaw = nd.worldOrigin;
+          } else {
+            var pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMinZ = Infinity, pMaxZ = -Infinity;
+            for (var kt = 0; kt < nd.tris.length; kt++) {
+              var kPts = [nd.tris[kt].p0, nd.tris[kt].p1, nd.tris[kt].p2];
+              for (var kp = 0; kp < 3; kp++) {
+                if (kPts[kp][0] < pMinX) pMinX = kPts[kp][0];
+                if (kPts[kp][0] > pMaxX) pMaxX = kPts[kp][0];
+                if (kPts[kp][1] < pMinY) pMinY = kPts[kp][1];
+                if (kPts[kp][2] < pMinZ) pMinZ = kPts[kp][2];
+                if (kPts[kp][2] > pMaxZ) pMaxZ = kPts[kp][2];
+              }
+            }
+            pivRaw = [(pMinX + pMaxX) * 0.5, pMinY, (pMinZ + pMaxZ) * 0.5];
+          }
+          var pivNorm = toNormPt(pivRaw);
+          var fracBow = Math.max(0, Math.min(0.999, (nMaxX - pivNorm[0]) / nSpanX));
+          var pSecIdx = Math.floor(fracBow * secCount);
+          var partVerts = packTrisToFloat32(nd.tris, pivNorm);
+          if (nd.role === 'TURRET') {
+            turrets.push({
+              name: nd.name,
+              vertices: partVerts,
+              pivot: pivNorm,
+              restYaw: (nd.extras && typeof nd.extras.bbRestYaw === 'number') ? nd.extras.bbRestYaw : 0,
+              barrels: (nd.extras && nd.extras.bbBarrels) || 1,
+              secIdx: pSecIdx
+            });
+          } else {
+            radars.push({
+              name: nd.name,
+              vertices: partVerts,
+              pivot: pivNorm,
+              secIdx: pSecIdx
+            });
+          }
+        } else {
+          for (var ht = 0; ht < nd.tris.length; ht++) {
+            var htr = nd.tris[ht];
+            hullTris.push(htr);
+            var cRaw = [
+              (htr.p0[0] + htr.p1[0] + htr.p2[0]) / 3,
+              (htr.p0[1] + htr.p1[1] + htr.p2[1]) / 3,
+              (htr.p0[2] + htr.p1[2] + htr.p2[2]) / 3
+            ];
+            var cNorm = toNormPt(cRaw);
+            var hFrac = Math.max(0, Math.min(0.999, (nMaxX - cNorm[0]) / nSpanX));
+            secBuckets[Math.floor(hFrac * secCount)].push(htr);
+          }
         }
       }
 
-      var exhaustAnchors = (opts && opts.isAircraft)
-        ? computeFighterExhaustAnchors(out, nMinX, nMaxX, nMinY, nMaxY, nMinZ, nMaxZ)
-        : [];
+      var hullVertices = hullTris.length ? packTrisToFloat32(hullTris, null) : out;
+      var sectionVertices = secBuckets.map(function (b) {
+        return b.length ? packTrisToFloat32(b, null) : new Float32Array(0);
+      });
+
+      // Normalize optional gltf.extras.bbShipMeta into model space
+      var rawMeta = (jsonChunk.extras && jsonChunk.extras.bbShipMeta) || null;
+      var shipMeta = null;
+      if (rawMeta) {
+        shipMeta = {};
+        if (rawMeta.flightDeck) {
+          var fd = rawMeta.flightDeck;
+          var fdMin = toNormPt([fd.minX, fd.y, fd.centerZ]);
+          var fdMax = toNormPt([fd.maxX, fd.y, fd.centerZ]);
+          shipMeta.flightDeck = {
+            minX: Math.min(fdMin[0], fdMax[0]),
+            maxX: Math.max(fdMin[0], fdMax[0]),
+            y: fdMin[1],
+            centerZ: fdMin[2],
+            width: Math.abs((fd.width || 0.3) * scale),
+            islandZ: toNormPt([0, fd.y, fd.islandZ || 0.16])[2]
+          };
+        }
+        if (rawMeta.carrierFighterRatio) shipMeta.carrierFighterRatio = rawMeta.carrierFighterRatio;
+        if (Array.isArray(rawMeta.exhaustAnchors)) {
+          shipMeta.exhaustAnchors = rawMeta.exhaustAnchors.map(function (ea) {
+            var ep = toNormPt([ea.x, ea.y, ea.z]);
+            return { x: ep[0], y: ep[1], z: ep[2] };
+          });
+        }
+        if (Array.isArray(rawMeta.missileAnchors)) {
+          shipMeta.missileAnchors = rawMeta.missileAnchors.map(function (ma) {
+            var mp = toNormPt([ma.x, ma.y, ma.z]);
+            return { x: mp[0], y: mp[1], z: mp[2] };
+          });
+        }
+        if (Array.isArray(rawMeta.torpedoAnchors)) {
+          shipMeta.torpedoAnchors = rawMeta.torpedoAnchors.map(function (ta) {
+            var tp = toNormPt([ta.x, ta.y, ta.z]);
+            return { x: tp[0], y: tp[1], z: tp[2], dir: ta.dir || 0 };
+          });
+        }
+      }
+
+      var exhaustAnchors = (shipMeta && shipMeta.exhaustAnchors && shipMeta.exhaustAnchors.length)
+        ? shipMeta.exhaustAnchors
+        : ((opts && opts.isAircraft) ? computeFighterExhaustAnchors(out, nMinX, nMaxX, nMinY, nMaxY, nMinZ, nMaxZ) : []);
 
       return {
         vertices: out,
-        triangleCount: triCount,
+        hullVertices: hullVertices,
+        sectionVertices: sectionVertices,
+        turrets: turrets,
+        radars: radars,
+        shipMeta: shipMeta,
+        triangleCount: allRawTris.length,
         bounds: { min: [nMinX, nMinY, nMinZ], max: [nMaxX, nMaxY, nMaxZ] },
         autoAlignYaw: autoAlignYaw,
         exhaustAnchors: exhaustAnchors

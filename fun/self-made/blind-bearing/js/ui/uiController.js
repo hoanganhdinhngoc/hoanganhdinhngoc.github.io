@@ -36,6 +36,7 @@
     this.onlineCopied = false;
     this.lastAirSpotMs = 0;
     this.logOpen = false;
+    this.fleetPanelCollapsed = false;
     this.wireLogs = [];
     this.pendingImpacts = [];
     this.playbackHpMasks = null;
@@ -65,6 +66,7 @@
       btnMenu: document.getElementById('btn-menu'),
       btnEndTurn: document.getElementById('btn-end-turn'),
       fleetPanel: document.getElementById('fleet-status-panel'),
+      btnFspCollapse: document.getElementById('btn-fsp-collapse'),
       fspLogo: document.getElementById('fsp-faction-logo'),
       fspTitle: document.getElementById('fsp-title'),
       fspAliveCount: document.getElementById('fsp-alive-count'),
@@ -97,6 +99,19 @@
 
   BB.UIController.prototype.bindEvents = function () {
     var self = this;
+    if (this.dom.btnFspCollapse) {
+      this.dom.btnFspCollapse.addEventListener('mousedown', function (e) {
+        e.stopPropagation();
+      });
+      this.dom.btnFspCollapse.addEventListener('click', function (e) {
+        e.stopPropagation();
+        BB.Audio.playClick();
+        self.fleetPanelCollapsed = !self.fleetPanelCollapsed;
+        if (self.dom.fleetPanel) self.dom.fleetPanel.classList.toggle('collapsed', self.fleetPanelCollapsed);
+        document.body.classList.toggle('fsp-collapsed', self.fleetPanelCollapsed);
+        self.dom.btnFspCollapse.setAttribute('aria-expanded', String(!self.fleetPanelCollapsed));
+      });
+    }
     this.dom.btnMenu.addEventListener('click', function () { self.openMenu(self.menuTab); });
     this.dom.btnMenuClose.addEventListener('click', function () { self.closeMenu(); });
     this.dom.menuBackdrop.addEventListener('click', function (e) {
@@ -291,7 +306,8 @@
       previewClamped: this.previewClamped,
       previewRawTarget: this.previewRawTarget,
       activeRadarCone: this.activeRadarCone,
-      fleetPanelVisible: this.state && (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') && !this.state.handoffPending
+      fleetPanelVisible: this.state && (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') && !this.state.handoffPending,
+      fleetPanelCollapsed: !!this.fleetPanelCollapsed
     };
   };
 
@@ -888,6 +904,9 @@
     document.getElementById('btn-dossier-add').addEventListener('click', function () {
       if (BB.BattleState.addToDraft(self.state, activeSide, v.id)) {
         BB.Audio.playSelect();
+        if (self.state.mode === 'ONLINE' && BB.OnlineClient && BB.OnlineClient.sendDraftUpdate) {
+          BB.OnlineClient.sendDraftUpdate(self.state.drafts[activeSide].slice());
+        }
         self.closeUnitDossier();
         self.renderFleetBuilder();
       }
@@ -948,11 +967,18 @@
     var body = this.dom.menuBody;
 
     if (this.menuTab === 'GRAPHICS') {
+      var slots = BB.getModelOverrideSlots ? BB.getModelOverrideSlots() : [];
+      var unitManifest = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.models && BB.ASSET_MANIFEST.models.units) || {};
+      var totalWithFiles = 0;
       var clsOpts = '';
-      for (var c = 0; c < BB.CLASS_ORDER.length; c++) {
-        var cid = BB.CLASS_ORDER[c];
-        clsOpts += '<option value="' + cid + '">' + BB.i18n.t(BB.CLASSES[cid].nameKey) + '</option>';
+      for (var c = 0; c < slots.length; c++) {
+        var slot = slots[c];
+        if (unitManifest[slot.key]) totalWithFiles++;
+        var hasLoaded = !!(r.factionModelCache && r.factionModelCache[slot.key]);
+        var label = slot.faction + ' ' + BB.i18n.t(slot.nameKey) + (hasLoaded ? ' [GLB ✓]' : '');
+        clsOpts += '<option value="' + slot.key + '" data-kind="' + slot.kind + '" data-cid="' + (slot.classId || '') + '">' + label + '</option>';
       }
+      var loadedCnt = r.loadedUnitCount || 0;
       body.innerHTML =
         '<div class="menu-section"><h4>' + BB.i18n.t('grp_display') + '</h4>' +
         '<div class="menu-grid">' +
@@ -963,6 +989,7 @@
         '</div></div>' +
         '<div class="menu-section"><h4>' + BB.i18n.t('grp_glb') + '</h4>' +
         '<p class="menu-hint">' + BB.i18n.t('lbl_glb_hint') + '</p>' +
+        '<p class="menu-hint" style="color:var(--accent);margin-top:4px;">' + BB.i18n.t('online_glb_loaded_cnt', { n: loadedCnt, tot: Math.max(totalWithFiles, loadedCnt) }) + '</p>' +
         '<div class="menu-row"><select id="m-glb-class">' + clsOpts + '</select><input type="file" id="m-glb-file" accept=".glb"></div></div>';
 
       document.getElementById('m-btn-ascii').addEventListener('click', function () {
@@ -981,14 +1008,33 @@
       });
       document.getElementById('m-glb-file').addEventListener('change', function (e) {
         var file = e.target.files && e.target.files[0];
-        var cidSel = document.getElementById('m-glb-class').value;
+        var selEl = document.getElementById('m-glb-class');
+        var slotKey = selEl.value;
+        var optEl = selEl.options[selEl.selectedIndex];
+        var isFighter = optEl && optEl.dataset.kind === 'AIRCRAFT';
+        var cidSel = (optEl && optEl.dataset.cid) || null;
+        var clsDef = cidSel && BB.CLASSES ? BB.CLASSES[cidSel] : null;
         if (!file) return;
         var reader = new FileReader();
         reader.onload = function () {
           try {
-            var parsed = BB.GLBLoader.parseGLB(reader.result, { targetSize: BB.CLASSES[cidSel].length, matBank: 0.08, accent: 0.92 });
-            r.setCustomShipMesh(cidSel, parsed.vertices);
-            self.pushLog('Loaded custom .glb (' + parsed.triangleCount + ' tris) into ' + BB.i18n.t(BB.CLASSES[cidSel].nameKey) + '.');
+            var parsed = BB.GLBLoader.parseGLB(reader.result, {
+              targetSize: isFighter ? 0.28 : (clsDef ? clsDef.length : 1.2),
+              sectionCount: clsDef && clsDef.sectionSpecs ? clsDef.sectionSpecs.length : 1,
+              normalizeXZ: !isFighter,
+              centerY: cidSel === 'SS',
+              matBank: cidSel === 'SS' ? 0.25 : 0.08,
+              accent: isFighter ? 0.96 : 0.94,
+              isAircraft: isFighter,
+              autoAlignForwardX: true
+            });
+            if (r.setCustomUnitModel) {
+              r.setCustomUnitModel(slotKey, parsed);
+            } else if (cidSel) {
+              r.setCustomShipMesh(cidSel, parsed.vertices);
+            }
+            var lbl = optEl ? optEl.textContent : slotKey;
+            self.pushLog('Loaded custom .glb (' + parsed.triangleCount + ' tris) into ' + lbl + '.');
             self.closeMenu();
           } catch (err) {
             self.pushLog('GLB Error: ' + err.message);
@@ -1261,6 +1307,7 @@
     var self = this;
     var showPanel = this.state && (this.state.phase === 'BATTLE' || this.state.phase === 'DEPLOY') && !this.state.handoffPending;
     this.dom.fleetPanel.classList.toggle('hidden', !showPanel);
+    if (this.dom.btnFspCollapse) this.dom.btnFspCollapse.classList.toggle('hidden', !showPanel);
     if (!showPanel) return;
 
     var viewerSide = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : (this.state.mode === 'ONLINE' ? (this.state.localSide || 'BLUE') : 'BLUE');
@@ -1345,6 +1392,58 @@
     }
   };
 
+  BB.UIController.prototype.buildOnlineLobbyBarHtml = function () {
+    if (!this.state || this.state.mode !== 'ONLINE' || !BB.OnlineClient || !BB.OnlineClient.isActive()) return '';
+    var sess = BB.OnlineClient.getSession();
+    var joined = !!sess.opponentConnected;
+    var transportKey = sess.transport === 'cloudflare' ? 'online_transport_cf' : 'online_transport_relay';
+    var statusTxt = joined
+      ? BB.i18n.t('online_opp_joined_bar', { name: sess.opponentName || 'OPPONENT' })
+      : BB.i18n.t('online_opp_waiting');
+    return '<div class="online-lobby-bar">' +
+      '<div class="olb-left">' +
+        '<span class="olb-code">' + (sess.roomId || '------') + '</span>' +
+        '<button id="olb-copy-link" class="tb-btn">' + BB.i18n.t(this.onlineCopied ? 'online_copied' : 'online_copy_link') + '</button>' +
+        '<span class="olb-transport">' + BB.i18n.t(transportKey) + '</span>' +
+      '</div>' +
+      '<div class="olb-right">' +
+        '<span class="olb-status ' + (joined ? 'joined' : 'waiting') + '"><span class="olb-dot"></span>' + statusTxt + '</span>' +
+        '<button id="olb-leave-room" class="tb-btn">' + BB.i18n.t('online_leave') + '</button>' +
+      '</div>' +
+    '</div>';
+  };
+
+  BB.UIController.prototype.bindOnlineLobbyBarEvents = function () {
+    var self = this;
+    var bCopy = document.getElementById('olb-copy-link');
+    if (bCopy) {
+      bCopy.addEventListener('click', function () {
+        var sess = BB.OnlineClient ? BB.OnlineClient.getSession() : null;
+        var val = (sess && sess.inviteUrl) || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).catch(function () {});
+        } else if (val) {
+          var ta = document.createElement('textarea');
+          ta.value = val;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+        self.onlineCopied = true;
+        BB.Audio.playSelect();
+        self.renderFleetBuilder();
+      });
+    }
+    var bLeave = document.getElementById('olb-leave-room');
+    if (bLeave) {
+      bLeave.addEventListener('click', function () {
+        if (BB.OnlineClient) BB.OnlineClient.leaveRoom();
+        self.initMatch(BB.randomSeedCode(), 'SKIRMISH', 'MAIN_MENU');
+      });
+    }
+  };
+
   BB.UIController.prototype.renderFleetBuilder = function () {
     var self = this;
     var showFb = this.state && this.state.phase === 'FLEET_BUILDER';
@@ -1353,12 +1452,14 @@
 
     var isHotseat = this.state.mode === 'HOTSEAT';
     var isOnline = this.state.mode === 'ONLINE';
+    var oSess = (isOnline && BB.OnlineClient && BB.OnlineClient.getSession) ? BB.OnlineClient.getSession() : null;
+    var isOnlineHost = isOnline && oSess && oSess.role === 'host';
     var activeDraftSide = this.getActiveSetupSide();
     var pf = (this.state.factions && this.state.factions[activeDraftSide]) || this.selectedFaction || 'UFN';
     var curPid = this.state.mapPresetId || 'ARCHIPELAGO_CLASSIC';
     var facObj = BB.FACTIONS && BB.FACTIONS[pf];
     var modeBadge = isOnline
-      ? BB.i18n.t('online_mode_badge', { room: (BB.OnlineClient && BB.OnlineClient.getSession().roomId) || '--' })
+      ? BB.i18n.t('online_mode_badge', { room: (oSess && oSess.roomId) || '--' })
       : (isHotseat
         ? BB.i18n.t('mm_btn_vs_local')
         : (BB.i18n.t('mm_btn_vs_ai') + ' [' + BB.i18n.t('diff_' + (this.state.aiDifficulty || 'NORMAL')) + ']'));
@@ -1375,30 +1476,47 @@
         '<div class="fb-header-actions">' +
           '<span class="tb-pill">' + modeBadge + '</span>' +
         '</div>' +
-      '</div>';
+      '</div>' +
+      (isOnline ? this.buildOnlineLobbyBarHtml() : '');
 
     if (this.setupStep === 1) {
-      var facHtml = '';
-      var fOrder = BB.FACTION_ORDER || ['UFN', 'CRN'];
-      for (var fi = 0; fi < fOrder.length; fi++) {
-        var fid = fOrder[fi];
-        var fDef = BB.FACTIONS[fid];
-        var fLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[fid]) || '';
-        facHtml +=
-          '<button class="faction-card ' + fid.toLowerCase() + (pf === fid ? ' active' : '') + '" data-fid="' + fid + '">' +
-            (fLogo ? '<img class="faction-logo-img" src="' + fLogo + '" alt="' + fid + '">' : '') +
+      var facPanelHtml = '';
+      if (isOnline) {
+        var lockedLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[pf]) || '';
+        facPanelHtml =
+          '<div class="fb-locked-fac-note">' +
+            (lockedLogo ? '<img class="faction-logo-img" src="' + lockedLogo + '" alt="' + pf + '" style="width:68px;height:68px;">' : '') +
             '<div class="faction-meta">' +
-              '<h3>' + BB.i18n.t(fDef.nameKey) + ' (' + fDef.shortCode + ')</h3>' +
-              '<div class="faction-tag">' + BB.i18n.t(fDef.taglineKey) + '</div>' +
-              '<div class="faction-doc">' + BB.i18n.t(fDef.doctrineKey) + '</div>' +
+              '<h3>' + (facObj ? BB.i18n.t(facObj.nameKey) + ' (' + facObj.shortCode + ')' : pf) + '</h3>' +
+              (facObj ? '<div class="faction-tag">' + BB.i18n.t(facObj.taglineKey) + '</div>' : '') +
+              '<div class="faction-doc">' + BB.i18n.t('online_locked_fac_hint') + '</div>' +
             '</div>' +
-          '</button>';
+          '</div>';
+      } else {
+        var facHtml = '';
+        var fOrder = BB.FACTION_ORDER || ['UFN', 'CRN'];
+        for (var fi = 0; fi < fOrder.length; fi++) {
+          var fid = fOrder[fi];
+          var fDef = BB.FACTIONS[fid];
+          var fLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[fid]) || '';
+          facHtml +=
+            '<button class="faction-card ' + fid.toLowerCase() + (pf === fid ? ' active' : '') + '" data-fid="' + fid + '">' +
+              (fLogo ? '<img class="faction-logo-img" src="' + fLogo + '" alt="' + fid + '">' : '') +
+              '<div class="faction-meta">' +
+                '<h3>' + BB.i18n.t(fDef.nameKey) + ' (' + fDef.shortCode + ')</h3>' +
+                '<div class="faction-tag">' + BB.i18n.t(fDef.taglineKey) + '</div>' +
+                '<div class="faction-doc">' + BB.i18n.t(fDef.doctrineKey) + '</div>' +
+              '</div>' +
+            '</button>';
+        }
+        facPanelHtml = '<div class="faction-cards">' + facHtml + '</div>';
       }
 
+      var canPickMap = !isOnline || isOnlineHost;
       var mapTilesHtml = '';
       for (var mp = 0; mp < BB.MAP_PRESET_ORDER.length; mp++) {
         var pid = BB.MAP_PRESET_ORDER[mp];
-        mapTilesHtml += '<button class="map-tile-btn' + (pid === curPid ? ' active' : '') + '" data-pid="' + pid + '">' + BB.i18n.t('map_' + pid + '_name') + '</button>';
+        mapTilesHtml += '<button class="map-tile-btn' + (pid === curPid ? ' active' : '') + '" data-pid="' + pid + '"' + (canPickMap ? '' : ' disabled') + '>' + BB.i18n.t('map_' + pid + '_name') + '</button>';
       }
       var mSt = this.state.map.stats;
 
@@ -1406,12 +1524,12 @@
         '<div class="fb-step1-grid">' +
           '<div class="fb-panel-box">' +
             '<div class="fb-sec-title">' + BB.i18n.t('fb_choose_faction') + '</div>' +
-            '<div class="faction-cards">' + facHtml + '</div>' +
+            facPanelHtml +
           '</div>' +
           '<div class="fb-panel-box">' +
             '<div class="fb-sec-title" style="display:flex;justify-content:space-between;align-items:center;">' +
               '<span>' + BB.i18n.t('fb_choose_theater') + '</span>' +
-              '<button id="fb-rand-seed" style="font-size:11px;padding:3px 10px;">SEED: ' + this.state.map.seed + ' // ' + BB.i18n.t('btn_new_map') + '</button>' +
+              '<button id="fb-rand-seed" style="font-size:11px;padding:3px 10px;"' + (canPickMap ? '' : ' disabled') + '>SEED: ' + this.state.map.seed + ' // ' + BB.i18n.t('btn_new_map') + '</button>' +
             '</div>' +
             '<div class="map-theater-hero">' +
               '<canvas id="fb-map-canvas" width="440" height="295"></canvas>' +
@@ -1425,9 +1543,11 @@
           '</div>' +
         '</div>' +
         '<div class="fb-footer-bar">' +
-          '<button id="fb-back-menu">' + BB.i18n.t('mm_back_menu') + '</button>' +
+          '<button id="fb-back-menu">' + BB.i18n.t(isOnline ? 'online_leave' : 'mm_back_menu') + '</button>' +
           '<button id="fb-next-fleet" class="btn-primary fb-big-cta">' + BB.i18n.t('fb_next_btn') + '</button>' +
         '</div>';
+
+      if (isOnline) this.bindOnlineLobbyBarEvents();
 
       var previewCanvas = document.getElementById('fb-map-canvas');
       if (BB.MapPreview && previewCanvas) {
@@ -1446,27 +1566,43 @@
       var mTiles = this.dom.fleetContent.querySelectorAll('.map-tile-btn');
       for (var mt = 0; mt < mTiles.length; mt++) {
         mTiles[mt].addEventListener('click', function () {
+          if (!canPickMap) return;
           BB.Audio.playMapGen();
           BB.BattleState.setMapPreset(self.state, this.dataset.pid);
+          if (isOnlineHost && BB.OnlineClient && BB.OnlineClient.sendMapUpdate) {
+            BB.OnlineClient.sendMapUpdate(self.state.mapPresetId, self.state.map.seed);
+          }
           self.syncSanitizedView();
           self.renderFleetBuilder();
         });
       }
       document.getElementById('fb-rand-seed').addEventListener('click', function () {
+        if (!canPickMap) return;
         BB.Audio.playMapGen();
         BB.BattleState.setMapPreset(self.state, curPid, BB.randomSeedCode());
+        if (isOnlineHost && BB.OnlineClient && BB.OnlineClient.sendMapUpdate) {
+          BB.OnlineClient.sendMapUpdate(self.state.mapPresetId, self.state.map.seed);
+        }
         self.syncSanitizedView();
         self.renderFleetBuilder();
       });
       document.getElementById('fb-back-menu').addEventListener('click', function () {
         BB.Audio.playClick();
-        self.state.phase = 'MAIN_MENU';
-        self.refreshAllUI();
+        if (isOnline) {
+          if (BB.OnlineClient) BB.OnlineClient.leaveRoom();
+          self.initMatch(BB.randomSeedCode(), 'SKIRMISH', 'MAIN_MENU');
+        } else {
+          self.state.phase = 'MAIN_MENU';
+          self.refreshAllUI();
+        }
       });
       document.getElementById('fb-next-fleet').addEventListener('click', function () {
         BB.Audio.playSelect();
         self.setupStep = 2;
-        self.setupPlayerSide = 'BLUE';
+        self.setupPlayerSide = isOnline ? (self.state.localSide || 'BLUE') : 'BLUE';
+        if (isOnline && BB.OnlineClient && BB.OnlineClient.sendDraftUpdate) {
+          BB.OnlineClient.sendDraftUpdate((self.state.drafts[self.setupPlayerSide] || []).slice());
+        }
         self.renderFleetBuilder();
       });
     } else {
@@ -1517,15 +1653,57 @@
       }
       var facLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[pf]) || '';
 
+      var oppBoxHtml = '';
+      var oppConnected = !!(oSess && oSess.opponentConnected);
+      var myLocked = !!(isOnline && oSess && oSess.fleetReady && oSess.fleetReady[activeDraftSide]);
+      if (isOnline && oSess) {
+        var oppSide = activeDraftSide === 'BLUE' ? 'RED' : 'BLUE';
+        var oppFacId = (this.state.factions && this.state.factions[oppSide]) || oSess.opponentFaction || (pf === 'UFN' ? 'CRN' : 'UFN');
+        var oppLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[oppFacId]) || '';
+        var oppLocked = !!(oSess.fleetReady && oSess.fleetReady[oppSide]);
+        var oppDraft = (oSess.drafts && Array.isArray(oSess.drafts[oppSide]) && oSess.drafts[oppSide].length)
+          ? oSess.drafts[oppSide]
+          : (this.state.drafts[oppSide] || []);
+        if (!oppConnected) oppDraft = [];
+        var oppListHtml = '';
+        if (!oppConnected) {
+          oppListHtml = '<div class="fb-opp-empty">' + BB.i18n.t('online_opp_not_joined') + '</div>';
+        } else if (!oppDraft.length) {
+          oppListHtml = '<div class="fb-opp-empty">' + BB.i18n.t('online_opp_empty') + '</div>';
+        } else {
+          for (var oi = 0; oi < oppDraft.length; oi++) {
+            var ov = BB.getVariant(oppDraft[oi]);
+            if (!ov) continue;
+            oppListHtml += '<div class="fb-opp-slot"><span>[' + (oi + 1) + '] ' + BB.i18n.t(ov.nameKey) + '</span><span>' + ov.classId + '</span></div>';
+          }
+        }
+        var oppBadgeTxt = !oppConnected ? 'OFFLINE' : BB.i18n.t(oppLocked ? 'online_opp_locked' : 'online_opp_drafting');
+        oppBoxHtml =
+          '<div class="fb-opp-box">' +
+            '<div class="fb-opp-hdr">' +
+              '<span class="fb-opp-hdr-left">' +
+                (oppLogo ? '<img class="fb-opp-logo" src="' + oppLogo + '" alt="' + oppFacId + '">' : '') +
+                '<span>' + BB.i18n.t('online_opp_intel_hdr') + ' (' + oppFacId + ')</span>' +
+              '</span>' +
+              '<span class="fb-opp-badge' + (oppLocked ? ' ready' : '') + '">' + oppBadgeTxt + '</span>' +
+            '</div>' +
+            '<div class="fb-opp-list">' + oppListHtml + '</div>' +
+          '</div>';
+      }
+
       var actionBtnsHtml = '';
       if (isHotseat && activeDraftSide === 'BLUE') {
         actionBtnsHtml =
           '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
           '<button id="fb-next-p2" class="btn-primary">' + BB.i18n.t('fb_next_p2_btn') + '</button>';
       } else if (isOnline) {
+        var lockDisabled = (!oppConnected || myLocked || draft.length === 0);
+        var lockLabel = !oppConnected
+          ? BB.i18n.t('online_wait_opp_lock')
+          : (myLocked ? BB.i18n.t('online_wait_fleet') : BB.i18n.t('fb_online_ready_btn'));
         actionBtnsHtml =
           '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
-          '<button id="fb-online-ready" class="btn-primary">' + BB.i18n.t('fb_online_ready_btn') + '</button>';
+          '<button id="fb-online-ready" class="btn-primary"' + (lockDisabled ? ' disabled' : '') + '>' + lockLabel + '</button>';
       } else {
         actionBtnsHtml =
           '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
@@ -1542,18 +1720,19 @@
             '<span>' + (facObj ? BB.i18n.t(facObj.nameKey) : pf) + '</span>' +
             '<span class="tb-pill">' + BB.i18n.t('map_' + curPid + '_name') + '</span>' +
           '</div>' +
-          (isOnline
-            ? '<button id="fb-leave-online">' + BB.i18n.t('online_leave') + '</button>'
-            : '<button id="fb-prev-step">' + backBtnLabel + '</button>') +
+          '<button id="fb-prev-step">' + backBtnLabel + '</button>' +
         '</div>' +
         '<div class="fb-cols">' +
           '<div class="fb-catalog">' + catalogHtml + '</div>' +
           '<div class="fb-side">' +
             '<div class="fb-count">' + BB.i18n.t('fb_roster_count', { n: draft.length }) + '</div>' +
             '<div class="fb-roster">' + rosterHtml + '</div>' +
+            oppBoxHtml +
             '<div class="fb-actions">' + actionBtnsHtml + '</div>' +
           '</div>' +
         '</div>';
+
+      if (isOnline) this.bindOnlineLobbyBarEvents();
 
       var bPrev = document.getElementById('fb-prev-step');
       if (bPrev) {
@@ -1563,18 +1742,17 @@
             self.setupPlayerSide = 'BLUE';
           } else {
             self.setupStep = 1;
-            self.setupPlayerSide = 'BLUE';
+            self.setupPlayerSide = isOnline ? (self.state.localSide || 'BLUE') : 'BLUE';
           }
           self.renderFleetBuilder();
         });
       }
-      var bLeaveO = document.getElementById('fb-leave-online');
-      if (bLeaveO) {
-        bLeaveO.addEventListener('click', function () {
-          if (BB.OnlineClient) BB.OnlineClient.leaveRoom();
-          self.initMatch(BB.randomSeedCode(), 'SKIRMISH', 'MAIN_MENU');
-        });
-      }
+
+      var pushDraft = function () {
+        if (isOnline && BB.OnlineClient && BB.OnlineClient.sendDraftUpdate) {
+          BB.OnlineClient.sendDraftUpdate(self.state.drafts[activeDraftSide].slice());
+        }
+      };
 
       var cards = this.dom.fleetContent.querySelectorAll('.fb-card');
       for (var i = 0; i < cards.length; i++) {
@@ -1595,6 +1773,7 @@
           ev.stopPropagation();
           if (BB.BattleState.addToDraft(self.state, activeDraftSide, this.dataset.vid)) {
             BB.Audio.playSelect();
+            pushDraft();
             self.renderFleetBuilder();
           }
         });
@@ -1604,6 +1783,7 @@
         rems[j].addEventListener('click', function () {
           if (BB.BattleState.removeFromDraft(self.state, activeDraftSide, parseInt(this.dataset.idx, 10))) {
             BB.Audio.playClick();
+            pushDraft();
             self.renderFleetBuilder();
           }
         });
@@ -1612,6 +1792,7 @@
         var defList = (facObj && facObj.defaultDraft) ? facObj.defaultDraft.slice() : BB.BattleState.DEFAULT_BLUE_DRAFT.slice();
         self.state.drafts[activeDraftSide] = defList;
         BB.Audio.playClick();
+        pushDraft();
         self.renderFleetBuilder();
       });
 
@@ -1627,11 +1808,11 @@
       var bOnlineReady = document.getElementById('fb-online-ready');
       if (bOnlineReady) {
         bOnlineReady.addEventListener('click', function () {
+          if (!oppConnected || !self.state.drafts[activeDraftSide].length) return;
           BB.Audio.playSelect();
           if (BB.OnlineClient) BB.OnlineClient.sendFleetReady(self.state.drafts[activeDraftSide].slice());
           self.pushLog(BB.i18n.t('online_wait_fleet'));
-          bOnlineReady.disabled = true;
-          bOnlineReady.textContent = BB.i18n.t('online_wait_fleet');
+          self.renderFleetBuilder();
         });
       }
 
@@ -1673,21 +1854,80 @@
     BB.OnlineClient.setHandlers({
       onRoomState: function (msg) {
         var sess = BB.OnlineClient.getSession();
+        var st = (msg && msg.state) || {};
         if (sess.status === 'waiting') {
           self.onlineStatusKind = '';
           self.onlineStatusMsg = BB.i18n.t('online_connected_wait', { room: sess.roomId || '' });
+        }
+        if (self.state && self.state.mode === 'ONLINE' && self.state.phase === 'FLEET_BUILDER') {
+          var mySide = self.state.localSide || 'BLUE';
+          var oppSide = mySide === 'BLUE' ? 'RED' : 'BLUE';
+          var prevMyFac = self.state.factions[mySide];
+          if (st.players && st.players[oppSide] && st.players[oppSide].name) {
+            self.state.playerNames = self.state.playerNames || {};
+            self.state.playerNames[oppSide] = st.players[oppSide].name;
+          }
+          if (st.players && st.players.BLUE && st.players.BLUE.faction) {
+            self.state.factions.BLUE = st.players.BLUE.faction;
+          }
+          if (st.players && st.players.RED && st.players.RED.faction) {
+            self.state.factions.RED = st.players.RED.faction;
+          }
+          var newMyFac = self.state.factions[mySide];
+          if (newMyFac && newMyFac !== prevMyFac) {
+            var curDraft = self.state.drafts[mySide] || [];
+            var hasMismatch = curDraft.some(function (vid) {
+              var vDef = BB.getVariant ? BB.getVariant(vid) : null;
+              return !vDef || vDef.faction !== newMyFac;
+            });
+            if (!curDraft.length || hasMismatch) {
+              var facDef = BB.FACTIONS && BB.FACTIONS[newMyFac];
+              var defDraft = (facDef && facDef.defaultDraft) ? facDef.defaultDraft.slice() : [];
+              if (defDraft.length) {
+                BB.BattleState.setDrafts(self.state, mySide, defDraft);
+                if (BB.OnlineClient && BB.OnlineClient.sendDraftUpdate) {
+                  BB.OnlineClient.sendDraftUpdate(defDraft.slice());
+                }
+              }
+            }
+          }
+          if (st.mapPresetId && (st.mapPresetId !== self.state.mapPresetId || (st.mapSeed && st.mapSeed !== self.state.map.seed))) {
+            BB.BattleState.setMapPreset(self.state, st.mapPresetId, st.mapSeed || self.state.map.seed);
+          }
+          if (st.drafts && Array.isArray(st.drafts[oppSide])) {
+            BB.BattleState.setDrafts(self.state, oppSide, st.drafts[oppSide]);
+          }
+          self.renderFleetBuilder();
         }
         if (self.onlineOpen) self.renderOnlineModal();
       },
       onGuestJoined: function (msg) {
         var sess = BB.OnlineClient.getSession();
+        var st = (msg && msg.state) || {};
         self.onlineStatusKind = 'ok';
         self.onlineStatusMsg = BB.i18n.t('online_opp_joined', { name: sess.opponentName || 'OPPONENT' });
         self.onlineOpen = false;
         if (self.dom.onlineBackdrop) self.dom.onlineBackdrop.classList.add('hidden');
-        var st = msg.state || {};
-        var blueFac = (st.players && st.players.BLUE && st.players.BLUE.faction) || 'UFN';
-        var redFac = (st.players && st.players.RED && st.players.RED.faction) || 'CRN';
+        BB.Audio.playSelect();
+        self.pushLog(self.onlineStatusMsg);
+
+        if (self.state && self.state.mode === 'ONLINE' && self.state.phase === 'FLEET_BUILDER') {
+          var mySide = self.state.localSide || 'BLUE';
+          var oppSide = mySide === 'BLUE' ? 'RED' : 'BLUE';
+          self.state.playerNames = self.state.playerNames || {};
+          self.state.playerNames[oppSide] = sess.opponentName || 'OPPONENT';
+          if (BB.OnlineClient.sendMapUpdate && sess.role === 'host') {
+            BB.OnlineClient.sendMapUpdate(self.state.mapPresetId, self.state.map.seed);
+          }
+          if (BB.OnlineClient.sendDraftUpdate) {
+            BB.OnlineClient.sendDraftUpdate((self.state.drafts[mySide] || []).slice());
+          }
+          self.refreshAllUI();
+          return;
+        }
+
+        var blueFac = (st.players && st.players.BLUE && st.players.BLUE.faction) || sess.yourFaction || 'UFN';
+        var redFac = (st.players && st.players.RED && st.players.RED.faction) || sess.opponentFaction || (blueFac === 'UFN' ? 'CRN' : 'UFN');
         self.initMatch(st.mapSeed || sess.mapSeed || BB.randomSeedCode(), 'ONLINE', 'FLEET_BUILDER', st.mapPresetId || sess.mapPresetId, {
           localSide: sess.yourSide || 'BLUE',
           blueFaction: blueFac,
@@ -1697,9 +1937,31 @@
             RED: (st.players && st.players.RED && st.players.RED.name) || 'RED'
           }
         });
-        self.setupStep = 2;
+        self.setupStep = (sess.role === 'guest') ? 2 : 1;
         self.setupPlayerSide = sess.yourSide || 'BLUE';
         self.refreshAllUI();
+      },
+      onMapUpdate: function (msg) {
+        if (!self.state || self.state.mode !== 'ONLINE' || !msg) return;
+        if (msg.mapPresetId) {
+          BB.BattleState.setMapPreset(self.state, msg.mapPresetId, msg.mapSeed || self.state.map.seed);
+          self.syncSanitizedView();
+          if (self.state.phase === 'FLEET_BUILDER') self.renderFleetBuilder();
+        }
+      },
+      onDraftUpdate: function (msg) {
+        if (!self.state || self.state.mode !== 'ONLINE' || !msg) return;
+        var mySide = self.state.localSide || 'BLUE';
+        var side = msg.side || (mySide === 'BLUE' ? 'RED' : 'BLUE');
+        if (side !== mySide && Array.isArray(msg.draft)) {
+          BB.BattleState.setDrafts(self.state, side, msg.draft.slice(0, 6));
+        }
+        if (self.state.phase === 'FLEET_BUILDER') self.renderFleetBuilder();
+      },
+      onOpponentStatus: function () {
+        if (self.state && self.state.mode === 'ONLINE' && self.state.phase === 'FLEET_BUILDER') {
+          self.renderFleetBuilder();
+        }
       },
       onDeployStart: function (msg) {
         var sess = BB.OnlineClient.getSession();
@@ -1760,7 +2022,6 @@
   BB.UIController.prototype.openOnlineModal = function (tab, prefillCode) {
     this.onlineOpen = true;
     this.onlineTab = tab === 'join' ? 'join' : 'create';
-    this.onlineCreatePreset = this.state ? (this.state.mapPresetId || 'ARCHIPELAGO_CLASSIC') : 'ARCHIPELAGO_CLASSIC';
     this.onlineCreateFaction = this.selectedFaction || 'UFN';
     if (prefillCode) this.onlineJoinPrefill = prefillCode;
     this.onlineStatusMsg = '';
@@ -1781,40 +2042,37 @@
   BB.UIController.prototype.renderOnlineModal = function () {
     var self = this;
     if (!this.dom.onlineContent) return;
-    var sess = (BB.OnlineClient && BB.OnlineClient.getSession) ? BB.OnlineClient.getSession() : { active: false };
     var savedName = (BB.OnlineClient && BB.OnlineClient.getSavedPlayerName && BB.OnlineClient.getSavedPlayerName()) || '';
     var srvUrl = (BB.OnlineClient && BB.OnlineClient.getServerUrl) ? BB.OnlineClient.getServerUrl() : '';
 
-    var mOpts = '';
-    for (var mp = 0; mp < BB.MAP_PRESET_ORDER.length; mp++) {
-      var pid = BB.MAP_PRESET_ORDER[mp];
-      mOpts += '<option value="' + pid + '"' + (pid === this.onlineCreatePreset ? ' selected' : '') + '>' + BB.i18n.t('map_' + pid + '_name') + '</option>';
+    var fOrder = BB.FACTION_ORDER || ['UFN', 'CRN'];
+    var facCardsHtml = '';
+    for (var fo = 0; fo < fOrder.length; fo++) {
+      var fid = fOrder[fo];
+      var fDef = BB.FACTIONS && BB.FACTIONS[fid];
+      var fLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[fid]) || '';
+      facCardsHtml +=
+        '<button type="button" data-ofac="' + fid + '" class="online-fac-card ' + fid.toLowerCase() + (this.onlineCreateFaction === fid ? ' active' : '') + '">' +
+          (fLogo ? '<img class="online-fac-logo" src="' + fLogo + '" alt="' + fid + '">' : '') +
+          '<div>' +
+            '<div class="online-fac-title">' + (fDef ? BB.i18n.t(fDef.nameKey) + ' (' + fDef.shortCode + ')' : fid) + '</div>' +
+            (fDef ? '<div class="online-fac-tag">' + BB.i18n.t(fDef.taglineKey) + '</div>' : '') +
+            (fDef ? '<div class="online-fac-doc">' + BB.i18n.t(fDef.doctrineKey) + '</div>' : '') +
+          '</div>' +
+        '</button>';
     }
+    facCardsHtml +=
+      '<button type="button" data-ofac="random" class="online-fac-card random-row' + (this.onlineCreateFaction === 'random' ? ' active' : '') + '">' +
+        '<span>◈ ' + BB.i18n.t('online_faction_random') + ' (UFN / CRN)</span>' +
+      '</button>';
 
     var createPane =
       '<div class="online-field-lbl">' + BB.i18n.t('online_your_faction') + '</div>' +
-      '<div class="online-seg three">' +
-        '<button type="button" data-ofac="UFN" class="' + (this.onlineCreateFaction === 'UFN' ? 'active' : '') + '">UFN</button>' +
-        '<button type="button" data-ofac="random" class="' + (this.onlineCreateFaction === 'random' ? 'active' : '') + '">' + BB.i18n.t('online_faction_random') + '</button>' +
-        '<button type="button" data-ofac="CRN" class="' + (this.onlineCreateFaction === 'CRN' ? 'active' : '') + '">CRN</button>' +
-      '</div>' +
-      '<div class="online-field-lbl">' + BB.i18n.t('online_theater') + '</div>' +
-      '<select id="online-preset-sel" class="online-input">' + mOpts + '</select>' +
+      '<div class="online-fac-grid">' + facCardsHtml + '</div>' +
       '<div style="margin-top:12px;">' +
         '<button id="btn-online-create" class="btn-primary" style="width:100%;padding:10px;font-size:13px;">' + BB.i18n.t('online_btn_create') + '</button>' +
       '</div>' +
-      (sess.active && sess.role === 'host'
-        ? '<div class="online-waiting-box">' +
-            '<div class="online-code-row"><span class="online-field-lbl" style="margin:0;">' + BB.i18n.t('online_room_code') + '</span><span id="online-room-code" class="online-code-pill">' + (sess.roomId || '------') + '</span></div>' +
-            '<div class="online-field-lbl">' + BB.i18n.t('online_invite_link') + '</div>' +
-            '<div class="online-link-row">' +
-              '<input id="online-invite-url" class="online-input" type="text" readonly value="' + (sess.inviteUrl || '') + '">' +
-              '<button id="btn-online-copy" class="btn-primary">' + BB.i18n.t(this.onlineCopied ? 'online_copied' : 'online_copy_link') + '</button>' +
-            '</div>' +
-            '<div class="online-status-msg ' + this.onlineStatusKind + '">' + (this.onlineStatusMsg || BB.i18n.t('online_waiting')) + '</div>' +
-            '<div style="margin-top:8px;"><button id="btn-online-cancel">' + BB.i18n.t('online_cancel_room') + '</button></div>' +
-          '</div>'
-        : (this.onlineStatusMsg ? '<div class="online-status-msg ' + this.onlineStatusKind + '">' + this.onlineStatusMsg + '</div>' : ''));
+      (this.onlineStatusMsg ? '<div class="online-status-msg ' + this.onlineStatusKind + '">' + this.onlineStatusMsg + '</div>' : '');
 
     var joinPane =
       '<div class="online-field-lbl">' + BB.i18n.t('online_join_label') + '</div>' +
@@ -1874,9 +2132,6 @@
       });
     }
 
-    var pSel = document.getElementById('online-preset-sel');
-    if (pSel) pSel.addEventListener('change', function (e) { self.onlineCreatePreset = e.target.value; });
-
     var bCreate = document.getElementById('btn-online-create');
     if (bCreate) {
       bCreate.addEventListener('click', function () {
@@ -1887,45 +2142,28 @@
         BB.OnlineClient.createRoom({
           name: nameVal,
           faction: self.onlineCreateFaction,
-          mapPresetId: self.onlineCreatePreset,
+          mapPresetId: (self.state && self.state.mapPresetId) || 'ARCHIPELAGO_CLASSIC',
           mapSeed: BB.randomSeedCode()
         }).then(function (s) {
-          self.onlineStatusKind = 'ok';
-          self.onlineStatusMsg = BB.i18n.t('online_connected_wait', { room: s.roomId });
-          self.renderOnlineModal();
+          self.closeOnlineModal();
+          self.initMatch(s.mapSeed, 'ONLINE', 'FLEET_BUILDER', s.mapPresetId, {
+            localSide: 'BLUE',
+            blueFaction: s.yourFaction,
+            redFaction: s.opponentFaction,
+            playerNames: { BLUE: s.name || 'BLUE', RED: 'OPPONENT' }
+          });
+          self.setupStep = 1;
+          self.setupPlayerSide = 'BLUE';
+          if (BB.OnlineClient.sendDraftUpdate) {
+            BB.OnlineClient.sendDraftUpdate((self.state.drafts.BLUE || []).slice());
+          }
+          self.refreshAllUI();
         }).catch(function (err) {
           var code = err && err.message;
           self.onlineStatusKind = 'err';
           self.onlineStatusMsg = BB.i18n.t(code === 'room_not_found' ? 'online_err_not_found' : (code === 'room_full' ? 'online_err_full' : 'online_err_unreachable'));
           self.renderOnlineModal();
         });
-      });
-    }
-
-    var bCopy = document.getElementById('btn-online-copy');
-    if (bCopy) {
-      bCopy.addEventListener('click', function () {
-        var urlInp = document.getElementById('online-invite-url');
-        var val = urlInp ? urlInp.value : '';
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(val).catch(function () {});
-        } else if (urlInp) {
-          urlInp.select();
-          try { document.execCommand('copy'); } catch (e) {}
-        }
-        self.onlineCopied = true;
-        BB.Audio.playSelect();
-        self.renderOnlineModal();
-      });
-    }
-
-    var bCancel = document.getElementById('btn-online-cancel');
-    if (bCancel) {
-      bCancel.addEventListener('click', function () {
-        BB.OnlineClient.leaveRoom();
-        self.onlineStatusMsg = '';
-        self.onlineCopied = false;
-        self.renderOnlineModal();
       });
     }
 
@@ -1937,9 +2175,22 @@
         self.onlineJoinPrefill = rawCode;
         bJoin.disabled = true;
         BB.OnlineClient.joinRoom(rawCode, { name: nameVal }).then(function (s) {
-          self.onlineStatusKind = 'ok';
-          self.onlineStatusMsg = BB.i18n.t('online_connected_wait', { room: s.roomId });
-          self.renderOnlineModal();
+          self.closeOnlineModal();
+          self.initMatch(s.mapSeed || BB.randomSeedCode(), 'ONLINE', 'FLEET_BUILDER', s.mapPresetId, {
+            localSide: 'RED',
+            blueFaction: s.opponentFaction || 'UFN',
+            redFaction: s.yourFaction || 'CRN',
+            playerNames: { BLUE: s.opponentName || 'HOST', RED: s.name || 'RED' }
+          });
+          if (s.drafts && Array.isArray(s.drafts.BLUE) && s.drafts.BLUE.length) {
+            BB.BattleState.setDrafts(self.state, 'BLUE', s.drafts.BLUE);
+          }
+          self.setupStep = 2;
+          self.setupPlayerSide = 'RED';
+          if (BB.OnlineClient.sendDraftUpdate) {
+            BB.OnlineClient.sendDraftUpdate((self.state.drafts.RED || []).slice());
+          }
+          self.refreshAllUI();
         }).catch(function (err) {
           var code = err && err.message;
           self.onlineStatusKind = 'err';

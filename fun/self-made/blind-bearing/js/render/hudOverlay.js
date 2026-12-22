@@ -103,7 +103,7 @@
     var cam = this.renderer.camera;
     var tier = this.renderer.getSemanticZoomTier();
     var uCtx = uiContext || {};
-    var rightLimit = uCtx.fleetPanelVisible ? (w - 362) : (w - 18);
+    var rightLimit = (uCtx.fleetPanelVisible && !uCtx.fleetPanelCollapsed) ? (w - 364) : (w - 34);
 
     ctx.save();
     ctx.setTransform(this.dpr || 1, 0, 0, this.dpr || 1, 0, 0);
@@ -289,21 +289,26 @@
       }
     }
 
-    // === 4. Layer 2 HTML Semantic Zoom Nameplates (Full Non-Abbreviated Names + Subsurface Depth!) ===
+    // === 4. Layer 2 HTML Semantic Zoom Nameplates (Full Names, Below-Ship Anchor, Slower Scale & Far Fade) ===
     var placedBoxes = [];
     var activeShips = {};
     var shipKeys = Object.keys(sanitizedState.ships);
+    var npAlpha = 1.0 - BB.clamp((cam.distance - 210.0) / 95.0, 0.0, 1.0);
+    var npScale = BB.clamp(Math.pow(24.0 / Math.max(12.0, cam.distance), 0.24), 0.58, 1.0);
+    var npPointer = npAlpha > 0.22 ? 'auto' : 'none';
 
     for (var si = 0; si < shipKeys.length; si++) {
       var ship = sanitizedState.ships[shipKeys[si]];
       if (ship.sunk) continue;
       activeShips[ship.id] = true;
       var card = this.getOrCreateShipCard(ship);
+      if (npAlpha <= 0.02) { card.el.style.display = 'none'; continue; }
       var vis = this.renderer.shipVisuals[ship.id];
       var wx = vis ? vis.x : ship.x, wz = vis ? vis.z : ship.z;
-      var wy = (vis && vis.depthY !== undefined ? vis.depthY : (ship.submerged ? (BB.SUBSURFACE_Y || -2.2) : 0)) + 0.90;
+      var wyBase = (vis && vis.depthY !== undefined ? vis.depthY : (ship.submerged ? (BB.SUBSURFACE_Y || -0.85) : 0));
+      var wyAnchor = tier === 'CLOSEUP' ? (wyBase + 0.04) : (wyBase - 0.04);
 
-      var pt = BB.Math3D.projectPoint([wx, wy, wz], vp, w, h);
+      var pt = BB.Math3D.projectPoint([wx, wyAnchor, wz], vp, w, h);
       var isSel = uCtx.selectedShipId === ship.id;
       var isEnemy = ship.side !== sanitizedState.viewerSide;
 
@@ -345,29 +350,34 @@
       for (var bi = 0; bi < badges.length; bi++) bHtml += '<span class="np-badge ' + badges[bi].cls + '">' + badges[bi].txt + '</span>';
       if (card._lastBadges !== bHtml) { card.badgesEl.innerHTML = bHtml; card._lastBadges = bHtml; }
 
-      var cardW = tier === 'STRATEGIC' ? 196 : 112;
-      var cardH = tier === 'STRATEGIC' ? 48 : 28;
-      var basePx = BB.clamp(pt.x - cardW * 0.5, 42, rightLimit - cardW);
-      var basePy = BB.clamp(pt.y - cardH - 12, 54, h - cardH - 94);
+      var rawW = card.el.offsetWidth || (tier === 'STRATEGIC' ? 176 : 148);
+      var rawH = card.el.offsetHeight || (tier === 'STRATEGIC' ? 44 : 32);
+      var cardW = rawW * npScale;
+      var cardH = rawH * npScale;
+      var gapBelow = Math.max(12, Math.round(18 * npScale));
+      // transform-origin is 'top center': visual centerX is (px + rawW/2), top is py, visual bottom is (py + cardH)
+      var basePx = BB.clamp(pt.x - rawW * 0.5, 42 - (rawW - cardW) * 0.5, rightLimit - cardW - (rawW - cardW) * 0.5);
+      var basePy = BB.clamp(pt.y + gapBelow, 54, h - cardH - 94);
       var px = basePx;
       var py = basePy;
 
       if (tier === 'STRATEGIC') {
         var candidates = [
-          [0, 0], [0, -54], [0, 62],
-          [-92, -54], [92, -54], [-92, 62], [92, 62],
-          [0, -108], [-166, 0], [166, 0],
-          [-166, -54], [166, -54], [-166, 62], [166, 62],
-          [0, 116], [-166, -108], [166, -108], [0, -162]
+          [0, 0], [0, Math.round(cardH + 8)], [-Math.round(cardW * 0.58), 16], [Math.round(cardW * 0.58), 16],
+          [0, Math.round((cardH + 8) * 2)], [-Math.round(cardW * 0.58), Math.round(cardH + 22)], [Math.round(cardW * 0.58), Math.round(cardH + 22)],
+          [-Math.round(cardW * 1.08), 0], [Math.round(cardW * 1.08), 0],
+          [-Math.round(cardW * 1.08), Math.round(cardH + 10)], [Math.round(cardW * 1.08), Math.round(cardH + 10)],
+          [0, -Math.round(cardH + 26)], [-Math.round(cardW * 0.72), -Math.round(cardH + 26)], [Math.round(cardW * 0.72), -Math.round(cardH + 26)]
         ];
         var chosen = false;
         for (var candIdx = 0; candIdx < candidates.length; candIdx++) {
-          var candX = BB.clamp(basePx + candidates[candIdx][0], 42, rightLimit - cardW);
+          var candX = BB.clamp(basePx + candidates[candIdx][0], 42 - (rawW - cardW) * 0.5, rightLimit - cardW - (rawW - cardW) * 0.5);
           var candY = BB.clamp(basePy + candidates[candIdx][1], 54, h - cardH - 94);
+          var vLeft = candX + (rawW - cardW) * 0.5;
           var collides = false;
           for (var pb = 0; pb < placedBoxes.length; pb++) {
             var bx = placedBoxes[pb];
-            if (candX < bx.x + bx.w + 4 && candX + cardW + 4 > bx.x &&
+            if (vLeft < bx.x + bx.w + 4 && vLeft + cardW + 4 > bx.x &&
                 candY < bx.y + bx.h + 4 && candY + cardH + 4 > bx.y) {
               collides = true;
               break;
@@ -384,14 +394,20 @@
           py = BB.clamp(placedBoxes[placedBoxes.length - 1].y + cardH + 6, 54, h - cardH - 94);
         }
       }
-      placedBoxes.push({ x: px, y: py, w: cardW, h: cardH });
-      card.el.style.transform = 'translate3d(' + Math.round(px) + 'px,' + Math.round(py) + 'px,0)';
+      var visLeft = px + (rawW - cardW) * 0.5;
+      placedBoxes.push({ x: visLeft, y: py, w: cardW, h: cardH });
+      card.el.style.transform = 'translate3d(' + Math.round(px) + 'px,' + Math.round(py) + 'px,0) scale(' + npScale.toFixed(3) + ')';
+      card.el.style.opacity = npAlpha.toFixed(3);
+      card.el.style.pointerEvents = npPointer;
 
       if (tier === 'STRATEGIC') {
-        ctx.strokeStyle = isSel ? 'rgba(136,255,238,0.85)' : 'rgba(140,175,205,0.45)';
+        ctx.strokeStyle = isSel
+          ? ('rgba(136,255,238,' + (0.85 * npAlpha).toFixed(3) + ')')
+          : ('rgba(140,175,205,' + (0.45 * npAlpha).toFixed(3) + ')');
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(px + cardW * 0.5, (py + cardH * 0.5 < pt.y) ? (py + cardH) : py);
+        var cardMidX = px + rawW * 0.5;
+        ctx.moveTo(cardMidX, (py > pt.y) ? py : (py + cardH));
         ctx.lineTo(pt.x, pt.y);
         ctx.stroke();
       }
@@ -402,14 +418,15 @@
       if (!activeShips[spKeys[sk]]) { this.shipPool[spKeys[sk]].el.remove(); delete this.shipPool[spKeys[sk]]; }
     }
 
-    // === 5. LKP Ghost Cards ===
+    // === 5. LKP Ghost Cards (scale & fade in sync with ship nameplates) ===
     var activeLkps = {};
     var lkps = sanitizedState.lkps || [];
     for (var li = 0; li < lkps.length; li++) {
       var lkp = lkps[li];
       activeLkps[lkp.shipId] = true;
       var lCard = this.getOrCreateLkpCard(lkp);
-      var lPt = BB.Math3D.projectPoint([lkp.x, 0.70, lkp.z], vp, w, h);
+      if (npAlpha <= 0.02) { lCard.el.style.display = 'none'; continue; }
+      var lPt = BB.Math3D.projectPoint([lkp.x, 0.0, lkp.z], vp, w, h);
       if (!lPt || lPt.x < 42 || lPt.x > rightLimit - 20 || lPt.y < 54 || lPt.y > h - 94) {
         lCard.el.style.display = 'none';
         continue;
@@ -417,7 +434,9 @@
       lCard.el.style.display = 'flex';
       lCard.csEl.textContent = lkp.callsign;
       lCard.varEl.textContent = BB.i18n.t('badge_lkp', { age: lkp.ageTurns });
-      lCard.el.style.transform = 'translate3d(' + Math.round(lPt.x - 60) + 'px,' + Math.round(lPt.y - 18) + 'px,0)';
+      var lRawW = lCard.el.offsetWidth || 136;
+      lCard.el.style.transform = 'translate3d(' + Math.round(lPt.x - lRawW * 0.5) + 'px,' + Math.round(lPt.y + 12 * npScale) + 'px,0) scale(' + npScale.toFixed(3) + ')';
+      lCard.el.style.opacity = (npAlpha * 0.88).toFixed(3);
     }
     var lkKeys = Object.keys(this.lkpPool);
     for (var lk = 0; lk < lkKeys.length; lk++) {

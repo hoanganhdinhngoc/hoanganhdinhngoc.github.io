@@ -44,16 +44,19 @@
     <div id="wire-list"></div>
   </aside>
 
-  <!-- Crisp High-Resolution Bottom-Right Task Force Telemetry Panel -->
+  <!-- Crisp High-Resolution Bottom-Right Task Force Telemetry Panel (Collapsible) -->
+  <button id="btn-fsp-collapse" class="fsp-collapse-tab hidden" type="button" title="Toggle Task Force Telemetry" aria-label="Toggle Task Force Telemetry" aria-expanded="true"><span class="fsp-arrow">▶</span></button>
   <aside id="fleet-status-panel" class="hidden">
-    <div class="fsp-header">
-      <span class="fsp-hdr-left">
-        <img id="fsp-faction-logo" class="fsp-faction-logo hidden" alt="">
-        <span id="fsp-title">TASK FORCE TELEMETRY</span>
-      </span>
-      <span id="fsp-alive-count">6/6</span>
+    <div class="fsp-inner">
+      <div class="fsp-header">
+        <span class="fsp-hdr-left">
+          <img id="fsp-faction-logo" class="fsp-faction-logo hidden" alt="">
+          <span id="fsp-title">TASK FORCE TELEMETRY</span>
+        </span>
+        <span id="fsp-alive-count">6/6</span>
+      </div>
+      <div id="fsp-cards"></div>
     </div>
-    <div id="fsp-cards"></div>
   </aside>
 
   <!-- Slim Bottom-Left Command Bar for Active Selected Vessel -->

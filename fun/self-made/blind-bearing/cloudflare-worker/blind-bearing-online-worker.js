@@ -43,6 +43,10 @@ function publicState(st) {
     mapSeed: st.mapSeed,
     turn: st.turn,
     activeSide: st.activeSide,
+    drafts: {
+      BLUE: Array.isArray(st.secretDrafts && st.secretDrafts.BLUE) ? st.secretDrafts.BLUE : [],
+      RED: Array.isArray(st.secretDrafts && st.secretDrafts.RED) ? st.secretDrafts.RED : [],
+    },
     players: {
       BLUE: st.players.BLUE ? {
         name: st.players.BLUE.name,
@@ -240,6 +244,39 @@ export class BlindBearingRoom extends DurableObject {
     const side = att.side;
     const st = this.loadState();
     if (!st) return;
+
+    if (msg.type === "map_update") {
+      if (side !== "BLUE" || (st.status !== "waiting" && st.status !== "setup")) return;
+      if (typeof msg.mapPresetId === "string" && msg.mapPresetId.trim()) {
+        st.mapPresetId = msg.mapPresetId.trim().slice(0, 48);
+      }
+      if (typeof msg.mapSeed === "string" && msg.mapSeed.trim()) {
+        st.mapSeed = msg.mapSeed.trim().slice(0, 32);
+      }
+      this.saveState(st);
+      this.broadcast({
+        type: "map_update",
+        mapPresetId: st.mapPresetId,
+        mapSeed: st.mapSeed,
+        state: publicState(st),
+      }, ws);
+      return;
+    }
+
+    if (msg.type === "draft_update") {
+      if (st.status !== "waiting" && st.status !== "setup") return;
+      if (!Array.isArray(msg.draft)) return;
+      st.secretDrafts[side] = msg.draft.slice(0, 6);
+      st.players[side].fleetReady = false;
+      this.saveState(st);
+      this.broadcast({
+        type: "draft_update",
+        side,
+        draft: st.secretDrafts[side],
+        state: publicState(st),
+      }, ws);
+      return;
+    }
 
     if (msg.type === "fleet_ready") {
       if (!Array.isArray(msg.draft) || !msg.draft.length) return;
