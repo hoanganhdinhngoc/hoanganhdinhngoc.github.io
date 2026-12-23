@@ -672,14 +672,14 @@ body.fsp-collapsed #bottom-dock {
 .mm-shell {
   width: min(760px, 94vw);
   padding: 26px 30px;
-  background: radial-gradient(circle at 50% 0%, rgba(18, 36, 48, 0.96), rgba(4, 7, 11, 0.97));
+  background: radial-gradient(circle at 50% 0%, rgba(18, 36, 48, 0.86), rgba(4, 7, 11, 0.89));
   border: 1px solid rgba(136, 255, 238, 0.48);
 }
 
 .mm-hero {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 16px;
   padding-bottom: 16px;
   border-bottom: 1px solid rgba(136, 255, 238, 0.25);
@@ -826,6 +826,7 @@ body.fsp-collapsed #bottom-dock {
   width: min(1240px, 96vw);
   font-size: 13px;
   padding: 16px 20px;
+  background: rgba(5, 10, 15, 0.90);
 }
 
 .ho-shell {
@@ -1107,6 +1108,7 @@ body.fsp-collapsed #bottom-dock {
   gap: 6px;
   max-height: 196px;
   overflow-y: auto;
+  padding-right: 6px;
 }
 
 .map-tile-btn {
@@ -1336,7 +1338,7 @@ body.fsp-collapsed #bottom-dock {
   padding: 0;
   border: 2px solid rgba(255, 209, 92, 0.55);
   background: linear-gradient(180deg, #0b141e 0%, #05090e 100%);
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .dossier-wrap {
@@ -1602,8 +1604,8 @@ input[type="file"]::file-selector-button:hover {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(132deg, rgba(175, 255, 245, 0.075) 0%, rgba(165, 255, 245, 0.018) 20%, transparent 40%),
-    radial-gradient(ellipse at 50% 42%, rgba(136, 255, 238, 0.055) 0%, transparent 64%);
+    linear-gradient(132deg, rgba(210, 235, 240, 0.045) 0%, rgba(210, 235, 240, 0.012) 20%, transparent 40%),
+    radial-gradient(ellipse at 50% 42%, rgba(136, 255, 238, 0.035) 0%, transparent 64%);
   pointer-events: none;
 }
 
@@ -1625,16 +1627,12 @@ input[type="file"]::file-selector-button:hover {
 .crt-vignette {
   position: absolute;
   inset: 0;
-  border-radius: 34px;
-  box-shadow:
-    inset 0 0 155px 46px rgba(0, 0, 0, 0.90),
-    inset 0 0 64px 12px rgba(4, 28, 34, 0.72),
-    inset 0 0 0 6px rgba(8, 22, 26, 0.94);
+  box-shadow: inset 0 0 150px 42px rgba(0, 0, 0, 0.90);
   background: radial-gradient(
     ellipse at 50% 50%,
-    transparent 50%,
-    rgba(0, 6, 10, 0.36) 76%,
-    rgba(0, 0, 0, 0.86) 100%
+    transparent 52%,
+    rgba(0, 0, 0, 0.36) 78%,
+    rgba(0, 0, 0, 0.88) 100%
   );
 }
 
@@ -2017,6 +2015,7 @@ body.crt-active.crt-glitch-jitter .modal-shell {
   gap: 3px;
   max-height: 145px;
   overflow-y: auto;
+  padding-right: 6px;
 }
 
 .fb-opp-slot {
@@ -2125,5 +2124,133 @@ body.crt-active.crt-glitch-jitter .modal-shell {
 #online-room-pill {
   border-color: rgba(110, 245, 170, 0.65);
   color: #6ef5aa;
+}
+
+/* =====================================================================
+   v0.7.1 — Centered Transparent SVG PPI Radar Scope (Menu & Setup ONLY)
+   ===================================================================== */
+#ppi-radar-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 56;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(0, 4, 8, 0.30);
+}
+
+.ppi-svg {
+  width: min(94vmin, 900px);
+  height: min(94vmin, 900px);
+  opacity: 0.84;
+  overflow: visible;
+}
+
+.ppi-sweep-group {
+  transform-origin: 0px 0px;
+  animation: ppi-sweep-rot 5s linear infinite;
+}
+
+@keyframes ppi-sweep-rot {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.ppi-blip {
+  animation: ppi-blip-life var(--blip-dur, 3.1s) ease-out forwards;
+}
+
+.ppi-blip-ring {
+  transform-origin: 0px 0px;
+  animation: ppi-blip-ring var(--blip-dur, 3.1s) ease-out forwards;
+}
+
+@keyframes ppi-blip-life {
+  0%   { opacity: 0; }
+  8%   { opacity: 0.96; }
+  22%  { opacity: 0.34; }
+  36%  { opacity: 0.82; }
+  62%  { opacity: 0.36; }
+  100% { opacity: 0; }
+}
+
+@keyframes ppi-blip-ring {
+  0%   { transform: scale(0.75); opacity: 0.65; }
+  100% { transform: scale(3.4); opacity: 0; }
+}
+
+/* Let ambient PPI scope & 3D ASCII ocean shine behind Menu/Setup boxes */
+#main-menu-backdrop,
+#fleet-builder-backdrop,
+#online-backdrop {
+  background: rgba(0, 2, 5, 0.14);
+}
+
+/* =====================================================================
+   v0.7.1 — Tactical Naval CRT Scrollbars (Firefox + Chromium/Opera)
+   ===================================================================== */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(136, 255, 238, 0.48) rgba(4, 9, 14, 0.95);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.modal-shell::-webkit-scrollbar,
+.fb-catalog::-webkit-scrollbar,
+.map-preset-grid::-webkit-scrollbar,
+.fb-opp-list::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: #03070b repeating-linear-gradient(
+    0deg,
+    rgba(136, 255, 238, 0.07) 0px,
+    rgba(136, 255, 238, 0.07) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  border-left: 1px solid rgba(136, 255, 238, 0.16);
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(24, 68, 74, 0.92), rgba(12, 38, 44, 0.95));
+  border: 1px solid rgba(136, 255, 238, 0.58);
+  border-radius: 1px;
+}
+
+body.crt-active ::-webkit-scrollbar-thumb {
+  border-width: 2px;
+  box-shadow: inset 0 0 5px rgba(136, 255, 238, 0.25);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(38, 108, 114, 0.96), rgba(18, 58, 66, 0.98));
+  border-color: #88ffee;
+  box-shadow: 0 0 8px rgba(136, 255, 238, 0.35);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: #4ad8c9;
+  border-color: #ffffff;
+}
+
+::-webkit-scrollbar-corner {
+  background: #03070b;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 

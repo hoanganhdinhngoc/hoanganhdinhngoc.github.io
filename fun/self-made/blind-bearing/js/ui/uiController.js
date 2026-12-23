@@ -1192,8 +1192,6 @@
     this.dom.mainMenuBackdrop.classList.toggle('hidden', !showMm);
     if (!showMm) return;
 
-    var ufnLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions.UFN) || '';
-    var crnLogo = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions.CRN) || '';
     var diffs = ['EASY', 'NORMAL', 'HARD', 'VERY_HARD', 'ELITE'];
     var diffHtml = '';
     for (var i = 0; i < diffs.length; i++) {
@@ -1223,12 +1221,10 @@
 
     this.dom.mainMenuContent.innerHTML =
       '<div class="mm-hero">' +
-        (ufnLogo ? '<img class="mm-crest" src="' + ufnLogo + '" alt="UFN" fetchpriority="high" decoding="async">' : '') +
         '<div class="mm-hero-center">' +
           '<h1 class="mm-title">' + BB.i18n.t('app_title') + '</h1>' +
           '<div class="mm-subtitle">' + BB.i18n.t('mm_subtitle') + '</div>' +
         '</div>' +
-        (crnLogo ? '<img class="mm-crest" src="' + crnLogo + '" alt="CRN" fetchpriority="high" decoding="async">' : '') +
       '</div>' +
       '<div class="mm-stack">' +
         '<button id="mm-btn-start" class="mm-btn mm-primary">' + BB.i18n.t('mm_btn_start') + '</button>' +

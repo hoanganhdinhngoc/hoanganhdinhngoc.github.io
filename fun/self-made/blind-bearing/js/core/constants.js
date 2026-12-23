@@ -1,7 +1,7 @@
 (function (BB) {
   'use strict';
 
-  BB.VERSION = '0.7.0-crt1b-waterline-corvettes-multimove';
+  BB.VERSION = '0.7.1-ppi-radar-crt-polish';
   BB.MAP_SIZE = 300;          // 300x300 tactical theater (300 km x 300 km)
   BB.UNIT_METERS = 1000;      // 1,000 m (1 km) per logical unit
   BB.TURN_HOURS = 1;          // Each turn represents 1 real-time hour

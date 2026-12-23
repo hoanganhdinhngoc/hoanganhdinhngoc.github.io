@@ -6,6 +6,20 @@
 
 ---
 
+## [v0.7.1-ppi-radar-crt-polish] — 2026-12-23
+
+- **Folder snapshot:** [`v0.7.1-ppi-radar-crt-polish/`](./v0.7.1-ppi-radar-crt-polish/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.7.1-ppi-radar-crt-polish/index.html](./v0.7.1-ppi-radar-crt-polish/index.html)
+- **Ghi chú chi tiết:** [v0.7.1-ppi-radar-crt-polish/CHANGELOG.md](./v0.7.1-ppi-radar-crt-polish/CHANGELOG.md)
+
+### Tóm tắt v0.7.1 — Neutral CRT Frame, Transparent SVG PPI Radar Scope, Clean Main Menu & Tactical Scrollbars
+- **Xóa viền xanh/cyan ngoài cùng màn CRT ([crtEffect.js](./v0.7.1-ppi-radar-crt-polish/js/ui/crtEffect.js), [style.css](./v0.7.1-ppi-radar-crt-polish/css/style.css))**: Gỡ `<path stroke="rgba(136,255,238,0.22)">` trên bezel và bỏ viền/bóng xanh ngọc trên `.crt-vignette`, chỉ giữ khung đen mờ tự nhiên.
+- **PPI Radar Scope SVG trong suốt ở nền Menu & Setup ([index.html](./v0.7.1-ppi-radar-crt-polish/index.html), [crtEffect.js](./v0.7.1-ppi-radar-crt-polish/js/ui/crtEffect.js), [style.css](./v0.7.1-ppi-radar-crt-polish/css/style.css))**: Căn giữa màn hình dưới hộp menu/setup (`z-index: 56 < 60`), có 5 vòng cự ly, 72 vạch phương vị (`000`–`330`), kim quét `5s/vòng` + vệt lưu quang 28 lát radial mờ dần, và blip radar thưa thớt xuất hiện ngẫu nhiên rồi tắt; tự tắt & dọn timer trong `DEPLOY`/`BATTLE`/`GAME_OVER`.
+- **Ẩn 2 logo phe khỏi Main Menu ([uiController.js](./v0.7.1-ppi-radar-crt-polish/js/ui/uiController.js), [style.css](./v0.7.1-ppi-radar-crt-polish/css/style.css))**: Gỡ `.mm-crest` khỏi `renderMainMenu()`; logo `UFN`/`CRN` chỉ hiện từ màn Setup trước trận đấu.
+- **Scrollbar phong cách hải quân CRT ([style.css](./v0.7.1-ppi-radar-crt-polish/css/style.css))**: Thanh cuộn `::-webkit-scrollbar*` + fallback Firefox `@supports not selector(::-webkit-scrollbar)`, rãnh chia thước 4px, thumb viền cyan/glow, thêm clearance `.map-preset-grid`/`.fb-opp-list` và bật `overflow-y: auto` trên `.dossier-shell`.
+
+---
+
 ## [v0.7.0-crt1b-waterline-corvettes-multimove] — 2026-12-22
 
 - **Folder snapshot:** [`v0.7.0-crt1b-waterline-corvettes-multimove/`](./v0.7.0-crt1b-waterline-corvettes-multimove/CHANGELOG.md)
