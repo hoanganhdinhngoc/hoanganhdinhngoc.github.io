@@ -2141,12 +2141,58 @@ body.crt-active.crt-glitch-jitter .modal-shell {
   background: rgba(0, 4, 8, 0.30);
 }
 
+.ppi-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .ppi-svg {
   width: min(188vmin, 1800px);
   height: min(188vmin, 1800px);
   flex: 0 0 auto;
   opacity: 0.84;
   overflow: visible;
+}
+
+.ppi-lines-layer {
+  filter: blur(2.8px);
+}
+
+.ppi-labels-layer {
+  filter: blur(0.45px);
+}
+
+body.crt-active .ppi-stage {
+  filter:
+    url(#crt-radar-warp)
+    drop-shadow(-1.8px 0 0 rgba(255, 72, 96, 0.30))
+    drop-shadow(1.8px 0 0 rgba(68, 182, 255, 0.30))
+    drop-shadow(0 0 8px rgba(120, 255, 232, 0.24));
+  animation: ppi-crt-hum 3.8s ease-in-out infinite;
+}
+
+@keyframes ppi-crt-hum {
+  0%, 100% { opacity: 0.96; }
+  50% { opacity: 1.0; }
+  52% { opacity: 0.93; }
+  54% { opacity: 0.99; }
+}
+
+body.crt-active.crt-glitch-flicker .ppi-stage {
+  opacity: 0.72;
+}
+
+body.crt-active.crt-glitch-jitter .ppi-stage {
+  transform: translateX(3.5px) skewX(-0.55deg);
+  filter:
+    url(#crt-radar-warp)
+    drop-shadow(-4px 0 0 rgba(255, 72, 96, 0.56))
+    drop-shadow(4px 0 0 rgba(78, 224, 255, 0.56));
 }
 
 .ppi-sweep-group {

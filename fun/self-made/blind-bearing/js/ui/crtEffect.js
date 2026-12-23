@@ -18,10 +18,10 @@
     return t * t * (3 - 2 * t);
   }
 
-  // Generate high-resolution r^4 radial displacement map for CRT Option 1B:
-  // Center ~36% radius is strictly flat (0 displacement -> 100% crisp text),
-  // outer ~38% & all 4 corners bow visibly like a real curved radar CRT tube!
-  function buildWarpMapDataUrl() {
+  // Generate radial displacement map data URL:
+  // - UI modal warp (#crt-edge-warp): flat center ~36%, r^4 outer curve (crisp text)
+  // - Radar warp (#crt-radar-warp): smooth full-screen CRT tube barrel curvature
+  function buildWarpMapDataUrl(rStart, rEnd, radarMode) {
     var S = 256;
     var canvas = document.createElement('canvas');
     canvas.width = S;
@@ -38,8 +38,8 @@
       for (var x = 0; x < S; x++) {
         var nx = (x / (S - 1)) * 2.0 - 1.0;
         var r = Math.hypot(nx, ny);
-        var w = smoothstep(0.36, 1.24, r);
-        var curve = w * w * (r * r);
+        var w = smoothstep(rStart, rEnd, r);
+        var curve = radarMode ? (w * (0.45 + 0.55 * r * r)) : (w * w * (r * r));
         var dx = nx * curve;
         var dy = ny * curve;
         var idx = y * S + x;
@@ -61,23 +61,9 @@
     return canvas.toDataURL('image/png');
   }
 
-  function ensureSvgFilter() {
-    if (document.getElementById('crt-svg-defs')) return;
-    var dataUrl = buildWarpMapDataUrl();
-    var ns = 'http://www.w3.org/2000/svg';
-    var svg = document.createElementNS(ns, 'svg');
-    svg.id = 'crt-svg-defs';
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('width', '0');
-    svg.setAttribute('height', '0');
-    svg.style.position = 'fixed';
-    svg.style.left = '-9999px';
-    svg.style.top = '-9999px';
-    svg.style.pointerEvents = 'none';
-
-    var defs = document.createElementNS(ns, 'defs');
+  function createWarpFilter(ns, id, dataUrl, scaleVal) {
     var filter = document.createElementNS(ns, 'filter');
-    filter.id = 'crt-edge-warp';
+    filter.id = id;
     filter.setAttribute('filterUnits', 'objectBoundingBox');
     filter.setAttribute('primitiveUnits', 'userSpaceOnUse');
     filter.setAttribute('x', '-4%');
@@ -99,13 +85,31 @@
     var feDisp = document.createElementNS(ns, 'feDisplacementMap');
     feDisp.setAttribute('in', 'SourceGraphic');
     feDisp.setAttribute('in2', 'dispMap');
-    feDisp.setAttribute('scale', '18');
+    feDisp.setAttribute('scale', String(scaleVal));
     feDisp.setAttribute('xChannelSelector', 'R');
     feDisp.setAttribute('yChannelSelector', 'G');
 
     filter.appendChild(feImg);
     filter.appendChild(feDisp);
-    defs.appendChild(filter);
+    return filter;
+  }
+
+  function ensureSvgFilter() {
+    if (document.getElementById('crt-svg-defs')) return;
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.id = 'crt-svg-defs';
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
+    svg.style.position = 'fixed';
+    svg.style.left = '-9999px';
+    svg.style.top = '-9999px';
+    svg.style.pointerEvents = 'none';
+
+    var defs = document.createElementNS(ns, 'defs');
+    defs.appendChild(createWarpFilter(ns, 'crt-edge-warp', buildWarpMapDataUrl(0.36, 1.24, false), 18));
+    defs.appendChild(createWarpFilter(ns, 'crt-radar-warp', buildWarpMapDataUrl(0.15, 1.12, true), 36));
     svg.appendChild(defs);
     document.body.appendChild(svg);
   }
@@ -124,7 +128,10 @@
   function buildPpiRadarSvg() {
     var R = 440;
     var parts = [];
-    parts.push('<svg class="ppi-svg" viewBox="0 0 1000 1000" aria-hidden="true">');
+    parts.push('<div class="ppi-stage"><svg class="ppi-svg" viewBox="0 0 1000 1000" aria-hidden="true">');
+
+    // Layer A: All lines, rings, ticks, sweep & blips (receives ~20% soft phosphor blur)
+    parts.push('<g class="ppi-lines-layer">');
 
     // 1. Faint crosshair axes & diagonals
     parts.push('<g class="ppi-axes" stroke="rgba(136,255,238,0.16)" stroke-width="2.2" stroke-dasharray="10 14">');
@@ -159,12 +166,6 @@
     }
     parts.push('</g>');
 
-    parts.push('<g class="ppi-range-labels" fill="rgba(136,255,238,0.32)" font-family="JetBrains Mono, Fira Code, Consolas, monospace" font-size="12.5" font-weight="700">');
-    for (var li = 0; li < ringLabels.length; li++) {
-      parts.push('<text x="507" y="' + (500 - rings[li] + 13) + '">' + ringLabels[li] + '</text>');
-    }
-    parts.push('</g>');
-
     // 3. Clear azimuth / bearing ticks around r = 440 (72 ticks, 12 labeled)
     parts.push('<g class="ppi-ticks">');
     var labels = [];
@@ -190,7 +191,6 @@
       }
     }
     parts.push('</g>');
-    parts.push('<g class="ppi-azimuth-labels" fill="rgba(136,255,238,0.48)" font-family="JetBrains Mono, Fira Code, Consolas, monospace" font-size="16" font-weight="700">' + labels.join('') + '</g>');
 
     // 4. Rotating sweep line (5s/rev) + 28-slice transparent phosphor persistence trail (-72° to 0°)
     parts.push('<g transform="translate(500,500)"><g class="ppi-sweep-group">');
@@ -216,7 +216,19 @@
 
     // 5. Sparse random contact blips layer (populated while enabled)
     parts.push('<g class="ppi-blips-layer"></g>');
-    parts.push('</svg>');
+    parts.push('</g>'); // end .ppi-lines-layer
+
+    // Layer B: Numeric angle & range labels (sits above blurred lines, receives subtle ~3% blur)
+    parts.push('<g class="ppi-labels-layer">');
+    parts.push('<g class="ppi-range-labels" fill="rgba(136,255,238,0.34)" font-family="JetBrains Mono, Fira Code, Consolas, monospace" font-size="12.5" font-weight="700">');
+    for (var li = 0; li < ringLabels.length; li++) {
+      parts.push('<text x="507" y="' + (500 - rings[li] + 13) + '">' + ringLabels[li] + '</text>');
+    }
+    parts.push('</g>');
+    parts.push('<g class="ppi-azimuth-labels" fill="rgba(136,255,238,0.52)" font-family="JetBrains Mono, Fira Code, Consolas, monospace" font-size="16" font-weight="700">' + labels.join('') + '</g>');
+    parts.push('</g>'); // end .ppi-labels-layer
+
+    parts.push('</svg></div>');
     return parts.join('');
   }
 

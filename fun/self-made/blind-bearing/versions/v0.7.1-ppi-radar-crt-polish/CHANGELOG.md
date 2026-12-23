@@ -32,3 +32,11 @@
 - **[`js/ui/uiController.js`](../../js/ui/uiController.js)**: Gỡ dòng phụ đề `.mm-subtitle` bên dưới tiêu đề `BLIND BEARING` ở Main Menu.
 - **[`js/ui/crtEffect.js`](../../js/ui/crtEffect.js)**: Tăng độ dày toàn bộ nét vẽ SVG của PPI Radar Scope (`axes 2.2`, `origin 2.4`, `inner rings 2.6`, `outer ring 4.2`, `ticks 4.2/2.8/2.0`, `sweep beam 11/4.2`, tăng nhẹ kích thước nhãn và blip).
 - **[`css/style.css`](../../css/style.css)**: Phóng to đường kính `.ppi-svg` lên gấp đôi (`min(188vmin, 1800px)` kèm `flex: 0 0 auto;`) để phần trên/dưới tràn trang trí ra ngoài rìa màn hình.
+
+### Cập nhật bổ sung độ mờ & ảnh hưởng CRT trên PPI Radar (`2026-12-23`)
+- **[`js/ui/crtEffect.js`](../../js/ui/crtEffect.js)**:
+  - Tham số hóa `buildWarpMapDataUrl(rStart, rEnd, radarMode)` và tạo thêm filter riêng `#crt-radar-warp` (`rStart=0.15, rEnd=1.12`, `scale="36"`) để uốn cong mạnh toàn khung PPI Radar theo độ cong bóng đèn CRT mà vẫn giữ `#crt-edge-warp` của hộp thoại UI nguyên vẹn, sắc nét.
+  - Bọc `.ppi-svg` trong `.ppi-stage` và tách 2 nhóm SVG: `.ppi-lines-layer` (trục, vòng cự ly, vạch chia, kim quét, vệt lưu quang, blips) và `.ppi-labels-layer` (nhãn góc phương vị & cự ly).
+- **[`css/style.css`](../../css/style.css)**:
+  - Áp dụng độ mờ phosphor phân tầng: `.ppi-lines-layer` (`blur(2.8px)` ~20%) và `.ppi-labels-layer` (`blur(0.45px)` ~3%).
+  - Áp dụng hiệu ứng CRT rõ nét lên `.ppi-stage` khi `body.crt-active`: `url(#crt-radar-warp)`, tách màu RGB rìa (`drop-shadow` đỏ/xanh), glow phosphor, dao động hum điện nguồn (`ppi-crt-hum`), và đồng bộ chớp/lệch khi kích hoạt CRT glitch.
