@@ -127,7 +127,7 @@
     parts.push('<svg class="ppi-svg" viewBox="0 0 1000 1000" aria-hidden="true">');
 
     // 1. Faint crosshair axes & diagonals
-    parts.push('<g class="ppi-axes" stroke="rgba(136,255,238,0.10)" stroke-width="0.8" stroke-dasharray="4 9">');
+    parts.push('<g class="ppi-axes" stroke="rgba(136,255,238,0.16)" stroke-width="2.2" stroke-dasharray="10 14">');
     var axisAngles = [0, 45, 90, 135];
     for (var ai = 0; ai < axisAngles.length; ai++) {
       var ar = (axisAngles[ai] - 90) * Math.PI / 180;
@@ -140,10 +140,10 @@
     parts.push('</g>');
 
     // Center origin reticle
-    parts.push('<g class="ppi-origin" fill="none" stroke="rgba(136,255,238,0.28)" stroke-width="0.9">');
-    parts.push('<circle cx="500" cy="500" r="5"/>');
-    parts.push('<line x1="491" y1="500" x2="509" y2="500"/>');
-    parts.push('<line x1="500" y1="491" x2="500" y2="509"/>');
+    parts.push('<g class="ppi-origin" fill="none" stroke="rgba(136,255,238,0.34)" stroke-width="2.4">');
+    parts.push('<circle cx="500" cy="500" r="8"/>');
+    parts.push('<line x1="485" y1="500" x2="515" y2="500"/>');
+    parts.push('<line x1="500" y1="485" x2="500" y2="515"/>');
     parts.push('</g>');
 
     // 2. Concentric range rings (transparent fill so 3D map shows through)
@@ -154,14 +154,14 @@
       var rr = rings[ri];
       var isOuter = ri === rings.length - 1;
       parts.push('<circle cx="500" cy="500" r="' + rr + '" stroke="' +
-        (isOuter ? 'rgba(136,255,238,0.26)' : 'rgba(136,255,238,0.14)') +
-        '" stroke-width="' + (isOuter ? '1.2' : '0.85') + '"/>');
+        (isOuter ? 'rgba(136,255,238,0.34)' : 'rgba(136,255,238,0.20)') +
+        '" stroke-width="' + (isOuter ? '4.2' : '2.6') + '"/>');
     }
     parts.push('</g>');
 
-    parts.push('<g class="ppi-range-labels" fill="rgba(136,255,238,0.24)" font-family="JetBrains Mono, Fira Code, Consolas, monospace" font-size="9.5">');
+    parts.push('<g class="ppi-range-labels" fill="rgba(136,255,238,0.32)" font-family="JetBrains Mono, Fira Code, Consolas, monospace" font-size="12.5" font-weight="700">');
     for (var li = 0; li < ringLabels.length; li++) {
-      parts.push('<text x="505" y="' + (500 - rings[li] + 10) + '">' + ringLabels[li] + '</text>');
+      parts.push('<text x="507" y="' + (500 - rings[li] + 13) + '">' + ringLabels[li] + '</text>');
     }
     parts.push('</g>');
 
@@ -174,9 +174,9 @@
       var sinA = Math.sin(rad);
       var isMajor = (deg % 30) === 0;
       var isMed = (deg % 10) === 0;
-      var tLen = isMajor ? 19 : (isMed ? 12 : 6);
-      var stroke = isMajor ? 'rgba(136,255,238,0.52)' : (isMed ? 'rgba(136,255,238,0.34)' : 'rgba(136,255,238,0.22)');
-      var sw = isMajor ? '1.5' : (isMed ? '1.05' : '0.8');
+      var tLen = isMajor ? 26 : (isMed ? 17 : 10);
+      var stroke = isMajor ? 'rgba(136,255,238,0.58)' : (isMed ? 'rgba(136,255,238,0.40)' : 'rgba(136,255,238,0.28)');
+      var sw = isMajor ? '4.2' : (isMed ? '2.8' : '2.0');
       var x1 = (500 + cosA * R).toFixed(2);
       var y1 = (500 + sinA * R).toFixed(2);
       var x2 = (500 + cosA * (R - tLen)).toFixed(2);
@@ -190,7 +190,7 @@
       }
     }
     parts.push('</g>');
-    parts.push('<g class="ppi-azimuth-labels" fill="rgba(136,255,238,0.40)" font-family="JetBrains Mono, Fira Code, Consolas, monospace" font-size="13">' + labels.join('') + '</g>');
+    parts.push('<g class="ppi-azimuth-labels" fill="rgba(136,255,238,0.48)" font-family="JetBrains Mono, Fira Code, Consolas, monospace" font-size="16" font-weight="700">' + labels.join('') + '</g>');
 
     // 4. Rotating sweep line (5s/rev) + 28-slice transparent phosphor persistence trail (-72° to 0°)
     parts.push('<g transform="translate(500,500)"><g class="ppi-sweep-group">');
@@ -210,8 +210,8 @@
       var op = (Math.pow(u1, 2.35) * 0.145).toFixed(4);
       parts.push('<path d="M0,0 L' + sx0 + ',' + sy0 + ' A' + R + ',' + R + ' 0 0,1 ' + sx1 + ',' + sy1 + ' Z" fill="rgb(96,255,224)" fill-opacity="' + op + '"/>');
     }
-    parts.push('<line x1="0" y1="0" x2="0" y2="-' + R + '" stroke="rgba(110,255,228,0.22)" stroke-width="5.5" stroke-linecap="round"/>');
-    parts.push('<line x1="0" y1="0" x2="0" y2="-' + R + '" stroke="rgba(175,255,244,0.72)" stroke-width="1.7" stroke-linecap="round"/>');
+    parts.push('<line x1="0" y1="0" x2="0" y2="-' + R + '" stroke="rgba(110,255,228,0.22)" stroke-width="11" stroke-linecap="round"/>');
+    parts.push('<line x1="0" y1="0" x2="0" y2="-' + R + '" stroke="rgba(175,255,244,0.74)" stroke-width="4.2" stroke-linecap="round"/>');
     parts.push('</g></g>');
 
     // 5. Sparse random contact blips layer (populated while enabled)
@@ -283,22 +283,22 @@
       ring.setAttribute('class', 'ppi-blip-ring');
       ring.setAttribute('cx', '0');
       ring.setAttribute('cy', '0');
-      ring.setAttribute('r', '3.5');
+      ring.setAttribute('r', '5.5');
       ring.setAttribute('fill', 'none');
       ring.setAttribute('stroke', col);
-      ring.setAttribute('stroke-width', '1.1');
+      ring.setAttribute('stroke-width', '2.2');
 
       var halo = document.createElementNS(ns, 'circle');
       halo.setAttribute('cx', '0');
       halo.setAttribute('cy', '0');
-      halo.setAttribute('r', '7');
+      halo.setAttribute('r', '11');
       halo.setAttribute('fill', col);
       halo.setAttribute('fill-opacity', '0.18');
 
       var core = document.createElementNS(ns, 'circle');
       core.setAttribute('cx', '0');
       core.setAttribute('cy', '0');
-      core.setAttribute('r', '2.8');
+      core.setAttribute('r', '4.5');
       core.setAttribute('fill', col);
       core.setAttribute('fill-opacity', '0.78');
 

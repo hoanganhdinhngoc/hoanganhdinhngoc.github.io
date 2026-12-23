@@ -27,3 +27,8 @@
   - Thiết kế `::-webkit-scrollbar*` cho Chromium/Opera/Edge/Safari (rãnh `#03070b` có vạch chia thước 4px mờ, thanh kéo xanh cổ vịt viền `#88ffee`, tăng viền `2px` + bóng phosphor khi `body.crt-active`, ẩn nút mũi tên mặc định).
   - Bọc `scrollbar-width` / `scrollbar-color` trong `@supports not selector(::-webkit-scrollbar)` để hỗ trợ Firefox mà không ghi đè Chromium/Opera.
   - Thêm `padding-right: 6px` cho `.map-preset-grid` và `.fb-opp-list`; đổi `.dossier-shell` sang `overflow-y: auto` để cuộn mượt trên màn hình thấp.
+
+### Cập nhật bổ sung (`2026-12-23`)
+- **[`js/ui/uiController.js`](../../js/ui/uiController.js)**: Gỡ dòng phụ đề `.mm-subtitle` bên dưới tiêu đề `BLIND BEARING` ở Main Menu.
+- **[`js/ui/crtEffect.js`](../../js/ui/crtEffect.js)**: Tăng độ dày toàn bộ nét vẽ SVG của PPI Radar Scope (`axes 2.2`, `origin 2.4`, `inner rings 2.6`, `outer ring 4.2`, `ticks 4.2/2.8/2.0`, `sweep beam 11/4.2`, tăng nhẹ kích thước nhãn và blip).
+- **[`css/style.css`](../../css/style.css)**: Phóng to đường kính `.ppi-svg` lên gấp đôi (`min(188vmin, 1800px)` kèm `flex: 0 0 auto;`) để phần trên/dưới tràn trang trí ra ngoài rìa màn hình.

@@ -2142,8 +2142,9 @@ body.crt-active.crt-glitch-jitter .modal-shell {
 }
 
 .ppi-svg {
-  width: min(94vmin, 900px);
-  height: min(94vmin, 900px);
+  width: min(188vmin, 1800px);
+  height: min(188vmin, 1800px);
+  flex: 0 0 auto;
   opacity: 0.84;
   overflow: visible;
 }

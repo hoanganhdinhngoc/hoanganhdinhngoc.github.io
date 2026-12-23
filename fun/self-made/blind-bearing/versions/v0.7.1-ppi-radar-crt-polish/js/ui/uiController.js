@@ -1223,7 +1223,6 @@
       '<div class="mm-hero">' +
         '<div class="mm-hero-center">' +
           '<h1 class="mm-title">' + BB.i18n.t('app_title') + '</h1>' +
-          '<div class="mm-subtitle">' + BB.i18n.t('mm_subtitle') + '</div>' +
         '</div>' +
       '</div>' +
       '<div class="mm-stack">' +
