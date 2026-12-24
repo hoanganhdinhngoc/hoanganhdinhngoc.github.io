@@ -31,3 +31,7 @@
 - **[`js/ui/crtEffect.js`](../../js/ui/crtEffect.js)**, **[`css/style.css`](../../css/style.css)**, **[`js/ui/uiController.js`](../../js/ui/uiController.js)**:
   - Thêm filter SVG dịu hơn `#crt-edge-warp-soft` (`rStart=0.62, rEnd=1.28, scale="6"`) và hàm `BB.CrtEffect.setSoftMode(soft)`.
   - Giữ nguyên CRT mạnh ở Main Menu & Bước 1 (*Faction & Theater Selection*); tự bật `body.crt-active.crt-soft` ở **Bước 2 (*Task Force Assembly & Dossiers*)** và khi mở **Unit Dossier** (giảm ~50% scanlines/grille/vignette/sheen/sweep, tắt hẳn filter méo trên `.dossier-shell` để chữ nhỏ sắc nét tuyệt đối).
+
+### Cập nhật bổ sung (`2026-12-24`)
+- **[`js/ui/uiController.js`](../../js/ui/uiController.js)**: Mở rộng `syncInteractiveLoops()` để phát loop `radar sweep (pick random timeframe).mp3` cả khi đang chọn vị trí **Satellite Scan** (`commandMode === 'SATELLITE'`, không phụ thuộc tàu đang chọn); truyền `salvoCount` vào `BB.Audio.playCannon()` ở cả phát bắn phe ta lẫn phe địch.
+- **[`js/core/audio.js`](../../js/core/audio.js)**: Bổ sung `pickUniqueFromBank()` và nâng cấp `playCannon(weaponId, shipClass, salvoCount)` để khi bắn salvo (vd. `HEAVY_BROADSIDE = 3`, `NAVAL_CANNON = 2`) sẽ phát đồng thời đúng `salvoCount` file âm thanh **khác nhau** cùng cỡ nòng (cân bằng âm lượng `0.90 / Math.pow(count, 0.25)` để dày tiếng mà không vỡ gain), giữ `fire echo` trễ `1.0s`.

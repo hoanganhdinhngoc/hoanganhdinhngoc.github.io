@@ -169,19 +169,12 @@
 
   BB.UIController.prototype.syncInteractiveLoops = function () {
     if (!BB.Audio || !BB.Audio.startRadarAimLoop || !BB.Audio.stopRadarAimLoop) return;
+    var active = !!(this.state && this.state.phase === 'BATTLE' && !this.isPlayingEnemyTurn && !this.menuOpen && !this.isStartingBattle);
     var sel = this.state && this.selectedShipId && this.state.ships[this.selectedShipId];
-    var radarAiming = !!(
-      this.state &&
-      this.state.phase === 'BATTLE' &&
-      !this.isPlayingEnemyTurn &&
-      !this.menuOpen &&
-      !this.isStartingBattle &&
-      this.commandMode === 'RADAR' &&
-      sel &&
-      !sel.sunk &&
-      !sel.hasScanned
-    );
-    if (radarAiming) BB.Audio.startRadarAimLoop();
+    var radarAiming = active && this.commandMode === 'RADAR' && !!(sel && !sel.sunk && !sel.hasScanned);
+    var sat = active && this.state.satellite && this.state.satellite[this.state.activeSide];
+    var satAiming = active && this.commandMode === 'SATELLITE' && !!(sat && sat.charges > 0 && sat.cooldown <= 0);
+    if (radarAiming || satAiming) BB.Audio.startRadarAimLoop();
     else BB.Audio.stopRadarAimLoop();
   };
 
@@ -692,7 +685,7 @@
         } else {
           if (wDef.tier === BB.WEAPON_TIERS.MAP_WIDE) BB.Audio.playMissileLaunch();
           else if (wDef.silent) BB.Audio.playTorpedo();
-          else BB.Audio.playCannon(wId, ship.classId);
+          else BB.Audio.playCannon(wId, ship.classId, fRes.trajectoryMeta.salvoCount);
           this.renderer.spawnProjectileAnim(Object.assign({}, fRes.trajectoryMeta, { onImpact: onImpact }));
         }
 
@@ -2645,7 +2638,7 @@
         } else {
           if (wDef && wDef.tier === BB.WEAPON_TIERS.MAP_WIDE) BB.Audio.playMissileLaunch();
           else if (wDef && wDef.silent) BB.Audio.playTorpedo();
-          else BB.Audio.playCannon(ev.weaponId, ev.attackerClassId || (self.state.ships[ev.attackerId] && self.state.ships[ev.attackerId].classId));
+          else BB.Audio.playCannon(ev.weaponId, ev.attackerClassId || (self.state.ships[ev.attackerId] && self.state.ships[ev.attackerId].classId), ev.salvoCount);
           this.renderer.spawnProjectileAnim({
             kind: ev.kind, x1: ev.x1, z1: ev.z1, x2: ev.x2, z2: ev.z2,
             segments: ev.segments, salvoCount: ev.salvoCount, durationMs: ev.durationMs || 1500,

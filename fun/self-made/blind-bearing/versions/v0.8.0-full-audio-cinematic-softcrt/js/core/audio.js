@@ -131,6 +131,25 @@
     return pick;
   }
 
+  function pickUniqueFromBank(bankKey, arr, count) {
+    if (!arr) return [];
+    if (typeof arr === 'string') return [arr];
+    if (!Array.isArray(arr) || arr.length === 0) return [];
+    var n = Math.max(1, Math.min(count || 1, arr.length));
+    if (n === 1) {
+      var one = pickRandomFromBank(bankKey, arr);
+      return one ? [one] : [];
+    }
+    var picks = shuffleArray(arr).slice(0, n);
+    if (arr.length > n && lastBankPick[bankKey] && picks[0] === lastBankPick[bankKey]) {
+      var swapped = picks[0];
+      picks[0] = picks[1];
+      picks[1] = swapped;
+    }
+    lastBankPick[bankKey] = picks[0];
+    return picks;
+  }
+
   function playUrlOnce(url, volScale) {
     if (muted || !url || typeof Audio === 'undefined') return false;
     try {
@@ -671,13 +690,23 @@
       tone(220, 260, 0.07, 'sawtooth', 0.025);
     },
 
-    playCannon: function (weaponId, shipClass) {
+    playCannon: function (weaponId, shipClass, salvoCount) {
       var isHeavy = (weaponId === 'HEAVY_BROADSIDE') ||
         (weaponId === 'NAVAL_CANNON' && (shipClass === 'BB' || shipClass === 'CA'));
-      var played = playManifestSfx(isHeavy ? 'gunHeavy' : 'gunLight', 0.90);
-      if (played) {
-        scheduleEcho(1000, 0.72);
-        return;
+      var bankKey = isHeavy ? 'gunHeavy' : 'gunLight';
+      var bank = getSfxBank(bankKey);
+      var count = Math.max(1, salvoCount || (weaponId === 'HEAVY_BROADSIDE' ? 3 : (weaponId === 'NAVAL_CANNON' ? 2 : 1)));
+      var picks = pickUniqueFromBank(bankKey, bank, count);
+      if (picks.length > 0) {
+        var volScale = 0.90 / Math.pow(picks.length, 0.25);
+        var anyPlayed = false;
+        for (var i = 0; i < picks.length; i++) {
+          if (playUrlOnce(picks[i], volScale)) anyPlayed = true;
+        }
+        if (anyPlayed) {
+          scheduleEcho(1000, 0.72);
+          return;
+        }
       }
       tone(145, 38, 0.28, 'sawtooth', 0.095);
       tone(92, 28, 0.36, 'square', 0.075, 0.03);
