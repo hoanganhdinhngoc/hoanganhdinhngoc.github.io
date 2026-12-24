@@ -109,6 +109,7 @@
 
     var defs = document.createElementNS(ns, 'defs');
     defs.appendChild(createWarpFilter(ns, 'crt-edge-warp', buildWarpMapDataUrl(0.36, 1.24, false), 18));
+    defs.appendChild(createWarpFilter(ns, 'crt-edge-warp-soft', buildWarpMapDataUrl(0.62, 1.28, false), 6));
     defs.appendChild(createWarpFilter(ns, 'crt-radar-warp', buildWarpMapDataUrl(0.15, 1.12, true), 36));
     svg.appendChild(defs);
     document.body.appendChild(svg);
@@ -392,8 +393,14 @@
         scheduleNextGlitch();
         scheduleNextBlip();
       } else {
+        document.body.classList.remove('crt-soft');
         clearTimers();
       }
+    },
+
+    setSoftMode: function (soft) {
+      if (typeof document === 'undefined' || !document.body) return;
+      document.body.classList.toggle('crt-soft', !!soft && enabled);
     },
 
     isEnabled: function () {

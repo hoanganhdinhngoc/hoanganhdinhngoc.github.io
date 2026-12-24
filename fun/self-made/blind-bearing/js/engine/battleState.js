@@ -412,6 +412,8 @@
                 observedEvents.push({
                   type: 'PROJECTILE_OBSERVED',
                   weaponId: wid,
+                  attackerId: ship.id,
+                  attackerClassId: ship.classId,
                   kind: meta.kind,
                   segments: segs,
                   x1: sStart.x,

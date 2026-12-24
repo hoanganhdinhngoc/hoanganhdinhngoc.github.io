@@ -1040,14 +1040,15 @@
     return cur;
   }
 
-  BB.WebGLAsciiRenderer.prototype.startShipMoveAnim = function (shipId, path) {
+  BB.WebGLAsciiRenderer.prototype.startShipMoveAnim = function (shipId, path, shipClass) {
     if (!path || path.length < 2) return;
     var vis = this.shipVisuals[shipId];
     if (!vis) {
       vis = {
         x: path[0].x, z: path[0].z, depthY: 0, yaw: Math.atan2(path[1].z - path[0].z, path[1].x - path[0].x),
         turretYaw: 0, radarYaw: 0, turnBank: 0, wakeTrail: [], lastWakeTime: -10,
-        arcPts: null, arcCumLen: null, arcTotalLen: 0, arcDist: 0, baseWorldSpeed: 10
+        arcPts: null, arcCumLen: null, arcTotalLen: 0, arcDist: 0, baseWorldSpeed: 10,
+        movingClassId: shipClass || 'DD'
       };
       this.shipVisuals[shipId] = vis;
     }
@@ -1065,10 +1066,14 @@
     vis.arcCumLen = cumLen;
     vis.arcTotalLen = total;
     vis.arcDist = 0;
+    vis.movingClassId = shipClass || vis.movingClassId || 'DD';
     // Slow realistic cruising pace: ~4.2s for a 54 km carrier move in SLOW mode, ~1.2s in FAST mode!
     vis.baseWorldSpeed = BB.clamp(total / 4.2, 7.5, 14.5);
     vis.wakeTrail = [{ x: smoothed[0].x, z: smoothed[0].z, t: (performance.now() - this.startTime) * 0.001 }];
     vis.lastWakeTime = (performance.now() - this.startTime) * 0.001;
+    if (BB.Audio && BB.Audio.startShipMoveLoop) {
+      BB.Audio.startShipMoveLoop(shipId, vis.movingClassId);
+    }
   };
 
   BB.WebGLAsciiRenderer.prototype.toggleSpin360 = function (shipId) {
@@ -1145,6 +1150,7 @@
     this.activeProjectiles = [];
     this.activeAirMissions = [];
     this.impactBursts = [];
+    if (BB.Audio && BB.Audio.stopAllMoveLoops) BB.Audio.stopAllMoveLoops();
   };
 
   BB.WebGLAsciiRenderer.prototype.updateAnimations = function (sanitizedState, dt, uiContext) {
@@ -1215,10 +1221,11 @@
         var easeEnv = 0.65 + 0.55 * Math.sin(fracP * Math.PI);
         vis.arcDist += vis.baseWorldSpeed * easeEnv * speedMul * dt;
 
-        if (vis.arcDist >= vis.arcTotalLen) {
+        if (vis.arcDist >= vis.arcTotalLen || s.sunk) {
           vis.x = s.x; vis.z = s.z;
           vis.arcPts = null; vis.arcCumLen = null; vis.arcTotalLen = 0; vis.arcDist = 0;
           vis.turnBank *= 0.5;
+          if (BB.Audio && BB.Audio.stopShipMoveLoop) BB.Audio.stopShipMoveLoop(sid);
         } else {
           var segI = 0;
           while (segI < vis.arcCumLen.length - 2 && vis.arcCumLen[segI + 1] < vis.arcDist) segI++;

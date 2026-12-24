@@ -6,6 +6,19 @@
 
 ---
 
+## [v0.8.0-full-audio-cinematic-softcrt] — 2026-12-24
+
+- **Folder snapshot:** [`v0.8.0-full-audio-cinematic-softcrt/`](./v0.8.0-full-audio-cinematic-softcrt/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.8.0-full-audio-cinematic-softcrt/index.html](./v0.8.0-full-audio-cinematic-softcrt/index.html)
+- **Ghi chú chi tiết:** [v0.8.0-full-audio-cinematic-softcrt/CHANGELOG.md](./v0.8.0-full-audio-cinematic-softcrt/CHANGELOG.md)
+
+### Tóm tắt v0.8.0 — 45/45 Full Audio/SFX, Victory Music, Start-Battle Fade & Soft CRT
+- **45/45 file âm thanh & nhạc ([assetManifest.js](./v0.8.0-full-audio-cinematic-softcrt/js/data/assetManifest.js), [audio.js](./v0.8.0-full-audio-cinematic-softcrt/js/core/audio.js), [battleState.js](./v0.8.0-full-audio-cinematic-softcrt/js/engine/battleState.js), [webglAsciiRenderer.js](./v0.8.0-full-audio-cinematic-softcrt/js/render/webglAsciiRenderer.js))**: `6` menu BGM (`Iron Radar.wav` đầu tiên), `9` battle BGM shuffle, nhạc thắng riêng `UFN`/`CRN`, `start battle sound.ogg`, pháo `>130mm` (5) / `<130mm` (4) kèm `fire echo` trễ `1s`, `torpedo launch`, nổ trúng chưa chìm (4) vs nổ chìm (4) + còi tàu chìm đồng thời, `aircarft take off`, `sonar ping`, loop chọn đoạn ngẫu nhiên cho `radar sweep` (khi đang xoay chuột chọn góc) và `ship moving` (2 bản) / `submarine moving` (khi tàu đang chạy).
+- **Fade-to-black khi `Start Battle` & bảng chiến thắng gọn ([index.html](./v0.8.0-full-audio-cinematic-softcrt/index.html), [style.css](./v0.8.0-full-audio-cinematic-softcrt/css/style.css), [uiController.js](./v0.8.0-full-audio-cinematic-softcrt/js/ui/uiController.js), [i18n.js](./v0.8.0-full-audio-cinematic-softcrt/js/core/i18n.js))**: Rèm đen `#battle-fade-curtain` fade in/out cùng `start battle sound.ogg` và crossfade BGM trận đấu; bảng thắng chỉ hiện logo + `{winner} VICTORY` (bỏ `"300x300 KM"`, đủ `en`/`vi`/`zh-CN`).
+- **Dọn `Settings -> Audio` & Soft CRT ở Bước 2 / Dossier ([crtEffect.js](./v0.8.0-full-audio-cinematic-softcrt/js/ui/crtEffect.js), [style.css](./v0.8.0-full-audio-cinematic-softcrt/css/style.css), [uiController.js](./v0.8.0-full-audio-cinematic-softcrt/js/ui/uiController.js))**: Xóa dòng gợi ý `assets/audio/`; tự giảm ~50% hiệu ứng CRT (`crt-soft` + `#crt-edge-warp-soft`) tại `Task Force Assembly & Dossiers` và gỡ filter méo trên `.dossier-shell`.
+
+---
+
 ## [v0.7.1-ppi-radar-crt-polish] — 2026-12-23
 
 - **Folder snapshot:** [`v0.7.1-ppi-radar-crt-polish/`](./v0.7.1-ppi-radar-crt-polish/CHANGELOG.md)

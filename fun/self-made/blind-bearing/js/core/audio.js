@@ -15,11 +15,21 @@
   var sfxVol = 0.72;
   var currentBgmMode = 'none';
   var activeBgmEl = null;
+  var activeStartSoundEl = null;
+  var bgmFadeTimer = null;
+  var bgmFadeToken = 0;
   var playlist = [];
   var trackIndex = 0;
   var menuIntroPlayed = false;
   var lastPlayedUrl = null;
   var unlockBound = false;
+
+  var lastBankPick = {};
+  var pendingEchoTimers = [];
+  var activeRadarLoop = null;
+  var activeMoveLoops = {};
+  var activeDiveTimer = null;
+  var activeDiveLoop = null;
 
   function shuffleArray(arr) {
     var out = arr.slice();
@@ -37,22 +47,25 @@
     var raw = [];
     if (Array.isArray(entry)) raw = entry.slice();
     else if (typeof entry === 'string' && entry) raw = [entry];
-    if (raw.length <= 1 || mode !== 'menu') return raw;
+    if (raw.length <= 1) return raw;
 
-    if (isInitialMenu) {
+    if (mode === 'menu' && isInitialMenu) {
       // Strictly keep index 0 ("Iron Radar.wav") first when the game opens, shuffle the rest!
       var first = raw[0];
       var rest = shuffleArray(raw.slice(1));
       return [first].concat(rest);
     }
 
-    var reshuffled = shuffleArray(raw);
-    if (lastPlayedUrl && reshuffled.length > 1 && reshuffled[0] === lastPlayedUrl) {
-      var swap = reshuffled[0];
-      reshuffled[0] = reshuffled[1];
-      reshuffled[1] = swap;
+    if (mode === 'menu' || mode === 'battle') {
+      var reshuffled = shuffleArray(raw);
+      if (lastPlayedUrl && reshuffled.length > 1 && reshuffled[0] === lastPlayedUrl) {
+        var swap = reshuffled[0];
+        reshuffled[0] = reshuffled[1];
+        reshuffled[1] = swap;
+      }
+      return reshuffled;
     }
-    return reshuffled;
+    return raw;
   }
 
   try {
@@ -98,17 +111,195 @@
     return ctx;
   }
 
-  function playManifestSfx(slotKey) {
-    if (muted || typeof Audio === 'undefined') return false;
-    var url = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.sfx && BB.ASSET_MANIFEST.audio.sfx[slotKey];
-    if (!url) return false;
+  function getSfxBank(slotKey) {
+    return BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.sfx && BB.ASSET_MANIFEST.audio.sfx[slotKey];
+  }
+
+  function pickRandomFromBank(bankKey, arr) {
+    if (!arr) return null;
+    if (typeof arr === 'string') return arr;
+    if (!Array.isArray(arr) || arr.length === 0) return null;
+    if (arr.length === 1) return arr[0];
+    var prev = lastBankPick[bankKey];
+    var candidates = [];
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i] !== prev) candidates.push(arr[i]);
+    }
+    var pool = candidates.length ? candidates : arr;
+    var pick = pool[Math.floor(Math.random() * pool.length)];
+    lastBankPick[bankKey] = pick;
+    return pick;
+  }
+
+  function playUrlOnce(url, volScale) {
+    if (muted || !url || typeof Audio === 'undefined') return false;
     try {
       var el = new Audio(encodeURI(url));
-      el.volume = sfxVol;
+      el.volume = BB.clamp(sfxVol * (volScale !== undefined ? volScale : 1.0), 0, 1);
       el.play().catch(function () {});
       return true;
     } catch (e) {
       return false;
+    }
+  }
+
+  function playManifestSfx(slotKey, volScale) {
+    var entry = getSfxBank(slotKey);
+    if (!entry) return false;
+    var url = Array.isArray(entry) ? pickRandomFromBank(slotKey, entry) : entry;
+    return playUrlOnce(url, volScale);
+  }
+
+  function cancelPendingEchoes() {
+    for (var i = 0; i < pendingEchoTimers.length; i++) {
+      clearTimeout(pendingEchoTimers[i]);
+    }
+    pendingEchoTimers = [];
+  }
+
+  function scheduleEcho(delayMs, volScale) {
+    if (muted) return;
+    var echoBank = getSfxBank('fireEcho');
+    if (!echoBank || !echoBank.length) return;
+    var tid = setTimeout(function () {
+      var idx = pendingEchoTimers.indexOf(tid);
+      if (idx >= 0) pendingEchoTimers.splice(idx, 1);
+      if (muted) return;
+      var echoUrl = pickRandomFromBank('fireEcho', echoBank);
+      playUrlOnce(echoUrl, volScale !== undefined ? volScale : 0.72);
+    }, delayMs !== undefined ? delayMs : 1000);
+    pendingEchoTimers.push(tid);
+  }
+
+  function startLoopingClip(url, opts) {
+    opts = opts || {};
+    if (muted || !url || typeof Audio === 'undefined') return null;
+    try {
+      var el = new Audio(encodeURI(url));
+      el.loop = true;
+      el.preload = 'auto';
+      el.volume = 0;
+      var entry = {
+        el: el,
+        volScale: opts.volScale !== undefined ? opts.volScale : 0.70,
+        stopped: false,
+        fadeTimer: null,
+        started: false
+      };
+
+      function beginPlayback() {
+        if (entry.stopped || muted) return;
+        if (entry.started) return;
+        entry.started = true;
+        if (opts.pickRandomTimeframe && isFinite(el.duration) && el.duration > 4) {
+          var tailPad = Math.min(6, el.duration * 0.35);
+          try {
+            el.currentTime = Math.random() * Math.max(0, el.duration - tailPad);
+          } catch (e) { /* ignore seek errors */ }
+        }
+        var targetVol = BB.clamp(sfxVol * entry.volScale, 0, 1);
+        el.volume = 0;
+        var p = el.play();
+        if (p && p.catch) p.catch(function () {});
+        var step = 0;
+        var steps = 6;
+        if (entry.fadeTimer) clearInterval(entry.fadeTimer);
+        entry.fadeTimer = setInterval(function () {
+          if (entry.stopped || muted) {
+            clearInterval(entry.fadeTimer);
+            entry.fadeTimer = null;
+            return;
+          }
+          step++;
+          var frac = Math.min(1, step / steps);
+          try { el.volume = BB.clamp(sfxVol * entry.volScale * frac, 0, 1); } catch (e) {}
+          if (frac >= 1) {
+            clearInterval(entry.fadeTimer);
+            entry.fadeTimer = null;
+          }
+        }, 20);
+      }
+
+      if (opts.pickRandomTimeframe) {
+        if (el.readyState >= 1) {
+          beginPlayback();
+        } else {
+          el.addEventListener('loadedmetadata', beginPlayback, { once: true });
+          el.addEventListener('canplay', beginPlayback, { once: true });
+        }
+      } else {
+        beginPlayback();
+      }
+      return entry;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function stopLoopEntry(entry, fadeMs) {
+    if (!entry || entry.stopped) return;
+    entry.stopped = true;
+    if (entry.fadeTimer) {
+      clearInterval(entry.fadeTimer);
+      entry.fadeTimer = null;
+    }
+    var el = entry.el;
+    if (!el) return;
+    var dur = fadeMs !== undefined ? fadeMs : 140;
+    if (dur <= 0) {
+      try { el.pause(); el.src = ''; } catch (e) {}
+      return;
+    }
+    var startV = el.volume || 0;
+    if (startV <= 0.005 || el.paused) {
+      try { el.pause(); el.src = ''; } catch (e) {}
+      return;
+    }
+    var step = 0;
+    var steps = Math.max(2, Math.round(dur / 24));
+    entry.fadeTimer = setInterval(function () {
+      step++;
+      var left = Math.max(0, 1 - step / steps);
+      try { el.volume = startV * left; } catch (e) {}
+      if (left <= 0) {
+        clearInterval(entry.fadeTimer);
+        entry.fadeTimer = null;
+        try { el.pause(); el.src = ''; } catch (e) {}
+      }
+    }, 24);
+  }
+
+  function updateAllActiveVolumes() {
+    var startEl = activeStartSoundEl;
+    if (startEl) {
+      try {
+        startEl.volume = (muted && bgmMuted) ? 0 : BB.clamp(Math.max(sfxVol, bgmVol), 0.15, 1.0);
+      } catch (e) {}
+    }
+    if (muted) {
+      cancelPendingEchoes();
+      if (activeRadarLoop) { stopLoopEntry(activeRadarLoop, 60); activeRadarLoop = null; }
+      if (activeDiveTimer) { clearTimeout(activeDiveTimer); activeDiveTimer = null; }
+      if (activeDiveLoop) { stopLoopEntry(activeDiveLoop, 60); activeDiveLoop = null; }
+      var mKeys = Object.keys(activeMoveLoops);
+      for (var i = 0; i < mKeys.length; i++) {
+        stopLoopEntry(activeMoveLoops[mKeys[i]], 60);
+        delete activeMoveLoops[mKeys[i]];
+      }
+      return;
+    }
+    if (activeRadarLoop && !activeRadarLoop.stopped && activeRadarLoop.el && !activeRadarLoop.fadeTimer) {
+      try { activeRadarLoop.el.volume = BB.clamp(sfxVol * activeRadarLoop.volScale, 0, 1); } catch (e) {}
+    }
+    if (activeDiveLoop && !activeDiveLoop.stopped && activeDiveLoop.el && !activeDiveLoop.fadeTimer) {
+      try { activeDiveLoop.el.volume = BB.clamp(sfxVol * activeDiveLoop.volScale, 0, 1); } catch (e) {}
+    }
+    var keys = Object.keys(activeMoveLoops);
+    for (var k = 0; k < keys.length; k++) {
+      var mv = activeMoveLoops[keys[k]];
+      if (mv && !mv.stopped && mv.el && !mv.fadeTimer) {
+        try { mv.el.volume = BB.clamp(sfxVol * mv.volScale, 0, 1); } catch (e) {}
+      }
     }
   }
 
@@ -133,7 +324,16 @@
     osc.stop(now + dur + 0.02);
   }
 
+  function clearBgmFadeTimer() {
+    if (bgmFadeTimer) {
+      clearInterval(bgmFadeTimer);
+      bgmFadeTimer = null;
+    }
+  }
+
   function stopCurrentBgmEl() {
+    bgmFadeToken++;
+    clearBgmFadeTimer();
     if (activeBgmEl) {
       try { activeBgmEl.pause(); activeBgmEl.src = ''; } catch (e) { /* ignore */ }
       activeBgmEl = null;
@@ -143,8 +343,8 @@
   function advancePlaylistTrack() {
     if (!playlist.length || currentBgmMode === 'none') return;
     if (trackIndex + 1 >= playlist.length) {
-      if (currentBgmMode === 'menu' && playlist.length > 1) {
-        playlist = buildPlaylistForMode('menu', false);
+      if ((currentBgmMode === 'menu' || currentBgmMode === 'battle') && playlist.length > 1) {
+        playlist = buildPlaylistForMode(currentBgmMode, false);
       }
       startTrackAt(0);
     } else {
@@ -152,7 +352,7 @@
     }
   }
 
-  function startTrackAt(idx) {
+  function startTrackAt(idx, fadeInMs) {
     stopCurrentBgmEl();
     if (!playlist.length || currentBgmMode === 'none') return;
     trackIndex = ((idx % playlist.length) + playlist.length) % playlist.length;
@@ -163,7 +363,8 @@
     bindAutoplayUnlock();
     try {
       var el = new Audio(encodeURI(url));
-      el.volume = bgmVol;
+      var useFade = fadeInMs && fadeInMs > 30;
+      el.volume = useFade ? 0 : bgmVol;
       el.loop = playlist.length === 1;
       el.addEventListener('ended', function () {
         if (!bgmMuted && currentBgmMode !== 'none' && playlist.length > 1) {
@@ -172,6 +373,21 @@
       });
       activeBgmEl = el;
       el.play().catch(function () {});
+      if (useFade) {
+        var token = bgmFadeToken;
+        var steps = Math.max(4, Math.round(fadeInMs / 35));
+        var step = 0;
+        bgmFadeTimer = setInterval(function () {
+          if (token !== bgmFadeToken || activeBgmEl !== el || bgmMuted) {
+            clearBgmFadeTimer();
+            return;
+          }
+          step++;
+          var frac = Math.min(1, step / steps);
+          try { el.volume = BB.clamp(bgmVol * frac, 0, 1); } catch (e) {}
+          if (frac >= 1) clearBgmFadeTimer();
+        }, 35);
+      }
     } catch (e) {
       activeBgmEl = null;
     }
@@ -205,12 +421,14 @@
         }
       } catch (e) { /* ignore */ }
       if (activeBgmEl) activeBgmEl.volume = bgmMuted ? 0 : bgmVol;
+      updateAllActiveVolumes();
     },
 
     setBgmVolume: function (v) {
       bgmVol = BB.clamp(v, 0, 1);
       try { if (typeof localStorage !== 'undefined') localStorage.setItem(BGM_VOL_KEY, String(bgmVol)); } catch (e) { /* ignore */ }
       if (activeBgmEl) activeBgmEl.volume = bgmMuted ? 0 : bgmVol;
+      updateAllActiveVolumes();
     },
 
     setSfxVolume: function (v) {
@@ -222,11 +440,13 @@
           localStorage.setItem(VOL_KEY, String(masterVol));
         }
       } catch (e) { /* ignore */ }
+      updateAllActiveVolumes();
     },
 
     toggleMute: function () {
       muted = !muted;
       try { if (typeof localStorage !== 'undefined') localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (e) { /* ignore */ }
+      updateAllActiveVolumes();
       if (!muted) BB.Audio.playClick();
       return muted;
     },
@@ -239,10 +459,39 @@
       } else {
         startTrackAt(trackIndex);
       }
+      updateAllActiveVolumes();
       return bgmMuted;
     },
 
-    setBgmMode: function (mode) {
+    fadeOutBgm: function (durationMs) {
+      clearBgmFadeTimer();
+      var el = activeBgmEl;
+      if (!el) return;
+      var dur = durationMs !== undefined ? durationMs : 700;
+      var startV = el.volume || 0;
+      if (dur <= 0 || startV <= 0.005 || el.paused) {
+        stopCurrentBgmEl();
+        return;
+      }
+      var token = ++bgmFadeToken;
+      var steps = Math.max(4, Math.round(dur / 35));
+      var step = 0;
+      bgmFadeTimer = setInterval(function () {
+        if (token !== bgmFadeToken || activeBgmEl !== el) {
+          clearBgmFadeTimer();
+          return;
+        }
+        step++;
+        var left = Math.max(0, 1 - step / steps);
+        try { el.volume = startV * left; } catch (e) {}
+        if (left <= 0) {
+          stopCurrentBgmEl();
+        }
+      }, 35);
+    },
+
+    setBgmMode: function (mode, opts) {
+      opts = opts || {};
       var nextMode = mode || 'none';
       // Keep menu playlist uninterrupted when navigating MAIN_MENU -> FLEET_BUILDER -> DEPLOY
       if (nextMode === 'menu' && currentBgmMode === 'menu' && playlist.length > 0) {
@@ -262,12 +511,118 @@
       var isInitialMenu = (currentBgmMode === 'menu' && !menuIntroPlayed);
       playlist = buildPlaylistForMode(currentBgmMode, isInitialMenu);
       if (isInitialMenu && playlist.length > 0) menuIntroPlayed = true;
-      if (playlist.length) startTrackAt(0);
+      if (playlist.length) startTrackAt(0, opts.fadeInMs || 0);
     },
 
     nextBgmTrack: function () {
       if (!playlist.length || currentBgmMode === 'none') return;
       advancePlaylistTrack();
+    },
+
+    playStartBattleSound: function () {
+      if (muted && bgmMuted) return false;
+      var url = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.space && BB.ASSET_MANIFEST.audio.space.startBattle;
+      if (!url || typeof Audio === 'undefined') return false;
+      if (activeStartSoundEl) {
+        try { activeStartSoundEl.pause(); activeStartSoundEl.src = ''; } catch (e) {}
+        activeStartSoundEl = null;
+      }
+      try {
+        var el = new Audio(encodeURI(url));
+        el.volume = BB.clamp(Math.max(sfxVol, bgmVol), 0.15, 1.0);
+        el.addEventListener('ended', function () {
+          if (activeStartSoundEl === el) activeStartSoundEl = null;
+        });
+        activeStartSoundEl = el;
+        el.play().catch(function () {});
+        return true;
+      } catch (e) {
+        return false;
+      }
+    },
+
+    startRadarAimLoop: function () {
+      if (muted) return false;
+      if (activeRadarLoop && !activeRadarLoop.stopped) return true;
+      var url = getSfxBank('radarSweepLoop');
+      if (!url) return false;
+      activeRadarLoop = startLoopingClip(url, { pickRandomTimeframe: true, volScale: 0.68 });
+      return !!activeRadarLoop;
+    },
+
+    stopRadarAimLoop: function () {
+      if (activeRadarLoop) {
+        stopLoopEntry(activeRadarLoop, 120);
+        activeRadarLoop = null;
+      }
+    },
+
+    startShipMoveLoop: function (shipId, shipClass) {
+      if (muted || !shipId) return false;
+      if (activeMoveLoops[shipId]) {
+        stopLoopEntry(activeMoveLoops[shipId], 80);
+        delete activeMoveLoops[shipId];
+      }
+      var entry = null;
+      if (shipClass === 'SS') {
+        var subUrl = getSfxBank('submarineMoving');
+        if (subUrl) {
+          entry = startLoopingClip(subUrl, { pickRandomTimeframe: false, volScale: 0.72 });
+        }
+      } else {
+        var mvBank = getSfxBank('shipMovingLoop');
+        var mvUrl = pickRandomFromBank('shipMovingLoop', mvBank);
+        if (mvUrl) {
+          entry = startLoopingClip(mvUrl, { pickRandomTimeframe: true, volScale: 0.68 });
+        }
+      }
+      if (entry) {
+        activeMoveLoops[shipId] = entry;
+        return true;
+      }
+      return false;
+    },
+
+    stopShipMoveLoop: function (shipId) {
+      if (!shipId || !activeMoveLoops[shipId]) return;
+      stopLoopEntry(activeMoveLoops[shipId], 140);
+      delete activeMoveLoops[shipId];
+    },
+
+    stopAllMoveLoops: function () {
+      var keys = Object.keys(activeMoveLoops);
+      for (var i = 0; i < keys.length; i++) {
+        stopLoopEntry(activeMoveLoops[keys[i]], 140);
+        delete activeMoveLoops[keys[i]];
+      }
+    },
+
+    playSubmarineDive: function () {
+      if (muted) return false;
+      if (activeDiveTimer) { clearTimeout(activeDiveTimer); activeDiveTimer = null; }
+      if (activeDiveLoop) { stopLoopEntry(activeDiveLoop, 60); activeDiveLoop = null; }
+      var subUrl = getSfxBank('submarineMoving');
+      if (!subUrl) {
+        tone(95, 72, 0.24, 'sine', 0.05);
+        return false;
+      }
+      activeDiveLoop = startLoopingClip(subUrl, { pickRandomTimeframe: false, volScale: 0.70 });
+      activeDiveTimer = setTimeout(function () {
+        activeDiveTimer = null;
+        if (activeDiveLoop) {
+          stopLoopEntry(activeDiveLoop, 220);
+          activeDiveLoop = null;
+        }
+      }, 1400);
+      return !!activeDiveLoop;
+    },
+
+    stopAllLoops: function () {
+      BB.Audio.stopRadarAimLoop();
+      BB.Audio.stopAllMoveLoops();
+      cancelPendingEchoes();
+      if (activeDiveTimer) { clearTimeout(activeDiveTimer); activeDiveTimer = null; }
+      if (activeDiveLoop) { stopLoopEntry(activeDiveLoop, 80); activeDiveLoop = null; }
     },
 
     playClick: function () {
@@ -280,8 +635,8 @@
       tone(980, 1180, 0.05, 'sine', 0.04, 0.04);
     },
 
+    // Short confirm chime when sweep finishes (do NOT play the long radar loop file here)
     playRadarSweep: function (enabled) {
-      if (playManifestSfx('radar')) return;
       if (enabled !== false) {
         tone(880, 1420, 0.14, 'sine', 0.06);
         tone(1160, 1740, 0.16, 'triangle', 0.04, 0.08);
@@ -291,7 +646,7 @@
     },
 
     playSonarPing: function () {
-      if (playManifestSfx('sonar')) return;
+      if (playManifestSfx('sonar', 0.88)) return;
       tone(1320, 1295, 0.48, 'sine', 0.085);
       tone(1320, 1270, 0.35, 'sine', 0.03, 0.18);
     },
@@ -303,9 +658,12 @@
     },
 
     playMoveEngine: function (shipClass) {
+      if (shipClass === 'SS') {
+        BB.Audio.playSubmarineDive();
+        return;
+      }
       if (playManifestSfx('engine')) return;
-      if (shipClass === 'SS') tone(95, 72, 0.24, 'sine', 0.05);
-      else if (shipClass === 'FSG' || shipClass === 'DD') tone(175, 235, 0.20, 'sawtooth', 0.04);
+      if (shipClass === 'FSG' || shipClass === 'DD') tone(175, 235, 0.20, 'sawtooth', 0.04);
       else tone(78, 62, 0.28, 'triangle', 0.06);
     },
 
@@ -313,8 +671,14 @@
       tone(220, 260, 0.07, 'sawtooth', 0.025);
     },
 
-    playCannon: function () {
-      if (playManifestSfx('cannon')) return;
+    playCannon: function (weaponId, shipClass) {
+      var isHeavy = (weaponId === 'HEAVY_BROADSIDE') ||
+        (weaponId === 'NAVAL_CANNON' && (shipClass === 'BB' || shipClass === 'CA'));
+      var played = playManifestSfx(isHeavy ? 'gunHeavy' : 'gunLight', 0.90);
+      if (played) {
+        scheduleEcho(1000, 0.72);
+        return;
+      }
       tone(145, 38, 0.28, 'sawtooth', 0.095);
       tone(92, 28, 0.36, 'square', 0.075, 0.03);
     },
@@ -326,7 +690,7 @@
     },
 
     playTorpedo: function () {
-      if (playManifestSfx('torpedo')) return;
+      if (playManifestSfx('torpedo', 0.88)) return;
       tone(190, 95, 0.22, 'sine', 0.06);
       tone(110, 68, 0.26, 'triangle', 0.05, 0.06);
     },
@@ -337,13 +701,13 @@
     },
 
     playMineBlast: function () {
-      if (playManifestSfx('mineBlast')) return;
+      if (playManifestSfx('hitSurvive', 0.92)) return;
       tone(160, 32, 0.45, 'sawtooth', 0.11);
       tone(90, 24, 0.52, 'square', 0.09, 0.04);
     },
 
     playAirStrike: function () {
-      if (playManifestSfx('airstrike')) return;
+      if (playManifestSfx('airstrike', 0.86)) return;
       tone(380, 740, 0.25, 'sawtooth', 0.055);
       tone(520, 290, 0.30, 'triangle', 0.05, 0.12);
     },
@@ -354,14 +718,20 @@
       tone(620, 220, 0.18, 'sawtooth', 0.065, 0.09);
     },
 
-    playExplosion: function (heavy) {
-      if (playManifestSfx('explosion')) return;
-      tone(heavy ? 120 : 180, 30, heavy ? 0.45 : 0.26, 'sawtooth', heavy ? 0.10 : 0.07);
-      tone(82, 24, heavy ? 0.50 : 0.28, 'square', 0.075, 0.04);
+    // hitShip=true -> Ship hit explosion (survive) 1..4; hitShip=false -> water splash synth only
+    playExplosion: function (hitShip) {
+      if (hitShip) {
+        if (playManifestSfx('hitSurvive', 0.90)) return;
+      }
+      tone(hitShip ? 120 : 180, 30, hitShip ? 0.45 : 0.26, 'sawtooth', hitShip ? 0.10 : 0.07);
+      tone(82, 24, hitShip ? 0.50 : 0.28, 'square', 0.075, 0.04);
     },
 
+    // Destroyed explosion 1..4 + ship sinking siren simultaneously
     playSink: function () {
-      if (playManifestSfx('sink')) return;
+      var playedBlast = playManifestSfx('hitDestroyed', 0.95);
+      var playedSiren = playManifestSfx('sinkSiren', 0.82);
+      if (playedBlast || playedSiren) return;
       tone(160, 28, 0.65, 'sawtooth', 0.11);
       tone(95, 22, 0.72, 'triangle', 0.09, 0.10);
     },

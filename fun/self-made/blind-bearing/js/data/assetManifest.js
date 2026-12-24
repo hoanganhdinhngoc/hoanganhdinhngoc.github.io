@@ -9,28 +9,79 @@
       bgm: {
         menu: [
           './sounds/bgm/menu bgm/Iron Radar.wav',
+          './sounds/bgm/menu bgm/333098171.ogg',
           './sounds/bgm/menu bgm/Abyssal Depth.wav',
           './sounds/bgm/menu bgm/Depth Pressure.wav',
           './sounds/bgm/menu bgm/Iron Depths.wav',
-          './sounds/bgm/menu bgm/Iron Victory.wav',
           "./sounds/bgm/menu bgm/Leviathan's Ruin.wav"
         ],
         battle: [
           './sounds/bgm/Squadron combat 2.ogg',
           './sounds/bgm/War & War.ogg',
-          './sounds/bgm/Possessed by Disease.ogg'
+          './sounds/bgm/Possessed by Disease.ogg',
+          './sounds/bgm/The Duke of Death.mp3',
+          './sounds/bgm/2388096.ogg',
+          './sounds/bgm/434040576.ogg',
+          './sounds/bgm/582333983.ogg',
+          './sounds/bgm/939899708.ogg',
+          './sounds/bgm/999844789.ogg'
+        ],
+        victory_UFN: [
+          './sounds/space/Iron Victory (UFN Victory).wav'
+        ],
+        victory_CRN: [
+          './sounds/space/Jade Victory (CRN Victory).wav'
         ]
       },
+      space: {
+        startBattle: './sounds/space/start battle sound.ogg'
+      },
       sfx: {
+        gunHeavy: [
+          './sounds/effect sounds/Gun bigger than 130mm 1.mp3',
+          './sounds/effect sounds/Gun bigger than 130mm 2.mp3',
+          './sounds/effect sounds/Gun bigger than 130mm 3.mp3',
+          './sounds/effect sounds/Gun bigger than 130mm 4.mp3',
+          './sounds/effect sounds/Gun bigger than 130mm 5.mp3'
+        ],
+        gunLight: [
+          './sounds/effect sounds/Gun smaller than 130mm 1.mp3',
+          './sounds/effect sounds/Gun smaller than 130mm 2.mp3',
+          './sounds/effect sounds/Gun smaller than 130mm 3.mp3',
+          './sounds/effect sounds/Gun smaller than 130mm 4.mp3'
+        ],
+        fireEcho: [
+          './sounds/effect sounds/fire echo.wav',
+          './sounds/effect sounds/fire echo 2.wav'
+        ],
+        torpedo: './sounds/effect sounds/torpedo launch.mp3',
+        hitSurvive: [
+          './sounds/effect sounds/Ship hit explosion (survive) 1.mp3',
+          './sounds/effect sounds/Ship hit explosion (survive) 2.mp3',
+          './sounds/effect sounds/Ship hit explosion (survive) 3.mp3',
+          './sounds/effect sounds/Ship hit explosion (survive) 4.mp3'
+        ],
+        hitDestroyed: [
+          './sounds/effect sounds/Ship hit explosion (destroyed) 1.mp3',
+          './sounds/effect sounds/Ship hit explosion (destroyed) 2.mp3',
+          './sounds/effect sounds/Ship hit explosion (destroyed) 3.mp3',
+          './sounds/effect sounds/Ship hit explosion (destroyed) 4.mp3'
+        ],
+        sinkSiren: './sounds/effect sounds/ship siren when sink.mp3',
+        airstrike: './sounds/effect sounds/aircarft take off.mp3',
+        sonar: './sounds/effect sounds/sonar ping.wav',
+        radarSweepLoop: './sounds/effect sounds/radar sweep (pick random timeframe).mp3',
+        shipMovingLoop: [
+          './sounds/effect sounds/ship moving (pick random timeframe) 1.mp3',
+          './sounds/effect sounds/ship moving (pick random timeframe) 2.mp3'
+        ],
+        submarineMoving: './sounds/effect sounds/submarine moving.mp3',
         cannon: null,
         missile: null,
-        torpedo: null,
         mine: null,
         mineBlast: null,
-        airstrike: null,
         aegis: null,
         radar: null,
-        sonar: null,
         satellite: null,
         explosion: null,
         sink: null,

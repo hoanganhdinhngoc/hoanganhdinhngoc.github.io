@@ -2301,3 +2301,79 @@ body.crt-active ::-webkit-scrollbar-thumb {
   height: 0;
 }
 
+/* =====================================================================
+   v0.8.0 — Cinematic Start-Battle Fade-to-Black Curtain
+   ===================================================================== */
+#battle-fade-curtain {
+  position: fixed;
+  inset: 0;
+  background: #000000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 120;
+  transition: opacity 0.85s ease-in-out;
+}
+
+#battle-fade-curtain.fade-in-black {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.85s ease-in-out;
+}
+
+#battle-fade-curtain.fade-out-black {
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 1.0s ease-out;
+}
+
+/* =====================================================================
+   v0.8.0 — Soft CRT Mode (~50% Intensity) for Task Force Assembly & Dossiers
+   ===================================================================== */
+body.crt-active.crt-soft .crt-scanlines {
+  opacity: 0.34;
+}
+
+body.crt-active.crt-soft .crt-grille {
+  opacity: 0.36;
+}
+
+body.crt-active.crt-soft .crt-vignette {
+  opacity: 0.48;
+}
+
+body.crt-active.crt-soft .crt-glass-sheen {
+  opacity: 0.45;
+}
+
+body.crt-active.crt-soft .crt-sweep {
+  opacity: 0.40;
+}
+
+body.crt-active.crt-soft .ppi-stage {
+  opacity: 0.65;
+}
+
+body.crt-active.crt-soft .modal-shell {
+  filter: url(#crt-edge-warp-soft);
+  text-shadow: 0 0 2px rgba(136, 255, 238, 0.14);
+}
+
+body.crt-active.crt-soft .dossier-shell {
+  filter: none !important;
+  text-shadow: none;
+}
+
+body.crt-active.crt-soft .modal-shell .fb-c-role,
+body.crt-active.crt-soft .modal-shell .fb-c-stats {
+  color: #c7dae8;
+}
+
+/* Simplified Victory Banner */
+.win-banner-title {
+  font-size: 20px;
+  letter-spacing: 0.1em;
+  margin: 4px 0 18px;
+  color: var(--accent);
+}
+
+
