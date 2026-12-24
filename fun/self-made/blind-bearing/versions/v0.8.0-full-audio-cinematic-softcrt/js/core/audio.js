@@ -131,22 +131,36 @@
     return pick;
   }
 
-  function pickUniqueFromBank(bankKey, arr, count) {
+  function pickWeightedSalvoFromBank(bankKey, arr, count) {
     if (!arr) return [];
     if (typeof arr === 'string') return [arr];
     if (!Array.isArray(arr) || arr.length === 0) return [];
-    var n = Math.max(1, Math.min(count || 1, arr.length));
+    var n = Math.max(1, count || 1);
     if (n === 1) {
       var one = pickRandomFromBank(bankKey, arr);
       return one ? [one] : [];
     }
-    var picks = shuffleArray(arr).slice(0, n);
-    if (arr.length > n && lastBankPick[bankKey] && picks[0] === lastBankPick[bankKey]) {
-      var swapped = picks[0];
-      picks[0] = picks[1];
-      picks[1] = swapped;
+    var weights = new Array(arr.length);
+    for (var i = 0; i < arr.length; i++) {
+      weights[i] = (arr[i] === lastBankPick[bankKey] && arr.length > 1) ? 0.45 : 1.0;
     }
-    lastBankPick[bankKey] = picks[0];
+    var picks = [];
+    for (var k = 0; k < n; k++) {
+      var total = 0;
+      for (var w = 0; w < weights.length; w++) total += weights[w];
+      var r = Math.random() * total;
+      var chosen = weights.length - 1;
+      for (var j = 0; j < weights.length; j++) {
+        r -= weights[j];
+        if (r <= 0) {
+          chosen = j;
+          break;
+        }
+      }
+      picks.push(arr[chosen]);
+      weights[chosen] *= 0.22;
+    }
+    lastBankPick[bankKey] = picks[picks.length - 1];
     return picks;
   }
 
@@ -696,7 +710,7 @@
       var bankKey = isHeavy ? 'gunHeavy' : 'gunLight';
       var bank = getSfxBank(bankKey);
       var count = Math.max(1, salvoCount || (weaponId === 'HEAVY_BROADSIDE' ? 3 : (weaponId === 'NAVAL_CANNON' ? 2 : 1)));
-      var picks = pickUniqueFromBank(bankKey, bank, count);
+      var picks = pickWeightedSalvoFromBank(bankKey, bank, count);
       if (picks.length > 0) {
         var volScale = 0.90 / Math.pow(picks.length, 0.25);
         var anyPlayed = false;
