@@ -51,6 +51,15 @@
     else if (typeof entry === 'string' && entry) raw = [entry];
     if (raw.length <= 1) return raw;
 
+    if (mode === 'deadlock') {
+      var dlList = [];
+      if (Array.isArray(entry)) dlList = entry.slice();
+      else if (typeof entry === 'string' && entry) dlList = [entry];
+      var fb = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.bgm && BB.ASSET_MANIFEST.audio.bgm.deadlockFallback;
+      if (fb && dlList.indexOf(fb) < 0) dlList.push(fb);
+      return dlList;
+    }
+
     if (mode === 'menu' && isInitialMenu) {
       // Strictly keep index 0 ("Iron Radar.wav") first when the game opens, shuffle the rest!
       var first = raw[0];
@@ -439,14 +448,14 @@
       el.preload = 'auto';
       var useFade = fadeInMs && fadeInMs > 30;
       el.volume = useFade ? 0 : bgmVol;
-      el.loop = playlist.length === 1;
+      el.loop = (playlist.length === 1 || currentBgmMode === 'deadlock');
       el.addEventListener('playing', function () {
         if (activeBgmEl === el) consecutiveBgmErrors = 0;
       });
       el.addEventListener('ended', function () {
         if (activeBgmEl !== el) return;
         consecutiveBgmErrors = 0;
-        if (!bgmMuted && currentBgmMode !== 'none' && playlist.length > 1) {
+        if (!bgmMuted && currentBgmMode !== 'none' && currentBgmMode !== 'deadlock' && playlist.length > 1) {
           advancePlaylistTrack();
         }
       });

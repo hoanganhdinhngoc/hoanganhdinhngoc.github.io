@@ -18,6 +18,11 @@
     this.menuOpen = false;
     this.menuTab = 'GRAPHICS';
     this.aboutOpen = false;
+    this.reviewOpen = false;
+    this.deadlockBannerPlayed = false;
+    this.deadlockTimers = [];
+    this._fbLastStep = null;
+    this._fbLastSide = null;
     this.dossierVariantId = null;
     this.selectedFaction = 'UFN';
     this.selectedDifficulty = 'NORMAL';
@@ -59,6 +64,7 @@
     this.dom = {
       phasePill: document.getElementById('hud-phase-pill'),
       zoomPill: document.getElementById('hud-zoom-pill'),
+      deadlockHudPill: document.getElementById('deadlock-hud-pill'),
       factionBadge: document.getElementById('tb-faction-badge'),
       onlineRoomPill: document.getElementById('online-room-pill'),
       coordReadout: document.getElementById('hud-coord-readout'),
@@ -92,11 +98,18 @@
       aboutContent: document.getElementById('about-content'),
       handoffBackdrop: document.getElementById('handoff-backdrop'),
       handoffContent: document.getElementById('handoff-content'),
+      reviewBackdrop: document.getElementById('review-backdrop'),
+      reviewContent: document.getElementById('review-content'),
       menuBackdrop: document.getElementById('menu-backdrop'),
       menuTabs: document.getElementById('menu-tabs'),
       menuBody: document.getElementById('menu-body'),
       btnMenuClose: document.getElementById('btn-menu-close'),
       menuTitle: document.getElementById('menu-title'),
+      deadlockCinematic: document.getElementById('deadlock-cinematic'),
+      dlcEyebrow: document.getElementById('dlc-eyebrow'),
+      dlcTitle: document.getElementById('dlc-title'),
+      dlcZone: document.getElementById('dlc-zone'),
+      dlcSub: document.getElementById('dlc-sub'),
       battleFadeCurtain: document.getElementById('battle-fade-curtain')
     };
   };
@@ -140,6 +153,19 @@
     if (this.dom.aboutBackdrop) {
       this.dom.aboutBackdrop.addEventListener('click', function (e) {
         if (e.target === self.dom.aboutBackdrop) self.closeAboutModal();
+      });
+    }
+    if (this.dom.reviewBackdrop) {
+      this.dom.reviewBackdrop.addEventListener('click', function (e) {
+        if (e.target === self.dom.reviewBackdrop) self.closeMatchReview();
+      });
+    }
+    if (this.dom.deadlockHudPill) {
+      this.dom.deadlockHudPill.addEventListener('click', function () {
+        if (!self.state || !self.state.deadlock || !self.state.deadlock.zone || !self.renderer) return;
+        var z = self.state.deadlock.zone;
+        BB.Audio.playClick();
+        self.renderer.flyTo(z.x, z.z, 130.0, 0.85, false);
       });
     }
     this.dom.btnLogToggle.addEventListener('click', function () {
@@ -187,10 +213,67 @@
     }
   };
 
+  BB.UIController.prototype.clearDeadlockTimers = function () {
+    if (this.deadlockTimers && this.deadlockTimers.length) {
+      for (var i = 0; i < this.deadlockTimers.length; i++) {
+        clearTimeout(this.deadlockTimers[i]);
+      }
+      this.deadlockTimers = [];
+    }
+  };
+
+  BB.UIController.prototype.triggerDeadlockPresentation = function () {
+    var self = this;
+    if (!this.state || !this.state.deadlock || !this.state.deadlock.active) return;
+    this.deadlockBannerPlayed = true;
+    this.clearDeadlockTimers();
+    var dlz = this.state.deadlock.zone || { titleKey: 'dl_zone_sea', descKey: 'dl_goal_sea', islandName: 'CENTRAL ATOLL' };
+    var reqTurns = (BB.DEADLOCK && BB.DEADLOCK.HOLD_TURNS_TO_WIN) || 3;
+
+    if (this.dom.deadlockCinematic) {
+      if (this.dom.dlcEyebrow) this.dom.dlcEyebrow.textContent = BB.i18n.t('dl_eyebrow');
+      if (this.dom.dlcTitle) this.dom.dlcTitle.textContent = BB.i18n.t('dl_title');
+      if (this.dom.dlcZone) this.dom.dlcZone.textContent = BB.i18n.t(dlz.titleKey || 'dl_zone_sea');
+      if (this.dom.dlcSub) {
+        this.dom.dlcSub.textContent = BB.i18n.t(dlz.descKey || 'dl_goal_sea', {
+          island: dlz.islandName || 'CENTRAL ATOLL',
+          req: reqTurns
+        });
+      }
+      this.dom.deadlockCinematic.classList.remove('hidden', 'active');
+      void this.dom.deadlockCinematic.offsetWidth;
+      this.dom.deadlockCinematic.classList.add('active');
+      var tHide = setTimeout(function () {
+        if (self.dom.deadlockCinematic) {
+          self.dom.deadlockCinematic.classList.remove('active');
+          self.dom.deadlockCinematic.classList.add('hidden');
+        }
+      }, 4500);
+      this.deadlockTimers.push(tHide);
+    }
+
+    if (BB.Audio && BB.Audio.fadeOutBgm) BB.Audio.fadeOutBgm(600);
+    if (BB.Audio && BB.Audio.playStartBattleSound) BB.Audio.playStartBattleSound();
+    var tBgm = setTimeout(function () {
+      if (self.state && self.state.phase === 'BATTLE' && self.state.deadlock && self.state.deadlock.active) {
+        if (BB.Audio && BB.Audio.setBgmMode) BB.Audio.setBgmMode('deadlock', { fadeInMs: 950 });
+      }
+    }, 1350);
+    this.deadlockTimers.push(tBgm);
+  };
+
   BB.UIController.prototype.runBattleStartTransition = function (onMidpointSwap) {
     var self = this;
     if (this.isStartingBattle) return;
     this.clearBattleFadeTimers();
+    this.clearDeadlockTimers();
+    this.deadlockBannerPlayed = false;
+    this.closeMatchReview();
+    if (this.dom.deadlockCinematic) {
+      this.dom.deadlockCinematic.classList.remove('active');
+      this.dom.deadlockCinematic.classList.add('hidden');
+    }
+    if (this.dom.deadlockHudPill) this.dom.deadlockHudPill.classList.add('hidden');
     if (BB.Audio && BB.Audio.stopAllLoops) BB.Audio.stopAllLoops();
     this.isStartingBattle = true;
     this.victoryMusicPlayed = false;
@@ -288,6 +371,14 @@
 
   BB.UIController.prototype.initMatch = function (seedStr, mode, startPhase, mapPresetId, opts) {
     this.clearBattleFadeTimers();
+    this.clearDeadlockTimers();
+    this.deadlockBannerPlayed = false;
+    this.closeMatchReview();
+    if (this.dom.deadlockCinematic) {
+      this.dom.deadlockCinematic.classList.remove('active');
+      this.dom.deadlockCinematic.classList.add('hidden');
+    }
+    if (this.dom.deadlockHudPill) this.dom.deadlockHudPill.classList.add('hidden');
     this.isStartingBattle = false;
     this.victoryMusicPlayed = false;
     if (this.dom.battleFadeCurtain) {
@@ -899,7 +990,23 @@
   BB.UIController.prototype.isMenuOpen = function () { return this.menuOpen; };
   BB.UIController.prototype.isBlockingModalOpen = function () {
     return !this.state || this.state.phase === 'MAIN_MENU' || this.state.phase === 'FLEET_BUILDER' ||
-      !!this.dossierVariantId || this.aboutOpen || this.onlineOpen || this.state.phase === 'GAME_OVER' || !!this.state.handoffPending;
+      !!this.dossierVariantId || this.aboutOpen || this.reviewOpen || this.onlineOpen || this.state.phase === 'GAME_OVER' || !!this.state.handoffPending;
+  };
+
+  BB.UIController.prototype.openMatchReview = function () {
+    var self = this;
+    if (!this.state || !this.dom.reviewBackdrop || !this.dom.reviewContent || !BB.MatchReview) return;
+    this.reviewOpen = true;
+    BB.Audio.playClick();
+    this.dom.reviewContent.innerHTML = BB.MatchReview.renderHtml(this.state);
+    this.dom.reviewBackdrop.classList.remove('hidden');
+    var btnClose = document.getElementById('btn-review-close');
+    if (btnClose) btnClose.addEventListener('click', function () { self.closeMatchReview(); });
+  };
+
+  BB.UIController.prototype.closeMatchReview = function () {
+    this.reviewOpen = false;
+    if (this.dom.reviewBackdrop) this.dom.reviewBackdrop.classList.add('hidden');
   };
 
   BB.UIController.prototype.openAboutModal = function () {
@@ -1492,12 +1599,24 @@
         pillsHtml += '<span class="fc-pill ' + (!s.hasScanned ? 'rdy' : '') + '">' + BB.i18n.t(!s.hasScanned ? 'act_sensor_rdy' : 'act_scanned') + '</span>';
         if (clsDef.canSubmerge) {
           pillsHtml += '<span class="fc-pill sub">' + BB.i18n.t(s.submerged ? 'act_sub_down' : 'act_sub_up') + '</span>';
+          if (s.subForcedSurfaceTurns > 0) {
+            pillsHtml += '<span class="fc-pill dead">' + BB.i18n.t('badge_resupply', { t: s.subForcedSurfaceTurns }) + '</span>';
+          } else {
+            var smMax = s.subMaxEndurance || 5;
+            var smCur = s.subEndurance !== undefined ? s.subEndurance : smMax;
+            pillsHtml += '<span class="fc-pill ' + (smCur <= 1 ? 'dead' : 'sub') + '">' + BB.i18n.t('badge_sub_end', { cur: smCur, max: smMax }) + '</span>';
+          }
         }
         for (var wi = 0; wi < vDef.weapons.length; wi++) {
           var wid = vDef.weapons[wi];
           var ws = s.weaponStates[wid];
+          if (ws && ws.ammo === 0) {
+            if (ws.reloadLeft > 0) {
+              pillsHtml += '<span class="fc-pill">' + BB.i18n.t(BB.WEAPONS[wid].nameKey) + ' · ' + BB.i18n.t('wpn_reload', { t: ws.reloadLeft }) + '</span>';
+            }
+            continue;
+          }
           var wReady = !s.hasFired && (!ws || (ws.ammo !== 0 && ws.cooldown === 0));
-          if (ws && ws.ammo === 0) continue;
           var wTxt = BB.i18n.t(BB.WEAPONS[wid].nameKey) + (ws && ws.ammo >= 0 ? ' (' + ws.ammo + ')' : '');
           pillsHtml += '<span class="fc-pill ' + (wReady ? 'wpn' : '') + '">' + wTxt + '</span>';
         }
@@ -1591,6 +1710,33 @@
     var oSess = (isOnline && BB.OnlineClient && BB.OnlineClient.getSession) ? BB.OnlineClient.getSession() : null;
     var isOnlineHost = isOnline && oSess && oSess.role === 'host';
     var activeDraftSide = this.getActiveSetupSide();
+    var keepScroll = (this._fbLastStep === this.setupStep && this._fbLastSide === activeDraftSide);
+    var savedScrolls = null;
+    if (keepScroll) {
+      var shEl = this.dom.fleetBackdrop ? this.dom.fleetBackdrop.querySelector('.fb-shell') : null;
+      var catEl = this.dom.fleetContent.querySelector('.fb-catalog');
+      var mapEl = this.dom.fleetContent.querySelector('.map-preset-grid');
+      var oppEl = this.dom.fleetContent.querySelector('.fb-opp-list');
+      savedScrolls = {
+        shell: shEl ? shEl.scrollTop : 0,
+        catalog: catEl ? catEl.scrollTop : 0,
+        mapGrid: mapEl ? mapEl.scrollTop : 0,
+        oppList: oppEl ? oppEl.scrollTop : 0
+      };
+    }
+    this._fbLastStep = this.setupStep;
+    this._fbLastSide = activeDraftSide;
+    var restoreScrolls = function () {
+      if (!savedScrolls) return;
+      var shEl2 = self.dom.fleetBackdrop ? self.dom.fleetBackdrop.querySelector('.fb-shell') : null;
+      var catEl2 = self.dom.fleetContent.querySelector('.fb-catalog');
+      var mapEl2 = self.dom.fleetContent.querySelector('.map-preset-grid');
+      var oppEl2 = self.dom.fleetContent.querySelector('.fb-opp-list');
+      if (shEl2) shEl2.scrollTop = savedScrolls.shell;
+      if (catEl2) catEl2.scrollTop = savedScrolls.catalog;
+      if (mapEl2) mapEl2.scrollTop = savedScrolls.mapGrid;
+      if (oppEl2) oppEl2.scrollTop = savedScrolls.oppList;
+    };
     var pf = (this.state.factions && this.state.factions[activeDraftSide]) || this.selectedFaction || 'UFN';
     var curPid = this.state.mapPresetId || 'ARCHIPELAGO_CLASSIC';
     var facObj = BB.FACTIONS && BB.FACTIONS[pf];
@@ -1741,6 +1887,7 @@
         }
         self.renderFleetBuilder();
       });
+      restoreScrolls();
     } else {
       var variants = BB.getFactionVariants ? BB.getFactionVariants(pf) : [];
       var catalogHtml = '';
@@ -1781,6 +1928,23 @@
       }
 
       var draft = this.state.drafts[activeDraftSide];
+      var strictOn = this.state.strictFleetRules !== false;
+      var draftCheck = BB.BattleState.validateFleetDraft(draft);
+      var doctrineBlocked = (draft.length === 0) || (strictOn && !draftCheck.ok);
+      var ruleMaxLimit = (draftCheck.checks && draftCheck.checks.limit) || 2;
+      var ruleCls = function (ok) { return strictOn ? (ok ? 'ok' : 'bad') : 'off'; };
+      var doctrineBarHtml =
+        '<div class="fb-doctrine-bar">' +
+          '<button id="fb-doctrine-toggle" type="button" class="fb-doc-toggle' + (strictOn ? '' : ' off') + '">' +
+            BB.i18n.t(strictOn ? 'fb_doctrine_on' : 'fb_doctrine_off') +
+          '</button>' +
+          '<div class="fb-doc-rules">' +
+            '<span class="fb-rule-pill ' + ruleCls(draftCheck.checks.maxPerClass) + '">' + (draftCheck.checks.maxPerClass ? '✓ ' : '✗ ') + BB.i18n.t('fb_rule_max_class', { n: ruleMaxLimit }) + '</span>' +
+            '<span class="fb-rule-pill ' + ruleCls(draftCheck.checks.hasSurfaceGun) + '">' + (draftCheck.checks.hasSurfaceGun ? '✓ ' : '✗ ') + BB.i18n.t('fb_rule_surface_gun') + '</span>' +
+            '<span class="fb-rule-pill ' + ruleCls(draftCheck.checks.hasAsw) + '">' + (draftCheck.checks.hasAsw ? '✓ ' : '✗ ') + BB.i18n.t('fb_rule_asw') + '</span>' +
+          '</div>' +
+        '</div>';
+
       var rosterHtml = '';
       for (var r = 0; r < draft.length; r++) {
         var dv = BB.getVariant(draft[r]);
@@ -1831,9 +1995,9 @@
       if (isHotseat && activeDraftSide === 'BLUE') {
         actionBtnsHtml =
           '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
-          '<button id="fb-next-p2" class="btn-primary">' + BB.i18n.t('fb_next_p2_btn') + '</button>';
+          '<button id="fb-next-p2" class="btn-primary"' + (doctrineBlocked ? ' disabled' : '') + '>' + BB.i18n.t('fb_next_p2_btn') + '</button>';
       } else if (isOnline) {
-        var lockDisabled = (!oppConnected || myLocked || draft.length === 0);
+        var lockDisabled = (!oppConnected || myLocked || doctrineBlocked);
         var lockLabel = !oppConnected
           ? BB.i18n.t('online_wait_opp_lock')
           : (myLocked ? BB.i18n.t('online_wait_fleet') : BB.i18n.t('fb_online_ready_btn'));
@@ -1843,8 +2007,8 @@
       } else {
         actionBtnsHtml =
           '<button id="fb-preset">' + BB.i18n.t('fb_presets') + '</button>' +
-          '<button id="fb-quick">' + BB.i18n.t('fb_clear_quick') + '</button>' +
-          '<button id="fb-deploy" class="btn-primary">' + BB.i18n.t('fb_deploy_btn') + '</button>';
+          '<button id="fb-quick"' + (doctrineBlocked ? ' disabled' : '') + '>' + BB.i18n.t('fb_clear_quick') + '</button>' +
+          '<button id="fb-deploy" class="btn-primary"' + (doctrineBlocked ? ' disabled' : '') + '>' + BB.i18n.t('fb_deploy_btn') + '</button>';
       }
 
       var backBtnLabel = (isHotseat && activeDraftSide === 'RED') ? BB.i18n.t('fb_prev_p1_btn') : BB.i18n.t('fb_prev_step');
@@ -1858,6 +2022,7 @@
           '</div>' +
           '<button id="fb-prev-step">' + backBtnLabel + '</button>' +
         '</div>' +
+        doctrineBarHtml +
         '<div class="fb-cols">' +
           '<div class="fb-catalog">' + catalogHtml + '</div>' +
           '<div class="fb-side">' +
@@ -1869,6 +2034,15 @@
         '</div>';
 
       if (isOnline) this.bindOnlineLobbyBarEvents();
+
+      var bDocToggle = document.getElementById('fb-doctrine-toggle');
+      if (bDocToggle) {
+        bDocToggle.addEventListener('click', function () {
+          BB.Audio.playClick();
+          self.state.strictFleetRules = !strictOn;
+          self.renderFleetBuilder();
+        });
+      }
 
       var bPrev = document.getElementById('fb-prev-step');
       if (bPrev) {
@@ -1935,6 +2109,7 @@
       var bNextP2 = document.getElementById('fb-next-p2');
       if (bNextP2) {
         bNextP2.addEventListener('click', function () {
+          if (doctrineBlocked) return;
           BB.Audio.playSelect();
           self.setupPlayerSide = 'RED';
           self.renderFleetBuilder();
@@ -1944,7 +2119,7 @@
       var bOnlineReady = document.getElementById('fb-online-ready');
       if (bOnlineReady) {
         bOnlineReady.addEventListener('click', function () {
-          if (!oppConnected || !self.state.drafts[activeDraftSide].length) return;
+          if (!oppConnected || doctrineBlocked) return;
           BB.Audio.playSelect();
           if (BB.OnlineClient) BB.OnlineClient.sendFleetReady(self.state.drafts[activeDraftSide].slice());
           self.pushLog(BB.i18n.t('online_wait_fleet'));
@@ -1955,6 +2130,7 @@
       var bDep = document.getElementById('fb-deploy');
       if (bDep) {
         bDep.addEventListener('click', function () {
+          if (doctrineBlocked) return;
           BB.BattleState.finalizeDraftsAndDeploy(self.state, 'DEPLOY');
           self.selectedShipId = self.state.shipOrder.BLUE[0];
           self.commandMode = 'DEPLOY';
@@ -1968,6 +2144,7 @@
       var bQ = document.getElementById('fb-quick');
       if (bQ) {
         bQ.addEventListener('click', function () {
+          if (doctrineBlocked) return;
           BB.Audio.playClick();
           self.runBattleStartTransition(function () {
             BB.BattleState.finalizeDraftsAndDeploy(self.state, 'BATTLE');
@@ -1980,6 +2157,7 @@
           });
         });
       }
+      restoreScrolls();
     }
   };
 
@@ -2382,10 +2560,20 @@
       var bannerText = (winInfo.code === 'UFN' || winInfo.code === 'CRN')
         ? BB.i18n.t('win_victory_banner', { winner: winInfo.fullName })
         : BB.i18n.t('win_draw');
+      var winReason = this.state.victoryReason || 'ANNIHILATION';
+      var winReasonKey = winReason === 'DEADLOCK_CONTROL' ? 'win_reason_deadlock'
+        : (winReason === 'COMBAT_INEFFECTIVE' ? 'win_reason_ineffective'
+        : (winReason === 'STRATEGIC_DOMINANCE' ? 'win_reason_dominance' : 'win_reason_annihilation'));
       this.dom.handoffContent.innerHTML =
         winLogoHtml +
         '<h3 class="win-banner-title">' + bannerText + '</h3>' +
-        '<button id="btn-ho-new" class="btn-primary">' + BB.i18n.t('win_new_match') + '</button>';
+        '<div class="win-reason-sub">' + BB.i18n.t(winReasonKey) + '</div>' +
+        '<div class="ho-actions-row">' +
+          '<button id="btn-ho-review">' + BB.i18n.t('win_review_match') + '</button>' +
+          '<button id="btn-ho-new" class="btn-primary">' + BB.i18n.t('win_new_match') + '</button>' +
+        '</div>';
+      var btnRev = document.getElementById('btn-ho-review');
+      if (btnRev) btnRev.addEventListener('click', function () { self.openMatchReview(); });
       document.getElementById('btn-ho-new').addEventListener('click', function () {
         self.initMatch(BB.randomSeedCode(), self.state.mode, 'MAIN_MENU');
       });
@@ -2432,6 +2620,31 @@
       if (showRoom) {
         this.dom.onlineRoomPill.textContent = 'ONLINE // ' + oSess.roomId;
       }
+    }
+
+    // DEADLOCK PROTOCOL top-bar status pill & dramatic cinematic trigger
+    var dlObj = this.state.deadlock;
+    var showDlPill = this.state.phase === 'BATTLE' && !!(dlObj && dlObj.active);
+    if (this.dom.deadlockHudPill) {
+      this.dom.deadlockHudPill.classList.toggle('hidden', !showDlPill);
+      if (showDlPill) {
+        this.dom.deadlockHudPill.classList.remove('dl-blue', 'dl-contested');
+        var reqT = (BB.DEADLOCK && BB.DEADLOCK.HOLD_TURNS_TO_WIN) || 3;
+        if (dlObj.status === 'CONTESTED') {
+          this.dom.deadlockHudPill.classList.add('dl-contested');
+          this.dom.deadlockHudPill.textContent = BB.i18n.t('dl_pill_contested');
+        } else if (dlObj.status === 'HOLDING_BLUE' || dlObj.status === 'HOLDING_RED') {
+          var hs = dlObj.status === 'HOLDING_BLUE' ? 'BLUE' : 'RED';
+          var hf = (this.state.factions && this.state.factions[hs]) || hs;
+          if (hs === 'BLUE') this.dom.deadlockHudPill.classList.add('dl-blue');
+          this.dom.deadlockHudPill.textContent = BB.i18n.t('dl_pill_hold', { fac: hf, cur: dlObj.holdTurns || 0, req: reqT });
+        } else {
+          this.dom.deadlockHudPill.textContent = BB.i18n.t('dl_pill_neutral');
+        }
+      }
+    }
+    if (showDlPill && !this.deadlockBannerPlayed && !this.isStartingBattle && !this.isPlayingEnemyTurn) {
+      this.triggerDeadlockPresentation();
     }
 
     if (this.isPlayingEnemyTurn) {
@@ -2496,6 +2709,9 @@
             var wDef = BB.WEAPONS[wid];
             var ws = sel.weaponStates[wid];
             var wLbl = BB.i18n.t(wDef.nameKey) + (ws && ws.ammo >= 0 ? ' [' + ws.ammo + ']' : '');
+            if (ws && ws.ammo === 0 && ws.reloadLeft > 0) {
+              wLbl += '<span class="dock-wpn-reload">' + BB.i18n.t('wpn_reload', { t: ws.reloadLeft }) + '</span>';
+            }
             var isArm = this.commandMode === 'ATTACK' && sel.selectedWeaponId === wid;
             cHtml += '<button class="cmd-wpn ' + (isArm ? 'active' : '') + '" data-wid="' + wid + '" ' + (sel.hasFired || (ws && (ws.ammo === 0 || ws.cooldown > 0)) ? 'disabled' : '') + '>' + wLbl + '</button>';
           }
@@ -2505,7 +2721,13 @@
           cHtml += '<button id="cmd-sonar" ' + (sel.hasScanned ? 'disabled' : '') + '>' + BB.i18n.t('act_sonar') + '</button>';
           cHtml += '<button id="cmd-emcon" class="' + (sel.emconSilent ? 'active' : '') + '">' + BB.i18n.t(sel.emconSilent ? 'act_emcon_on' : 'act_emcon_off') + '</button>';
           if (BB.CLASSES[sel.classId].canSubmerge) {
-            cHtml += '<button id="cmd-sub" class="' + (sel.submerged ? 'active' : '') + '">' + BB.i18n.t(sel.submerged ? 'act_sub_down' : 'act_sub_up') + '</button>';
+            if (sel.subForcedSurfaceTurns > 0) {
+              cHtml += '<button id="cmd-sub" disabled>' + BB.i18n.t('act_resupply', { t: sel.subForcedSurfaceTurns }) + '</button>';
+            } else {
+              var sMax = sel.subMaxEndurance || 5;
+              var sCur = sel.subEndurance !== undefined ? sel.subEndurance : sMax;
+              cHtml += '<button id="cmd-sub" class="' + (sel.submerged ? 'active' : '') + '">' + BB.i18n.t(sel.submerged ? 'act_sub_down' : 'act_sub_up') + ' (' + sCur + '/' + sMax + 'T)</button>';
+            }
           }
         }
         cHtml += '<button id="cmd-z">[Z]</button><button id="cmd-x">[X]</button>';

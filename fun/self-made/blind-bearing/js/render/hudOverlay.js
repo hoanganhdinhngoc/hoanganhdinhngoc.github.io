@@ -194,6 +194,43 @@
       }
     }
 
+    var dl = sanitizedState.deadlock;
+    if (dl && dl.active && dl.zone) {
+      var dlz = dl.zone;
+      var dlPt = BB.Math3D.projectPoint([dlz.x, 14.8, dlz.z], vp, w, h);
+      if (dlPt && dlPt.x > 64 && dlPt.x < rightLimit - 40 && dlPt.y > 54 && dlPt.y < h - 98) {
+        var dlTitle = BB.i18n.t(dlz.titleKey || 'dl_zone_sea');
+        var dlStatusStr = '';
+        var dlBorder = '#FF554A';
+        if (dl.status === 'CONTESTED') {
+          dlStatusStr = BB.i18n.t('dl_status_contested');
+          dlBorder = '#FFD14A';
+        } else if (dl.status === 'HOLDING_BLUE' || dl.status === 'HOLDING_RED') {
+          var holdSide = dl.status === 'HOLDING_BLUE' ? 'BLUE' : 'RED';
+          var holdFac = (sanitizedState.factions && sanitizedState.factions[holdSide]) || holdSide;
+          dlStatusStr = BB.i18n.t('dl_status_hold', {
+            fac: holdFac,
+            cur: dl.holdTurns || 0,
+            req: (BB.DEADLOCK && BB.DEADLOCK.HOLD_TURNS_TO_WIN) || 3
+          });
+          dlBorder = holdSide === 'BLUE' ? '#3CF2D8' : '#FF6B5E';
+        } else {
+          dlStatusStr = BB.i18n.t('dl_status_neutral');
+        }
+        var fullDlLbl = '◆ ' + dlTitle.toUpperCase() + ' · ' + dlStatusStr;
+        ctx.font = 'bold 10px "JetBrains Mono", Consolas, monospace';
+        var dlw = ctx.measureText(fullDlLbl).width + 16;
+        ctx.fillStyle = 'rgba(0,0,0,0.88)';
+        ctx.fillRect(dlPt.x - dlw * 0.5, dlPt.y - 10, dlw, 19);
+        ctx.strokeStyle = dlBorder;
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(dlPt.x - dlw * 0.5, dlPt.y - 10, dlw, 19);
+        ctx.fillStyle = dlBorder;
+        ctx.textAlign = 'center';
+        ctx.fillText(fullDlLbl, dlPt.x, dlPt.y - 0.5);
+      }
+    }
+
     var clues = sanitizedState.bearingClues || [];
     var placedClueBoxes = [];
     for (var ci = 0; ci < clues.length; ci++) {
@@ -334,6 +371,15 @@
       if (!isEnemy) {
         if (tier === 'STRATEGIC') {
           badges.push({ cls: ship.hasFired ? 'b-dim' : 'b-ok', txt: BB.i18n.t(ship.hasFired ? 'badge_wpn_used' : 'badge_wpn_rdy') });
+        }
+        if (ship.classId === 'SS') {
+          if (ship.subForcedSurfaceTurns > 0) {
+            badges.push({ cls: 'b-crit', txt: BB.i18n.t('badge_resupply', { t: ship.subForcedSurfaceTurns }) });
+          } else {
+            var maxEnd = ship.subMaxEndurance || 5;
+            var curEnd = ship.subEndurance !== undefined ? ship.subEndurance : maxEnd;
+            badges.push({ cls: curEnd <= 1 ? 'b-crit' : 'b-cyan', txt: BB.i18n.t('badge_sub_end', { cur: curEnd, max: maxEnd }) });
+          }
         }
         if (ship.submerged) badges.push({ cls: 'b-cyan', txt: BB.i18n.t('badge_sub') });
         else if (ship.emconSilent) badges.push({ cls: 'b-dim', txt: BB.i18n.t('badge_emcon') });

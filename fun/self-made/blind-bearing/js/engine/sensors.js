@@ -393,6 +393,7 @@
         capZones: visibleCaps,
         observedTrajectories: intel.observedTrajectories || [],
         satellite: state.satellite[side],
+        deadlock: state.deadlock || null,
         fxEvents: state.fxEvents || [],
         dirty: state.dirty
       };

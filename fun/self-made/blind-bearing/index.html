@@ -26,6 +26,7 @@
       <span id="tb-faction-badge" class="tb-pill tb-faction-badge hidden">UFN</span>
       <span id="hud-phase-pill" class="tb-pill">PREP</span>
       <span id="hud-zoom-pill" class="tb-pill tb-dim">TACTICAL</span>
+      <button id="deadlock-hud-pill" class="tb-pill deadlock-pill hidden" type="button" title="Focus DEADLOCK PROTOCOL objective zone">DEADLOCK</button>
     </div>
     <div class="tb-center">
       <span id="hud-coord-readout">--</span>
@@ -113,6 +114,13 @@
     </div>
   </div>
 
+  <!-- Post-Match Analytics Review Modal (Crisp, NO CRT Filter) -->
+  <div id="review-backdrop" class="modal-backdrop hidden">
+    <div class="modal-shell review-shell">
+      <div id="review-content"></div>
+    </div>
+  </div>
+
   <!-- Categorized Settings & Help Menu Modal -->
   <div id="menu-backdrop" class="modal-backdrop hidden">
     <div id="menu-box" class="modal-shell menu-shell">
@@ -122,6 +130,19 @@
       </div>
       <div id="menu-tabs"></div>
       <div id="menu-body"></div>
+    </div>
+  </div>
+
+  <!-- Dramatic DEADLOCK PROTOCOL On-Screen Cinematic Banner -->
+  <div id="deadlock-cinematic" class="deadlock-cinematic hidden" aria-hidden="true">
+    <div class="dlc-vignette"></div>
+    <div class="dlc-center">
+      <div class="dlc-bar dlc-bar-top"></div>
+      <div class="dlc-eyebrow" id="dlc-eyebrow">PRIORITY DIRECTIVE</div>
+      <div class="dlc-title" id="dlc-title">DEADLOCK PROTOCOL</div>
+      <div class="dlc-zone" id="dlc-zone"></div>
+      <div class="dlc-sub" id="dlc-sub"></div>
+      <div class="dlc-bar dlc-bar-bot"></div>
     </div>
   </div>
 
@@ -160,6 +181,7 @@
   <script src="./js/ui/crtEffect.js"></script>
   <script src="./js/net/onlineClient.js"></script>
   <script src="./js/ui/inputController.js"></script>
+  <script src="./js/ui/matchReview.js"></script>
   <script src="./js/ui/uiController.js"></script>
   <script src="./js/main.js"></script>
 </body>

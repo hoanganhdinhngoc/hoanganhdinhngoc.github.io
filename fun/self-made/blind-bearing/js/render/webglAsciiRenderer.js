@@ -471,6 +471,37 @@
     '}'
   ].join('\n');
 
+  var VS_DEADLOCK_WALL = [
+    'attribute vec3 aPos;',
+    'attribute vec2 aWallUV;',
+    'uniform mat4 uMVP;',
+    'varying vec2 vUV;',
+    'void main() {',
+    '  vUV = aWallUV;',
+    '  gl_Position = uMVP * vec4(aPos, 1.0);',
+    '}'
+  ].join('\n');
+
+  var FS_DEADLOCK_WALL = [
+    'precision mediump float;',
+    'uniform vec3 uWallColor;',
+    'uniform float uTime;',
+    'uniform float uPulse;',
+    'varying vec2 vUV;',
+    'void main() {',
+    '  float h = clamp(vUV.y, 0.0, 1.0);',
+    '  float baseGlow = pow(1.0 - h, 2.2) * 0.52;',
+    '  float topRim = smoothstep(0.90, 0.995, h) * 0.42;',
+    '  float scan1 = pow(0.5 + 0.5 * sin((h * 2.4 - uTime * 0.85) * 6.28318), 8.0) * 0.24;',
+    '  float scan2 = pow(0.5 + 0.5 * sin((h * 6.0 - uTime * 1.4) * 6.28318), 10.0) * 0.14;',
+    '  float gridU = smoothstep(0.94, 0.995, abs(sin(vUV.x * 24.0 * 3.14159))) * 0.16 * (1.0 - h * 0.45);',
+    '  float bodyFade = (1.0 - h * 0.72) * 0.12;',
+    '  float alpha = clamp((baseGlow + topRim + scan1 + scan2 + gridU + bodyFade) * uPulse, 0.0, 0.78);',
+    '  vec3 col = mix(uWallColor, vec3(1.0, 0.97, 0.90), clamp(topRim * 0.9 + scan1 * 0.65 + baseGlow * 0.35, 0.0, 0.68));',
+    '  gl_FragColor = vec4(col, alpha);',
+    '}'
+  ].join('\n');
+
   function compileShader(gl, type, src) {
     var sh = gl.createShader(type);
     gl.shaderSource(sh, src);
@@ -615,8 +646,12 @@
     this.shipVisuals = {};
     this.spin360ShipId = null;
     this.activeProjectiles = [];
+    this.fadingTrails = [];
     this.activeAirMissions = [];
     this.impactBursts = [];
+    this.deadlockWallBuf = null;
+    this.deadlockWallCount = 0;
+    this.deadlockWallKey = '';
     this.inTransitCapIds = {};
     this.liveAirCoords = [];
     this.crtMode = false;
@@ -740,7 +775,8 @@
     this.lineProg = createProgram(gl, VS_LINE, FS_LINE);
     this.oceanProg = createProgram(gl, VS_OCEAN, FS_OCEAN);
     this.surfProg = createProgram(gl, VS_SURF, FS_SURF);
-    if (!this.litProg || !this.normProg || !this.asciiProg || !this.lineProg || !this.oceanProg || !this.surfProg) {
+    this.deadlockWallProg = createProgram(gl, VS_DEADLOCK_WALL, FS_DEADLOCK_WALL);
+    if (!this.litProg || !this.normProg || !this.asciiProg || !this.lineProg || !this.oceanProg || !this.surfProg || !this.deadlockWallProg) {
       this.fallback2d = true;
       this.gl = null;
       this.ctx2d = this.canvas.getContext('2d');
@@ -756,6 +792,7 @@
     this.lineLoc = getProgramLocations(gl, this.lineProg, ['uMVP', 'uFowTex', 'uMapSize', 'uUseFowLine'], ['aPos', 'aColor']);
     this.oceanLoc = getProgramLocations(gl, this.oceanProg, ['uMVP', 'uFowTex', 'uMapSize', 'uTime', 'uAccentMode'], ['aPos']);
     this.surfLoc = getProgramLocations(gl, this.surfProg, ['uMVP', 'uFowTex', 'uMapSize', 'uTime'], ['aPos', 'aNormal', 'aPhase', 'aEdge', 'aWidth', 'aIntensity']);
+    this.deadlockWallLoc = getProgramLocations(gl, this.deadlockWallProg, ['uMVP', 'uWallColor', 'uTime', 'uPulse'], ['aPos', 'aWallUV']);
 
     this.atlasTex = createGlyphAtlasTexture(gl);
     this.fowTex = gl.createTexture();
@@ -1148,6 +1185,7 @@
 
   BB.WebGLAsciiRenderer.prototype.clearCombatAnimations = function () {
     this.activeProjectiles = [];
+    this.fadingTrails = [];
     this.activeAirMissions = [];
     this.impactBursts = [];
     if (BB.Audio && BB.Audio.stopAllMoveLoops) BB.Audio.stopAllMoveLoops();
@@ -1288,7 +1326,22 @@
           pj.impacted = true;
           if (pj.onImpact) pj.onImpact();
         }
+        if (pj.trail && pj.trail.length >= 2 && (pj.kind === 'MISSILE' || pj.kind === 'ROCKET' || pj.kind === 'TORPEDO')) {
+          this.fadingTrails.push({
+            kind: pj.kind,
+            points: pj.trail.slice(),
+            bornAt: nowMs,
+            durationMs: pj.kind === 'MISSILE' ? 3600 : (pj.kind === 'ROCKET' ? 1800 : 900)
+          });
+        }
         this.activeProjectiles.splice(pi, 1);
+      }
+    }
+
+    // Expire lingered contrails
+    for (var fti = this.fadingTrails.length - 1; fti >= 0; fti--) {
+      if ((nowMs - this.fadingTrails[fti].bornAt) >= this.fadingTrails[fti].durationMs) {
+        this.fadingTrails.splice(fti, 1);
       }
     }
 
@@ -1688,9 +1741,11 @@
       var pj = this.activeProjectiles[pi];
       if (nowMs < pj.startTime) continue;
       var pose = evalProjectilePose(pj, nowMs);
-      if (pj.trail.length === 0 || BB.dist(pose.pos[0], pose.pos[2], pj.trail[pj.trail.length - 1][0], pj.trail[pj.trail.length - 1][2]) > 0.45) {
+      var sampleGap = pj.kind === 'MISSILE' ? 0.75 : (pj.kind === 'ROCKET' ? 0.55 : 0.45);
+      var maxPts = pj.kind === 'MISSILE' ? 240 : (pj.kind === 'ROCKET' ? 100 : (pj.kind === 'TORPEDO' ? 55 : 34));
+      if (pj.trail.length === 0 || BB.dist(pose.pos[0], pose.pos[2], pj.trail[pj.trail.length - 1][0], pj.trail[pj.trail.length - 1][2]) > sampleGap) {
         pj.trail.push(pose.pos.slice());
-        if (pj.trail.length > 20) pj.trail.shift();
+        if (pj.trail.length > maxPts) pj.trail.shift();
       }
       var meshItem = pj.kind === 'TORPEDO' ? this.sharedMeshes.torpedo :
         (pj.kind === 'SHELL' ? this.sharedMeshes.shell :
@@ -2030,7 +2085,9 @@
     }
     this.uploadLines('tactical', BB.MeshLibrary.buildTacticalLines(sanitizedState, uiContext, timeSec, this.camera, this.shipVisuals, {
       activeProjectiles: this.activeProjectiles,
-      activeAirMissions: this.activeAirMissions
+      fadingTrails: this.fadingTrails,
+      activeAirMissions: this.activeAirMissions,
+      nowMs: now
     }), true);
 
     var gl = this.gl;
@@ -2112,6 +2169,62 @@
     if (this.showWeather) this.drawLineSlot(gl, 'weatherLines', vp, 1.0);
     this.drawLineSlot(gl, 'coastlines', vp, 1.0);
     this.drawLineSlot(gl, 'tactical', vp, 0.0);
+
+    // 3b. DEADLOCK PROTOCOL Vertical Translucent Energy Curtain Wall (y = 0.05..14.0)
+    var dl = sanitizedState.deadlock;
+    if (this.deadlockWallProg && dl && dl.active && dl.zone) {
+      var dlz = dl.zone;
+      var wallKey = [dlz.shape, dlz.x.toFixed(1), dlz.z.toFixed(1), dlz.radius || 0, dlz.halfW || 0, dlz.halfH || 0].join(':');
+      if (this.deadlockWallKey !== wallKey) {
+        this.deadlockWallKey = wallKey;
+        var wv = [];
+        var y0 = 0.05, y1 = 14.0;
+        if (dlz.shape === 'RECT') {
+          var rx0 = dlz.x - (dlz.halfW || 54), rx1 = dlz.x + (dlz.halfW || 54);
+          var rz0 = dlz.z - (dlz.halfH || 34), rz1 = dlz.z + (dlz.halfH || 34);
+          var rc = [[rx0, rz0], [rx1, rz0], [rx1, rz1], [rx0, rz1]];
+          for (var wi = 0; wi < 4; wi++) {
+            var a = rc[wi], b = rc[(wi + 1) % 4];
+            var u0 = wi * 0.25, u1 = (wi + 1) * 0.25;
+            wv.push(a[0], y0, a[1], u0, 0,  b[0], y0, b[1], u1, 0,  b[0], y1, b[1], u1, 1);
+            wv.push(a[0], y0, a[1], u0, 0,  b[0], y1, b[1], u1, 1,  a[0], y1, a[1], u0, 1);
+          }
+        } else {
+          var segsW = 64, radW = dlz.radius || 44;
+          for (var sw = 0; sw < segsW; sw++) {
+            var ang0 = (sw / segsW) * Math.PI * 2;
+            var ang1 = ((sw + 1) / segsW) * Math.PI * 2;
+            var x0w = dlz.x + Math.cos(ang0) * radW, z0w = dlz.z + Math.sin(ang0) * radW;
+            var x1w = dlz.x + Math.cos(ang1) * radW, z1w = dlz.z + Math.sin(ang1) * radW;
+            var su0 = sw / segsW, su1 = (sw + 1) / segsW;
+            wv.push(x0w, y0, z0w, su0, 0,  x1w, y0, z1w, su1, 0,  x1w, y1, z1w, su1, 1);
+            wv.push(x0w, y0, z0w, su0, 0,  x1w, y1, z1w, su1, 1,  x0w, y1, z0w, su0, 1);
+          }
+        }
+        if (!this.deadlockWallBuf) this.deadlockWallBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.deadlockWallBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(wv), gl.STATIC_DRAW);
+        this.deadlockWallCount = wv.length / 5;
+      }
+      if (this.deadlockWallBuf && this.deadlockWallCount > 0) {
+        var wc = [1.0, 0.28, 0.22];
+        if (dl.status === 'HOLDING_BLUE') wc = [0.16, 0.94, 0.84];
+        else if (dl.status === 'HOLDING_RED') wc = [1.0, 0.34, 0.28];
+        else if (dl.status === 'CONTESTED') wc = [1.0, 0.80, 0.20];
+        var dlPulse = 0.80 + 0.20 * Math.sin(timeSec * 3.6);
+        gl.useProgram(this.deadlockWallProg);
+        gl.uniformMatrix4fv(this.deadlockWallLoc.u.uMVP, false, vp);
+        gl.uniform3f(this.deadlockWallLoc.u.uWallColor, wc[0], wc[1], wc[2]);
+        gl.uniform1f(this.deadlockWallLoc.u.uTime, timeSec);
+        gl.uniform1f(this.deadlockWallLoc.u.uPulse, dlPulse);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.deadlockWallBuf);
+        gl.enableVertexAttribArray(this.deadlockWallLoc.a.aPos);
+        gl.vertexAttribPointer(this.deadlockWallLoc.a.aPos, 3, gl.FLOAT, false, 20, 0);
+        gl.enableVertexAttribArray(this.deadlockWallLoc.a.aWallUV);
+        gl.vertexAttribPointer(this.deadlockWallLoc.a.aWallUV, 2, gl.FLOAT, false, 20, 12);
+        gl.drawArrays(gl.TRIANGLES, 0, this.deadlockWallCount);
+      }
+    }
 
     // 4. 3D ASCII Composite Pass (with optional CRT curvature/vignette in Menu & Setup ONLY!)
     gl.useProgram(this.asciiProg);

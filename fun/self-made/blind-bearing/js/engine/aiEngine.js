@@ -1534,9 +1534,9 @@
     var seenEnemies = getSeenEnemies();
     if (myShips.length === 0) return { logs: logs, observedEvents: observedEvents };
 
-    // Ensure submarines stay submerged (never surface passively)
+    // Ensure submarines stay submerged when not forced to surface for resupply
     for (var sm = 0; sm < myShips.length; sm++) {
-      if (myShips[sm].classId === 'SS' && !myShips[sm].submerged) {
+      if (myShips[sm].classId === 'SS' && !myShips[sm].submerged && !(myShips[sm].subForcedSurfaceTurns > 0)) {
         BB.BattleState.toggleSubmerge(state, myShips[sm].id);
       }
     }
@@ -1667,10 +1667,15 @@
     var assignedSurfPts = [];
     var hotspotResponders = 0;
     var maxHotspotResponders = 2;
-    var defaultFocus = (seenEnemies[0]) || (view.lkps && view.lkps[0]) || { x: 150, z: foeHomeZ };
+    var dlActive = !!(view.deadlock && view.deadlock.active && view.deadlock.zone);
+    var dlZone = dlActive ? view.deadlock.zone : null;
+    var dlFoeHolding = dlActive && view.deadlock.holder === foeSide;
+    var dlHoldTarget = dlFoeHolding ? 3 : 1;
+    var dlAssigned = 0;
+    var defaultFocus = (seenEnemies[0]) || (view.lkps && view.lkps[0]) || (dlZone ? { x: dlZone.x, z: dlZone.z } : { x: 150, z: foeHomeZ });
 
     // Determine if Aegis CA should stay escorting CV or hunt late-game subs
-    var keepAegisOnCv = prof.aegisEscort && myCv && !myCv.sunk && (anyVisSurface || state.turn < 8);
+    var keepAegisOnCv = prof.aegisEscort && myCv && !myCv.sunk && (anyVisSurface || state.turn < 8) && !dlFoeHolding;
     var activeAswHunters = myShips.filter(function (s) {
       return isAswVariantId(s.variantId) || s.classId === 'SS' || s.classId === 'FSG';
     }).length;
@@ -1703,8 +1708,9 @@
         continue;
       }
 
-      // Reactive emergency submarine evasion if hit recently!
-      if (ship.classId === 'SS' && prof.reactiveEvasion && (mem.subEvadeUntil[ship.id] >= state.turn)) {
+      // Reactive emergency submarine evasion if hit recently or about to be forced to surface!
+      var lowSubEnd = ship.classId === 'SS' && ship.submerged && (ship.subEndurance !== undefined && ship.subEndurance <= 1);
+      if (ship.classId === 'SS' && prof.reactiveEvasion && ((mem.subEvadeUntil[ship.id] >= state.turn) || (lowSubEnd && seenEnemies.length > 0))) {
         var threatForSub = seenEnemies.length > 0 ? seenEnemies : mem.aswHotspots;
         if (hasAntiSubReady(ship)) {
           for (var es = 0; es < seenEnemies.length; es++) {
@@ -1721,9 +1727,10 @@
           var emVec = threatForSub[0] || { x: ship.x, z: foeHomeZ };
           var emAng = Math.atan2(emVec.z - ship.z, emVec.x - ship.x);
           var emW = BB.MapGenerator.findNearestWaterTile(view.map, BB.clamp(ship.x + Math.cos(emAng) * 12, 10, BB.MAP_SIZE - 10), BB.clamp(ship.z + Math.sin(emAng) * 12, 10, BB.MAP_SIZE - 10));
-          if (BB.dist(ship.x, ship.z, emW.x, emW.z) <= BB.WEAPONS.SEA_MINE.range) execFire(ship, 'SEA_MINE', emW.x, emW.z);
+          var emTooClose = (view.mines || []).some(function (mn) { return mn.side === side && BB.dist(mn.x, mn.z, emW.x, emW.z) < 11.0; });
+          if (!emTooClose && BB.dist(ship.x, ship.z, emW.x, emW.z) <= BB.WEAPONS.SEA_MINE.range) execFire(ship, 'SEA_MINE', emW.x, emW.z);
         }
-        var evPt = findEvadePoint(view, ship, threatForSub.length ? threatForSub : [{ x: ship.x, z: foeHomeZ }], 44, side, false, true);
+        var evPt = findEvadePoint(view, ship, threatForSub.length ? threatForSub : [{ x: ship.x, z: foeHomeZ }], 44, side, lowSubEnd || prof.useFogConceal, true);
         if (evPt) execMove(ship, evPt.x, evPt.z, remSpd * 0.96);
         seenEnemies = getSeenEnemies();
         continue;
@@ -1734,6 +1741,30 @@
       var moveBudget = phase2Budget;
       var wantsMove = false;
       var preferSonar = false;
+
+      // DEADLOCK PROTOCOL objective priority: move durable surface warships into zone to hold or contest!
+      if (dlActive && dlZone && !ship.submerged && ship.classId !== 'CV' && dlAssigned < dlHoldTarget) {
+        var inDl = BB.MapGenerator.isPointInDeadlockZone(dlZone, ship.x, ship.z);
+        if (inDl || ship.classId === 'BB' || ship.classId === 'CA' || ship.classId === 'DD' || ship.classId === 'FSG') {
+          dlAssigned++;
+          if (!inDl) {
+            var dlPt = BB.MapGenerator.findNearestWaterTile(view.map, dlZone.x + (dlAssigned - 1) * 8, dlZone.z);
+            destX = dlPt.x;
+            destZ = dlPt.z;
+            wantsMove = true;
+            moveBudget = remSpd * 0.94;
+          }
+          if (wantsMove && BB.dist(ship.x, ship.z, destX, destZ) > 3.5) {
+            execMove(ship, destX, destZ, moveBudget);
+          }
+          if (!ship.sunk && !ship.hasScanned) {
+            if (isAswVariantId(ship.variantId) || (!anyVisSurface && (vDef.sonarRange || 0) >= 24)) execSonar(ship);
+            else if (!ship.submerged) execRadar(ship, defaultFocus.x, defaultFocus.z);
+          }
+          seenEnemies = getSeenEnemies();
+          continue;
+        }
+      }
 
       if (ship.classId === 'CV') {
         var cvNearThreat = getWaterDistFromEnemies(view, side, ship.x, ship.z, seenEnemies);
@@ -2097,7 +2128,15 @@
       var mx = BB.clamp(sh4.x + Math.cos(angM) * distM, 10, BB.MAP_SIZE - 10);
       var mz = BB.clamp(sh4.z + Math.sin(angM) * distM, 10, BB.MAP_SIZE - 10);
       var mw = BB.MapGenerator.findNearestWaterTile(view.map, mx, mz);
-      if (BB.dist(sh4.x, sh4.z, mw.x, mw.z) <= BB.WEAPONS.SEA_MINE.range) {
+      var tooClose = false;
+      var myMines = view.mines || [];
+      for (var mni = 0; mni < myMines.length; mni++) {
+        if (myMines[mni].side === side && BB.dist(mw.x, mw.z, myMines[mni].x, myMines[mni].z) < 11.0) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (!tooClose && BB.dist(sh4.x, sh4.z, mw.x, mw.z) <= BB.WEAPONS.SEA_MINE.range) {
         execFire(sh4, 'SEA_MINE', mw.x, mw.z);
       }
     }

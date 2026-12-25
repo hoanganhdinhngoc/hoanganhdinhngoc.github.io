@@ -1412,6 +1412,59 @@
         }
       }
 
+      // 4b. DEADLOCK PROTOCOL Vertical Perimeter Cage (base ring, rising scan ring, top rim & vertical pillars)
+      var dl = sanitizedState.deadlock;
+      if (dl && dl.active && dl.zone) {
+        var dlz = dl.zone;
+        var dlTopY = 14.0;
+        var dlBaseY = 0.14;
+        var dlPulse = 0.78 + 0.22 * Math.sin(timeSec * 3.6);
+        var dlCol = [1.0, 0.32, 0.26, 0.90 * dlPulse];
+        if (dl.status === 'HOLDING_BLUE') dlCol = [0.24, 0.95, 0.85, 0.92 * dlPulse];
+        else if (dl.status === 'HOLDING_RED') dlCol = [1.0, 0.42, 0.36, 0.94 * dlPulse];
+        else if (dl.status === 'CONTESTED') dlCol = [1.0, 0.82, 0.22, 0.96 * dlPulse];
+        var dlDim = [dlCol[0], dlCol[1], dlCol[2], 0.34];
+        var dlScanY = dlBaseY + ((timeSec * 3.2) % (dlTopY - dlBaseY));
+        var dlScanCol = [Math.min(1, dlCol[0] + 0.2), Math.min(1, dlCol[1] + 0.2), Math.min(1, dlCol[2] + 0.2), 0.72];
+
+        if (dlz.shape === 'RECT') {
+          var rx0 = dlz.x - (dlz.halfW || 54), rx1 = dlz.x + (dlz.halfW || 54);
+          var rz0 = dlz.z - (dlz.halfH || 34), rz1 = dlz.z + (dlz.halfH || 34);
+          var corners = [[rx0, rz0], [rx1, rz0], [rx1, rz1], [rx0, rz1]];
+          for (var dci = 0; dci < 4; dci++) {
+            var ca = corners[dci], cb = corners[(dci + 1) % 4];
+            lb.addLine([ca[0], dlBaseY, ca[1]], [cb[0], dlBaseY, cb[1]], dlCol);
+            lb.addLine([ca[0], dlTopY, ca[1]], [cb[0], dlTopY, cb[1]], dlCol);
+            lb.addLine([ca[0], dlScanY, ca[1]], [cb[0], dlScanY, cb[1]], dlScanCol);
+            for (var pSeg = 0; pSeg < 5; pSeg++) {
+              var pt = pSeg / 5.0;
+              var pxW = ca[0] + (cb[0] - ca[0]) * pt;
+              var pzW = ca[1] + (cb[1] - ca[1]) * pt;
+              lb.addLine([pxW, dlBaseY, pzW], [pxW, dlTopY, pzW], pSeg === 0 ? dlCol : dlDim);
+            }
+          }
+        } else {
+          var dlR = dlz.radius || 44;
+          var dlSegs = 64;
+          for (var dsi = 0; dsi < dlSegs; dsi++) {
+            var da0 = (dsi / dlSegs) * Math.PI * 2;
+            var da1 = ((dsi + 1) / dlSegs) * Math.PI * 2;
+            var dx0 = dlz.x + Math.cos(da0) * dlR, dz0 = dlz.z + Math.sin(da0) * dlR;
+            var dx1 = dlz.x + Math.cos(da1) * dlR, dz1 = dlz.z + Math.sin(da1) * dlR;
+            lb.addLine([dx0, dlBaseY, dz0], [dx1, dlBaseY, dz1], dlCol);
+            lb.addLine([dx0, dlTopY, dz0], [dx1, dlTopY, dz1], dlCol);
+            lb.addLine([dx0, dlScanY, dz0], [dx1, dlScanY, dz1], dlScanCol);
+            if (dsi % 4 === 0) {
+              lb.addLine([dx0, dlBaseY, dz0], [dx0, dlTopY, dz0], (dsi % 16 === 0) ? dlCol : dlDim);
+            }
+          }
+        }
+        // Subtle sea-level crosshairs at objective center
+        lb.addLine([dlz.x - 4.5, 0.16, dlz.z], [dlz.x + 4.5, 0.16, dlz.z], dlCol);
+        lb.addLine([dlz.x, 0.16, dlz.z - 4.5], [dlz.x, 0.16, dlz.z + 4.5], dlCol);
+        lb.addClippedCircle(dlz.x, 0.16, dlz.z, 2.8, 24, dlCol, true);
+      }
+
       // 5. ESM, Incoming Missile & Observed Trajectory Clues
       var clues = sanitizedState.bearingClues || [];
       for (var ci = 0; ci < clues.length; ci++) {
@@ -1576,17 +1629,61 @@
         }
       }
 
-      // 9. Live Contrails / Underwater Torpedo Wakes / Dogfight Tracers
+      // 9. Live Contrails / Multi-Strand Long Cruise Missile Plumes / Lingering Fading Trails / Dogfight Tracers
+      function emitTrail(pts, kind, fadeMul) {
+        if (!pts || pts.length < 2) return;
+        var nSeg = pts.length - 1;
+        if (kind === 'MISSILE') {
+          for (var ti = 0; ti < nSeg; ti++) {
+            var p0 = pts[ti], p1 = pts[ti + 1];
+            var frac = (ti + 1) / nSeg;
+            var alpha = (0.14 + 0.84 * Math.pow(frac, 0.65)) * fadeMul;
+            var hot = frac > 0.72;
+            var dx = p1[0] - p0[0], dz = p1[2] - p0[2];
+            var dLen = Math.hypot(dx, dz) || 1;
+            var nx = -dz / dLen, nz = dx / dLen;
+            var spread = 0.28 + (1.0 - frac) * 0.26;
+            // Incandescent core streak
+            lb.addLine(p0, p1, hot ? [1.0, 0.94, 0.70, Math.min(1, alpha)] : [1.0, 0.56, 0.20, alpha]);
+            // Twin flanking smoke contrails for bold visual impact across the 300km theater
+            var flankCol = [1.0, 0.82, 0.54, alpha * 0.58];
+            lb.addLine([p0[0] + nx * spread, p0[1] - 0.04, p0[2] + nz * spread], [p1[0] + nx * spread, p1[1] - 0.04, p1[2] + nz * spread], flankCol);
+            lb.addLine([p0[0] - nx * spread, p0[1] - 0.04, p0[2] - nz * spread], [p1[0] - nx * spread, p1[1] - 0.04, p1[2] - nz * spread], flankCol);
+            // Periodic vertical altitude drop-ticks for clear 3D arc readability
+            if (ti > 0 && ti % 16 === 0 && p0[1] > 0.5) {
+              lb.addLine([p0[0], 0.08, p0[2]], [p0[0], p0[1], p0[2]], [1.0, 0.62, 0.28, alpha * 0.28]);
+            }
+          }
+        } else if (kind === 'ROCKET') {
+          for (var rti = 0; rti < nSeg; rti++) {
+            var rf = (rti + 1) / nSeg;
+            lb.addLine(pts[rti], pts[rti + 1], [1.0, 0.76, 0.36, (0.18 + 0.72 * rf) * fadeMul]);
+          }
+        } else if (kind === 'TORPEDO') {
+          for (var tti = 0; tti < nSeg; tti++) {
+            var tf = (tti + 1) / nSeg;
+            lb.addLine(pts[tti], pts[tti + 1], [0.40, 0.98, 0.86, (0.14 + 0.66 * tf) * fadeMul]);
+          }
+        } else {
+          for (var sti = 0; sti < nSeg; sti++) {
+            var sf = (sti + 1) / nSeg;
+            lb.addLine(pts[sti], pts[sti + 1], [1.0, 0.78, 0.42, (0.20 + 0.64 * sf) * fadeMul]);
+          }
+        }
+      }
+
       if (animContext) {
         var projs = animContext.activeProjectiles || [];
         for (var pr = 0; pr < projs.length; pr++) {
           var pj = projs[pr];
-          var tailCol = pj.kind === 'TORPEDO' ? [0.40, 0.98, 0.86, 0.76] : [1.0, 0.72, 0.34, 0.82];
-          if (pj.trail && pj.trail.length >= 2) {
-            for (var ti = 0; ti < pj.trail.length - 1; ti++) {
-              lb.addLine(pj.trail[ti], pj.trail[ti + 1], tailCol);
-            }
-          }
+          emitTrail(pj.trail, pj.kind, 1.0);
+        }
+        var fTrails = animContext.fadingTrails || [];
+        var nowAnim = animContext.nowMs || performance.now();
+        for (var ft = 0; ft < fTrails.length; ft++) {
+          var ftr = fTrails[ft];
+          var remFade = BB.clamp(1.0 - (nowAnim - ftr.bornAt) / Math.max(1, ftr.durationMs), 0.0, 1.0);
+          if (remFade > 0.02) emitTrail(ftr.points, ftr.kind, remFade * 0.92);
         }
         var airs = animContext.activeAirMissions || [];
         for (var am = 0; am < airs.length; am++) {

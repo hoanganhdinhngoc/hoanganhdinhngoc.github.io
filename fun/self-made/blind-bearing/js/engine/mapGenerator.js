@@ -557,6 +557,80 @@
         }
       }
 
+      var deadlockKind = (presetCfg && presetCfg.deadlockKind) || 'SEA_BASIN';
+      var deadlockZone = null;
+      function makeSeaBasin() {
+        var jx = (rng() - 0.5) * 32;
+        var jz = (rng() - 0.5) * 24;
+        var bRad = Math.round(44 + rng() * 5);
+        var bx = BB.clamp(150 + jx, bRad + 12, N - bRad - 12);
+        var bz = BB.clamp(150 + jz, 92, N - 92);
+        return {
+          kind: 'SEA_BASIN',
+          shape: 'CIRCLE',
+          x: bx,
+          z: bz,
+          radius: bRad,
+          titleKey: 'dl_zone_sea',
+          descKey: 'dl_goal_sea'
+        };
+      }
+      if (deadlockKind === 'ISLAND_COAST' && islands && islands.length > 0) {
+        var bestIsl = null, bestIslScore = -Infinity;
+        for (var dli = 0; dli < islands.length; dli++) {
+          var cand = islands[dli];
+          if (!cand || !cand.cells || cand.cells.length < 16) continue;
+          if (cand.cz < 78 || cand.cz > N - 78) continue;
+          var islDist = Math.hypot(cand.cx - 150, cand.cz - 150);
+          if (islDist > 105) continue;
+          var islScore = cand.cells.length * 0.4 - islDist;
+          if (islScore > bestIslScore) { bestIslScore = islScore; bestIsl = cand; }
+        }
+        if (bestIsl) {
+          var cRad = BB.clamp(Math.round((bestIsl.radius || 14) + 28), 38, 56);
+          var cxClamped = BB.clamp(bestIsl.cx, cRad + 8, N - cRad - 8);
+          var czClamped = BB.clamp(bestIsl.cz, cRad + 8, N - cRad - 8);
+          // Verify water exists inside the coastal ring so ships can hold it
+          var hasRingWater = false;
+          for (var angI = 0; angI < 12; angI++) {
+            var rAng = (angI / 12) * Math.PI * 2;
+            var rxTest = Math.floor(BB.clamp(cxClamped + Math.cos(rAng) * (cRad - 6), 1, N - 2));
+            var rzTest = Math.floor(BB.clamp(czClamped + Math.sin(rAng) * (cRad - 6), 1, N - 2));
+            if (landMask[rzTest * N + rxTest] === 0) { hasRingWater = true; break; }
+          }
+          if (hasRingWater) {
+            deadlockZone = {
+              kind: 'ISLAND_COAST',
+              shape: 'CIRCLE',
+              x: cxClamped,
+              z: czClamped,
+              radius: cRad,
+              islandId: bestIsl.id !== undefined ? bestIsl.id : 0,
+              islandName: bestIsl.name || 'CENTRAL ATOLL',
+              titleKey: 'dl_zone_coastal',
+              descKey: 'dl_goal_coastal'
+            };
+          }
+        }
+        if (!deadlockZone) deadlockZone = makeSeaBasin();
+      } else if (deadlockKind === 'STRAIT_CORRIDOR') {
+        var sxBase = BB.clamp(150 + (rng() - 0.5) * 18, 68, N - 68);
+        var szBase = BB.clamp(150 + (rng() - 0.5) * 16, 86, N - 86);
+        deadlockZone = {
+          kind: 'STRAIT_CORRIDOR',
+          shape: 'RECT',
+          x: sxBase,
+          z: szBase,
+          halfW: 54,
+          halfH: 34,
+          radius: 54,
+          titleKey: 'dl_zone_strait',
+          descKey: 'dl_goal_strait'
+        };
+      } else {
+        deadlockZone = makeSeaBasin();
+      }
+
       return {
         seed: seed,
         presetId: pid,
@@ -570,6 +644,7 @@
         islands: islands,
         weatherGrid: weatherGrid,
         weatherZones: weatherZones,
+        deadlockZone: deadlockZone,
         stats: {
           islands: islands.length,
           houses: totalHouses,
@@ -897,6 +972,14 @@
       var res = BB.MapGenerator.findClampedWaterPath(map, sx, sz, tx, tz, maxDist);
       if (!res || !res.path || res.path.length < 2) return null;
       return res.path;
+    },
+
+    isPointInDeadlockZone: function (zone, x, z) {
+      if (!zone) return false;
+      if (zone.shape === 'RECT') {
+        return Math.abs(x - zone.x) <= zone.halfW && Math.abs(z - zone.z) <= zone.halfH;
+      }
+      return Math.hypot(x - zone.x, z - zone.z) <= (zone.radius || 44);
     }
   };
 })(window.BB = window.BB || {});

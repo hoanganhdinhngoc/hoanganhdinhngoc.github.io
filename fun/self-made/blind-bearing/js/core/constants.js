@@ -1,7 +1,7 @@
 (function (BB) {
   'use strict';
 
-  BB.VERSION = '0.9.0-grandmaster-ai-audio-deploy';
+  BB.VERSION = '0.10.0-deadlock-protocol-review';
   BB.MAP_SIZE = 300;          // 300x300 tactical theater (300 km x 300 km)
   BB.UNIT_METERS = 1000;      // 1,000 m (1 km) per logical unit
   BB.TURN_HOURS = 1;          // Each turn represents 1 real-time hour
@@ -12,6 +12,10 @@
   BB.AIR_VISION_RADIUS = 46;  // High-altitude airborne visual scouting radius (strictly > surface ships)
   BB.SUB_SUBMERGED_VISION = 8;// Close periscope/passive visual horizon when submerged
   BB.SUB_SURFACE_VISION = 14; // Low-sail surfaced submarine visual horizon
+  BB.SUB_ENDURANCE = { MAX: 5, DAMAGED_MAX: 3, DEADLOCK_MAX: 2, RESUPPLY_TURNS: 1 };
+  BB.RESERVE_RELOAD_TURNS = 3;
+  BB.FLEET_RULES = { MAX_PER_CLASS: 2 };
+  BB.DEADLOCK = { START_TURN: 18, NO_DAMAGE_TURNS: 5, HOLD_TURNS_TO_WIN: 3, HARD_TURN_CAP: 35, POST_DEADLOCK_QUIET_CAP: 8 };
 
   BB.ZOOM = {
     MIN: 4.0,

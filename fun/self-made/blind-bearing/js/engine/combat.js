@@ -9,6 +9,34 @@
     return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
   }
 
+  function statCategoryForWeapon(weaponId) {
+    if (!weaponId) return 'artillery';
+    if (weaponId === 'CRUISE_MISSILE') return 'cruise';
+    if (weaponId === 'CARRIER_AIR') return 'air';
+    if (weaponId === 'DEPTH_MISSILE') return 'asw';
+    if (weaponId === 'TORPEDO' || weaponId === 'SILENT_TORPEDO') return 'torpedo';
+    if (weaponId === 'SEA_MINE') return 'mine';
+    return 'artillery';
+  }
+
+  function ensureShipStat(state, ship) {
+    if (!state || !state.stats || !ship) return null;
+    state.stats.perShip = state.stats.perShip || {};
+    if (!state.stats.perShip[ship.id]) {
+      state.stats.perShip[ship.id] = {
+        id: ship.id, side: ship.side, callsign: ship.callsign,
+        variantId: ship.variantId, classId: ship.classId,
+        shots: 0, hits: 0, dmgDealt: 0, dmgTaken: 0, kills: 0, minesLaid: 0
+      };
+    }
+    return state.stats.perShip[ship.id];
+  }
+
+  function ensureSideStat(state, side) {
+    if (!state || !state.stats || !state.stats.sides || !state.stats.sides[side]) return null;
+    return state.stats.sides[side];
+  }
+
   BB.Combat = {
     // Variable-compartment hull damage with adjacent splash & overkill cascade (1-shots small 2-section corvettes/frigates!)
     applyHullDamage: function (targetShip, sectionIndex, rawDamage, splashFactor) {
@@ -83,8 +111,16 @@
         return { ok: false, reason: 'OUT_OF_RANGE', dist: d, maxRange: effR };
       }
 
-      if (wpn.isMine && BB.MapGenerator.isLand(state.map, tx, tz)) {
-        return { ok: false, reason: 'MINE_NEEDS_WATER' };
+      if (wpn.isMine) {
+        if (BB.MapGenerator.isLand(state.map, tx, tz)) {
+          return { ok: false, reason: 'MINE_NEEDS_WATER' };
+        }
+        for (var em = 0; em < (state.mines || []).length; em++) {
+          var existingMine = state.mines[em];
+          if (existingMine.side === attacker.side && BB.dist(existingMine.x, existingMine.z, tx, tz) < 10.0) {
+            return { ok: false, reason: 'MINE_TOO_CLOSE' };
+          }
+        }
       }
 
       if (wpn.losBlocked) {
@@ -106,7 +142,12 @@
       var wpn = BB.WEAPONS[weaponId];
       var wState = attacker.weaponStates && attacker.weaponStates[weaponId];
       if (wState) {
-        if (wState.ammo > 0) wState.ammo--;
+        if (wState.ammo > 0) {
+          wState.ammo--;
+          if (wState.ammo === 0 && wpn.reserveReloadTurns > 0) {
+            wState.reloadLeft = wpn.reserveReloadTurns;
+          }
+        }
         if (wpn.cooldown > 0) wState.cooldown = wpn.cooldown;
       }
 
@@ -115,6 +156,22 @@
       if (wpn.turreted) {
         attacker.turretYaw = aimAng;
         attacker.turretAimTargetYaw = aimAng;
+      }
+
+      var sStat = ensureSideStat(state, attacker.side);
+      var shStat = ensureShipStat(state, attacker);
+      if (sStat) {
+        if (wpn.isCap) sStat.capLaunched++;
+        else if (wpn.isMine) sStat.minesLaid++;
+        else {
+          sStat.shotsFired++;
+          if (weaponId === 'CRUISE_MISSILE') sStat.cruiseFired++;
+          if (weaponId === 'CARRIER_AIR') sStat.airStrikes++;
+        }
+      }
+      if (shStat) {
+        if (wpn.isMine) shStat.minesLaid++;
+        else if (!wpn.isCap) shStat.shots++;
       }
 
       var foeSide = attacker.side === 'BLUE' ? 'RED' : 'BLUE';
@@ -164,6 +221,7 @@
         var mine = {
           id: mineId,
           side: attacker.side,
+          ownerId: attacker.id,
           x: tx,
           z: tz,
           triggerRadius: wpn.triggerRadius || 4.5,
@@ -321,6 +379,8 @@
       var tx = pi.tx, tz = pi.tz;
 
       if (pi.intercepted) {
+        var defStatI = ensureSideStat(state, foeSide);
+        if (defStatI) defStatI.cruiseIntercepted++;
         state.fxEvents.push({
           kind: 'AEGIS_INTERCEPT',
           x1: pi.interceptX, z1: pi.interceptZ,
@@ -336,6 +396,13 @@
           impactX: pi.interceptX,
           impactZ: pi.interceptZ
         };
+      }
+
+      if (pi.dogfight) {
+        var attStatD = ensureSideStat(state, attackerSide);
+        var foeStatD = ensureSideStat(state, foeSide);
+        if (attStatD) attStatD.dogfights++;
+        if (foeStatD) foeStatD.dogfights++;
       }
 
       var reconAdded = false;
@@ -357,6 +424,11 @@
       var hitRadius = (wpn && wpn.overIslands) ? 2.4 : 2.0;
       var hits = [];
       var foeKeys = Object.keys(state.ships);
+      var attSideStat = ensureSideStat(state, attackerSide);
+      var foeSideStat = ensureSideStat(state, foeSide);
+      var attShipStat = attacker ? ensureShipStat(state, attacker) : null;
+      var cat = statCategoryForWeapon(pi.weaponId);
+
       for (var e = 0; e < foeKeys.length; e++) {
         var target = state.ships[foeKeys[e]];
         if (target.side !== foeSide || target.sunk) continue;
@@ -373,6 +445,29 @@
           }
 
           var outcome = BB.Combat.applyHullDamage(target, secIdx, rawDmg, wpn ? wpn.splashFactor : 0.35);
+          var actualDmg = 0;
+          if (outcome.damages) {
+            for (var di = 0; di < outcome.damages.length; di++) actualDmg += outcome.damages[di].dmg;
+          }
+          if (actualDmg > 0 && state.deadlock) {
+            state.deadlock.damageThisRound = (state.deadlock.damageThisRound || 0) + actualDmg;
+          }
+          var tgtShipStat = ensureShipStat(state, target);
+          if (attSideStat) {
+            attSideStat.totalDamageDealt += actualDmg;
+            attSideStat.weaponDamage[cat] = (attSideStat.weaponDamage[cat] || 0) + actualDmg;
+            if (outcome.sunk) attSideStat.shipsSunk++;
+          }
+          if (foeSideStat) {
+            foeSideStat.totalDamageTaken += actualDmg;
+            if (outcome.sunk) foeSideStat.shipsLost++;
+          }
+          if (attShipStat) {
+            attShipStat.dmgDealt += actualDmg;
+            if (outcome.sunk) attShipStat.kills++;
+          }
+          if (tgtShipStat) tgtShipStat.dmgTaken += actualDmg;
+
           if (outcome.damages && outcome.damages.length > 0 && !outcome.sunk && !target.submerged) {
             target.fireRevealFor = target.fireRevealFor || {};
             target.fireRevealFor[attackerSide] = state.turn + 1;
@@ -384,6 +479,7 @@
             z: target.z,
             sectionId: target.sections[secIdx].id,
             damage: rawDmg,
+            actualDamage: actualDmg,
             sunk: outcome.sunk,
             wasDetected: !!state.intel[attackerSide].visibleShipIds[target.id]
           });
@@ -395,7 +491,10 @@
         }
       }
 
-      if (hits.length === 0) {
+      if (hits.length > 0) {
+        if (attSideStat) attSideStat.shotsHit++;
+        if (attShipStat) attShipStat.hits++;
+      } else {
         state.fxEvents.push({ kind: 'SPLASH', x1: tx, z1: tz, x2: tx, z2: tz, bornAt: Date.now() });
       }
 
@@ -419,21 +518,65 @@
           var mine = state.mines[m];
           if (mine.side !== foeSide) continue;
           if (distPointToSeg(mine.x, mine.z, a.x, a.z, b.x, b.z) <= mine.triggerRadius) {
-            movingShip.x = mine.x;
-            movingShip.z = mine.z;
-            state.mines.splice(m, 1);
+            var bx = mine.x, bz = mine.z;
+            var symR = (mine.triggerRadius || 4.5) * 1.6;
+            // Remove triggered mine AND sympathetically clear any overlapping enemy mines so a ship is never trapped!
+            var removedIds = [];
+            for (var rm = state.mines.length - 1; rm >= 0; rm--) {
+              var candM = state.mines[rm];
+              if (candM.id === mine.id || (candM.side === foeSide && BB.dist(candM.x, candM.z, bx, bz) <= symR)) {
+                removedIds.push(candM.id);
+                state.mines.splice(rm, 1);
+              }
+            }
+            for (var ri = 0; ri < removedIds.length; ri++) {
+              if (state.intel && state.intel.BLUE && state.intel.BLUE.visibleMineIds) delete state.intel.BLUE.visibleMineIds[removedIds[ri]];
+              if (state.intel && state.intel.RED && state.intel.RED.visibleMineIds) delete state.intel.RED.visibleMineIds[removedIds[ri]];
+            }
+
+            movingShip.x = bx;
+            movingShip.z = bz;
             var out = BB.Combat.applyHullDamage(movingShip, 0, mine.damage, mine.splashFactor);
+            var actualDmg = 0;
+            if (out.damages) {
+              for (var di = 0; di < out.damages.length; di++) actualDmg += out.damages[di].dmg;
+            }
+            if (actualDmg > 0 && state.deadlock) {
+              state.deadlock.damageThisRound = (state.deadlock.damageThisRound || 0) + actualDmg;
+            }
+            var mAttStat = ensureSideStat(state, foeSide);
+            var mVicStat = ensureSideStat(state, movingShip.side);
+            var mVicShip = ensureShipStat(state, movingShip);
+            var mOwnerShip = (mine.ownerId && state.ships[mine.ownerId]) ? ensureShipStat(state, state.ships[mine.ownerId]) : null;
+            if (mAttStat) {
+              mAttStat.minesTriggered++;
+              mAttStat.totalDamageDealt += actualDmg;
+              mAttStat.weaponDamage.mine = (mAttStat.weaponDamage.mine || 0) + actualDmg;
+              if (out.sunk) mAttStat.shipsSunk++;
+            }
+            if (mVicStat) {
+              mVicStat.totalDamageTaken += actualDmg;
+              if (out.sunk) mVicStat.shipsLost++;
+            }
+            if (mOwnerShip) {
+              mOwnerShip.dmgDealt += actualDmg;
+              if (out.sunk) mOwnerShip.kills++;
+            }
+            if (mVicShip) mVicShip.dmgTaken += actualDmg;
+
             if (!out.sunk && !movingShip.submerged) {
               movingShip.fireRevealFor = movingShip.fireRevealFor || {};
               movingShip.fireRevealFor[foeSide] = state.turn + 1;
             }
-            state.fxEvents.push({ kind: 'MINE_BLAST', x1: mine.x, z1: mine.z, x2: mine.x, z2: mine.z, bornAt: Date.now() });
+            state.fxEvents.push({ kind: 'MINE_BLAST', x1: bx, z1: bz, x2: bx, z2: bz, bornAt: Date.now() });
             return {
               triggered: true,
               mineId: mine.id,
-              x: mine.x,
-              z: mine.z,
+              clearedCount: removedIds.length,
+              x: bx,
+              z: bz,
               damage: mine.damage,
+              actualDamage: actualDmg,
               sunk: out.sunk
             };
           }

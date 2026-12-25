@@ -6,6 +6,24 @@
 
 ---
 
+## [v0.10.0-deadlock-protocol-review] — 2026-12-25
+
+- **Folder snapshot:** [`v0.10.0-deadlock-protocol-review/`](./v0.10.0-deadlock-protocol-review/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.10.0-deadlock-protocol-review/index.html](./v0.10.0-deadlock-protocol-review/index.html)
+- **Ghi chú chi tiết:** [v0.10.0-deadlock-protocol-review/CHANGELOG.md](./v0.10.0-deadlock-protocol-review/CHANGELOG.md)
+
+### Tóm tắt v0.10.0 — `DEADLOCK PROTOCOL`, Review Trận Đấu, Sửa Mìn, Vệt Tên Lửa & Giữ Scroll
+- **Chống bế tắc 4 lớp ([constants.js](./v0.10.0-deadlock-protocol-review/js/core/constants.js), [ships.js](./v0.10.0-deadlock-protocol-review/js/data/ships.js), [battleState.js](./v0.10.0-deadlock-protocol-review/js/engine/battleState.js), [mapPresets.js](./v0.10.0-deadlock-protocol-review/js/data/mapPresets.js), [mapGenerator.js](./v0.10.0-deadlock-protocol-review/js/engine/mapGenerator.js), [webglAsciiRenderer.js](./v0.10.0-deadlock-protocol-review/js/render/webglAsciiRenderer.js), [meshLibrary.js](./v0.10.0-deadlock-protocol-review/js/render/meshLibrary.js), [hudOverlay.js](./v0.10.0-deadlock-protocol-review/js/render/hudOverlay.js), [audio.js](./v0.10.0-deadlock-protocol-review/js/core/audio.js))**:
+  - **Lớp 1:** Tàu ngầm lặn tối đa `5` lượt (hỏng máy: `3`, trong `DEADLOCK`: `2`), sau đó bắt buộc nổi `1` lượt tiếp tế.
+  - **Lớp 2:** `TORPEDO`, `SILENT_TORPEDO`, `DEPTH_MISSILE`, `CARRIER_AIR` tự nạp lại `1` quả mỗi `3` lượt khi hết; tên lửa hành trình & thủy lôi giữ nguyên giới hạn cứng.
+  - **Lớp 3A:** Toggle `STRICT DOCTRINE: ON/OFF` (tối đa 2 tàu/lớp, ≥1 tàu mặt nước pháo vô hạn, ≥1 tàu ASW).
+  - **Lớp 4 (`DEADLOCK PROTOCOL`):** Cả `16` map có vùng mục tiêu riêng (`ISLAND_COAST` / `STRAIT_CORRIDOR` / `SEA_BASIN`), kích hoạt từ **Turn 18** hoặc **5 lượt không gây sát thương**, hiện chữ nghệ thuật + âm `start battle sound.ogg` + bức tường năng lượng 3D dựng đứng + nhạc nền lặp đơn (`./sounds/space/Deadlock Protocol.wav`, dự phòng `War & War.ogg`). Giữ độc quyền mặt nước `3` lượt để thắng (`CONTESTED` reset về `0`).
+- **Review trận đấu ([matchReview.js](./v0.10.0-deadlock-protocol-review/js/ui/matchReview.js))**: Nút `REVIEW MATCH / Review trận đấu` mở bảng AAR độ phân giải cao (không CRT) gồm hạng `S–D`, KPI, 3 biểu đồ SVG (HP theo lượt có vạch Deadlock, sát thương theo vũ khí, hiệu suất tác chiến) và bảng thành tích từng chiến hạm kèm `★ MVP`.
+- **Sửa mìn, vệt tên lửa dài & giữ vị trí scroll ([combat.js](./v0.10.0-deadlock-protocol-review/js/engine/combat.js), [aiEngine.js](./v0.10.0-deadlock-protocol-review/js/engine/aiEngine.js), [uiController.js](./v0.10.0-deadlock-protocol-review/js/ui/uiController.js))**: Xóa mìn nổ + cụm mìn chồng (`triggerRadius * 1.6`), chặn đặt mìn sát `< 10 km`, giữ lại tầm di chuyển còn dư sau khi dính mìn sống sót; vệt tên lửa hành trình `240` điểm đa sợi + `fadingTrails` (`3.6s`); giữ nguyên `scrollTop` khi nhấn `Draft ship`.
+- **Kiểm thử**: `19/19` file JS pass `node --check`, `12/12` test cơ chế pass, AI `ELITE` **93.3% / 96.7%** (`14ms`/lượt), Browser QA `1280×720` pass không lỗi JS/WebGL.
+
+---
+
 ## [v0.9.0-grandmaster-ai-audio-deploy] — 2026-12-25
 
 - **Folder snapshot:** [`v0.9.0-grandmaster-ai-audio-deploy/`](./v0.9.0-grandmaster-ai-audio-deploy/CHANGELOG.md)
