@@ -510,7 +510,7 @@
     this.activeRadarCone = BB.BattleState.computeShipRadarCone(this.state, s, overrideYaw);
   };
 
-  BB.UIController.prototype.selectShip = function (shipId, flyClose) {
+  BB.UIController.prototype.selectShip = function (shipId, flyClose, keepCamera) {
     if (this.isPlayingEnemyTurn) return;
     var view = this.getRenderState();
     if (!view || !view.ships[shipId]) return;
@@ -528,13 +528,15 @@
       this.commandMode = 'DEPLOY';
       this.recomputeSelectedCone();
       // Preserve user's exact zoom & viewport while arranging ships across the deployment zone!
-      if (flyClose) {
+      if (flyClose && !keepCamera) {
         this.renderer.flyTo(ship.x, ship.z, this.renderer.camera.distance, null, false);
       }
     } else {
       this.recomputeSelectedCone();
-      if (flyClose) this.renderer.flyToShipCloseUp(ship);
-      else this.renderer.flyTo(ship.x, ship.z, Math.min(this.renderer.camera.distance, 68.0), null, false);
+      if (!keepCamera) {
+        if (flyClose) this.renderer.flyToShipCloseUp(ship);
+        else this.renderer.flyTo(ship.x, ship.z, Math.min(this.renderer.camera.distance, 68.0), null, false);
+      }
     }
     this.refreshAllUI();
   };
@@ -1633,12 +1635,13 @@
           '</div>' +
         '</div>';
     }
+    var prevScroll = this.dom.fspCards.scrollTop;
     this.dom.fspCards.innerHTML = html;
+    this.dom.fspCards.scrollTop = prevScroll;
 
     var cards = this.dom.fspCards.querySelectorAll('.fleet-card');
     for (var ci = 0; ci < cards.length; ci++) {
-      cards[ci].addEventListener('click', function () { self.selectShip(this.dataset.sid, false); });
-      cards[ci].addEventListener('dblclick', function () { self.selectShip(this.dataset.sid, true); });
+      cards[ci].addEventListener('click', function () { self.selectShip(this.dataset.sid, false, true); });
     }
     this.syncFspCollapseTabPos();
     if (typeof requestAnimationFrame === 'function') {
