@@ -39,6 +39,309 @@
     };
   }
 
+  var FLEET_VALUE_BY_CLASS = { CV: 100, BB: 90, CA: 72, DD: 55, SS: 58, FSG: 36 };
+
+  function createDeadlockState(map) {
+    return {
+      active: false,
+      activatedOnTurn: null,
+      justActivated: false,
+      noDamageTurns: 0,
+      damageThisRound: 0,
+      quietTurnsAfterActive: 0,
+      holder: null,
+      holdTurns: 0,
+      status: 'INACTIVE', // INACTIVE | NEUTRAL | HOLDING_BLUE | HOLDING_RED | CONTESTED
+      zone: (map && map.deadlockZone) ? map.deadlockZone : {
+        kind: 'SEA_BASIN', shape: 'CIRCLE', x: 150, z: 150, radius: 46,
+        titleKey: 'dl_zone_sea', descKey: 'dl_goal_sea'
+      }
+    };
+  }
+
+  function createEmptySideStats() {
+    return {
+      shotsFired: 0,
+      shotsHit: 0,
+      totalDamageDealt: 0,
+      totalDamageTaken: 0,
+      shipsSunk: 0,
+      shipsLost: 0,
+      cruiseFired: 0,
+      cruiseIntercepted: 0,
+      airStrikes: 0,
+      capLaunched: 0,
+      dogfights: 0,
+      minesLaid: 0,
+      minesTriggered: 0,
+      radarSweeps: 0,
+      sonarPings: 0,
+      satellitesUsed: 0,
+      weaponDamage: { artillery: 0, cruise: 0, air: 0, torpedo: 0, asw: 0, mine: 0 }
+    };
+  }
+
+  function createEmptyStats() {
+    return {
+      sides: { BLUE: createEmptySideStats(), RED: createEmptySideStats() },
+      perShip: {},
+      timeline: []
+    };
+  }
+
+  function initMatchShipStats(state) {
+    state.stats = createEmptyStats();
+    var keys = Object.keys(state.ships);
+    for (var i = 0; i < keys.length; i++) {
+      var s = state.ships[keys[i]];
+      state.stats.perShip[s.id] = {
+        id: s.id, side: s.side, callsign: s.callsign,
+        variantId: s.variantId, classId: s.classId,
+        shots: 0, hits: 0, dmgDealt: 0, dmgTaken: 0, kills: 0, minesLaid: 0
+      };
+    }
+    snapshotTimeline(state, 0);
+  }
+
+  function snapshotTimeline(state, turnNum) {
+    if (!state || !state.stats || !state.stats.timeline) return;
+    var blueHp = 0, redHp = 0, blueAlive = 0, redAlive = 0;
+    var keys = Object.keys(state.ships);
+    for (var i = 0; i < keys.length; i++) {
+      var s = state.ships[keys[i]];
+      if (s.sunk) continue;
+      var hp = BB.getShipTotalHp(s).hp;
+      if (s.side === 'BLUE') { blueHp += hp; blueAlive++; }
+      else if (s.side === 'RED') { redHp += hp; redAlive++; }
+    }
+    var tl = state.stats.timeline;
+    var tVal = turnNum !== undefined ? turnNum : state.turn;
+    if (tl.length > 0 && tl[tl.length - 1].turn === tVal) {
+      tl[tl.length - 1] = { turn: tVal, blueHp: blueHp, redHp: redHp, blueAlive: blueAlive, redAlive: redAlive, deadlockActive: !!(state.deadlock && state.deadlock.active) };
+    } else {
+      tl.push({ turn: tVal, blueHp: blueHp, redHp: redHp, blueAlive: blueAlive, redAlive: redAlive, deadlockActive: !!(state.deadlock && state.deadlock.active) });
+    }
+  }
+
+  function computeDominanceBreakdown(state) {
+    var out = {
+      BLUE: { alive: 0, hp: 0, maxHp: 0, hpPct: 0, value: 0, damageDealt: 0 },
+      RED:  { alive: 0, hp: 0, maxHp: 0, hpPct: 0, value: 0, damageDealt: 0 }
+    };
+    var keys = Object.keys(state.ships);
+    for (var i = 0; i < keys.length; i++) {
+      var s = state.ships[keys[i]];
+      var sideObj = out[s.side];
+      if (!sideObj) continue;
+      var tot = BB.getShipTotalHp(s);
+      sideObj.maxHp += tot.maxHp;
+      if (!s.sunk) {
+        sideObj.alive++;
+        sideObj.hp += tot.hp;
+        sideObj.value += (FLEET_VALUE_BY_CLASS[s.classId] || 40);
+      }
+    }
+    ['BLUE', 'RED'].forEach(function (sd) {
+      out[sd].hpPct = out[sd].maxHp > 0 ? Math.round((out[sd].hp / out[sd].maxHp) * 1000) / 10 : 0;
+      out[sd].damageDealt = (state.stats && state.stats.sides && state.stats.sides[sd]) ? state.stats.sides[sd].totalDamageDealt : 0;
+    });
+    return out;
+  }
+
+  function computeDominanceWinner(state) {
+    var b = computeDominanceBreakdown(state);
+    if (b.BLUE.alive !== b.RED.alive) return b.BLUE.alive > b.RED.alive ? 'BLUE' : 'RED';
+    if (b.BLUE.hpPct !== b.RED.hpPct) return b.BLUE.hpPct > b.RED.hpPct ? 'BLUE' : 'RED';
+    if (b.BLUE.value !== b.RED.value) return b.BLUE.value > b.RED.value ? 'BLUE' : 'RED';
+    if (b.BLUE.damageDealt !== b.RED.damageDealt) return b.BLUE.damageDealt > b.RED.damageDealt ? 'BLUE' : 'RED';
+    return 'DRAW';
+  }
+
+  function sideCanDamageOpponent(state, side) {
+    var foeSide = side === 'BLUE' ? 'RED' : 'BLUE';
+    var foeHasSurface = false, foeHasSub = false;
+    var keys = Object.keys(state.ships);
+    for (var i = 0; i < keys.length; i++) {
+      var fs = state.ships[keys[i]];
+      if (fs.side === foeSide && !fs.sunk) {
+        if (fs.classId === 'SS') foeHasSub = true;
+        else foeHasSurface = true;
+      }
+    }
+    if (!foeHasSurface && !foeHasSub) return true;
+    // Active mines belonging to side still threaten opponents
+    for (var mn = 0; mn < (state.mines || []).length; mn++) {
+      if (state.mines[mn].side === side) return true;
+    }
+    for (var j = 0; j < keys.length; j++) {
+      var s = state.ships[keys[j]];
+      if (s.side !== side || s.sunk) continue;
+      var v = BB.getVariant(s.variantId);
+      if (!v || !v.weapons) continue;
+      for (var w = 0; w < v.weapons.length; w++) {
+        var wid = v.weapons[w];
+        var wd = BB.WEAPONS[wid];
+        if (!wd || wd.isCap) continue;
+        var ws = s.weaponStates && s.weaponStates[wid];
+        var usableEventually = !ws || ws.ammo === -1 || ws.ammo > 0 || (wd.reserveReloadTurns > 0);
+        if (!usableEventually) continue;
+        // Since submarines must surface every 5 turns, any surface-hitting weapon can damage surfaced SS eventually!
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function evaluateRoundEnd(state) {
+    if (!state || state.phase !== 'BATTLE') return { winner: state ? state.winner : null };
+    if (!state.deadlock) state.deadlock = createDeadlockState(state.map);
+    var dl = state.deadlock;
+    dl.justActivated = false;
+
+    snapshotTimeline(state, state.turn);
+
+    // 1. Annihilation check
+    var ann = checkVictory(state);
+    if (ann) return { winner: ann, reason: state.victoryReason };
+
+    // 2. Combat-Ineffective check (both sides out of usable/reloadable weapons or mines)
+    var blueCan = sideCanDamageOpponent(state, 'BLUE');
+    var redCan = sideCanDamageOpponent(state, 'RED');
+    if (!blueCan || !redCan) {
+      state.phase = 'GAME_OVER';
+      if (blueCan && !redCan) { state.winner = 'BLUE'; state.victoryReason = 'COMBAT_INEFFECTIVE'; }
+      else if (redCan && !blueCan) { state.winner = 'RED'; state.victoryReason = 'COMBAT_INEFFECTIVE'; }
+      else { state.winner = computeDominanceWinner(state); state.victoryReason = 'STRATEGIC_DOMINANCE'; }
+      return { winner: state.winner, reason: state.victoryReason };
+    }
+
+    // 3. Quiet-round counters
+    if ((dl.damageThisRound || 0) <= 0) {
+      dl.noDamageTurns = (dl.noDamageTurns || 0) + 1;
+      if (dl.active) dl.quietTurnsAfterActive = (dl.quietTurnsAfterActive || 0) + 1;
+    } else {
+      dl.noDamageTurns = 0;
+      dl.quietTurnsAfterActive = 0;
+    }
+    dl.damageThisRound = 0;
+
+    var cfg = BB.DEADLOCK || { START_TURN: 18, NO_DAMAGE_TURNS: 5, HOLD_TURNS_TO_WIN: 3, HARD_TURN_CAP: 35, POST_DEADLOCK_QUIET_CAP: 8 };
+
+    // 4. Activate DEADLOCK PROTOCOL when quiet >= 5 turns OR entering turn >= 18
+    if (!dl.active && ((state.turn + 1) >= cfg.START_TURN || dl.noDamageTurns >= cfg.NO_DAMAGE_TURNS)) {
+      dl.active = true;
+      dl.activatedOnTurn = state.turn + 1;
+      dl.justActivated = true;
+      dl.status = 'NEUTRAL';
+      dl.holder = null;
+      dl.holdTurns = 0;
+      dl.quietTurnsAfterActive = 0;
+      if (state.map && state.map.deadlockZone) dl.zone = state.map.deadlockZone;
+      // Tighten submarine dive ceiling to 2 turns immediately under DEADLOCK PROTOCOL
+      var dKeys = Object.keys(state.ships);
+      for (var di = 0; di < dKeys.length; di++) {
+        var ds = state.ships[dKeys[di]];
+        if (!ds.sunk && ds.classId === 'SS') {
+          var newMax = BB.getSubMaxEndurance ? BB.getSubMaxEndurance(ds, state) : 2;
+          ds.subMaxEndurance = newMax;
+          if (ds.subEndurance > newMax) ds.subEndurance = newMax;
+        }
+      }
+    } else if (dl.active) {
+      // 5. Strict single-side surface-only zone occupation (submerged SS never counts!)
+      var blueIn = 0, redIn = 0;
+      var zKeys = Object.keys(state.ships);
+      for (var zi = 0; zi < zKeys.length; zi++) {
+        var zs = state.ships[zKeys[zi]];
+        if (zs.sunk || zs.submerged) continue;
+        if (BB.MapGenerator.isPointInDeadlockZone(dl.zone, zs.x, zs.z)) {
+          if (zs.side === 'BLUE') blueIn++;
+          else if (zs.side === 'RED') redIn++;
+        }
+      }
+      if (blueIn > 0 && redIn > 0) {
+        dl.status = 'CONTESTED';
+        dl.holder = null;
+        dl.holdTurns = 0;
+      } else if (blueIn > 0) {
+        dl.holdTurns = (dl.holder === 'BLUE') ? (dl.holdTurns + 1) : 1;
+        dl.holder = 'BLUE';
+        dl.status = 'HOLDING_BLUE';
+      } else if (redIn > 0) {
+        dl.holdTurns = (dl.holder === 'RED') ? (dl.holdTurns + 1) : 1;
+        dl.holder = 'RED';
+        dl.status = 'HOLDING_RED';
+      } else {
+        dl.status = 'NEUTRAL';
+        dl.holder = null;
+        dl.holdTurns = 0;
+      }
+      if (dl.holder && dl.holdTurns >= cfg.HOLD_TURNS_TO_WIN) {
+        state.phase = 'GAME_OVER';
+        state.winner = dl.holder;
+        state.victoryReason = 'DEADLOCK_CONTROL';
+        return { winner: state.winner, reason: state.victoryReason };
+      }
+    }
+
+    // 6. Hard turn cap & post-deadlock quiet cap
+    if (state.turn >= cfg.HARD_TURN_CAP || dl.quietTurnsAfterActive >= cfg.POST_DEADLOCK_QUIET_CAP) {
+      state.phase = 'GAME_OVER';
+      state.winner = computeDominanceWinner(state);
+      state.victoryReason = 'STRATEGIC_DOMINANCE';
+      return { winner: state.winner, reason: state.victoryReason };
+    }
+
+    return { winner: null, deadlockJustActivated: dl.justActivated };
+  }
+
+  function validateFleetDraft(draftIds) {
+    var list = Array.isArray(draftIds) ? draftIds : [];
+    var maxPerClass = (BB.FLEET_RULES && BB.FLEET_RULES.MAX_PER_CLASS) || 2;
+    var counts = { CV: 0, BB: 0, CA: 0, DD: 0, FSG: 0, SS: 0 };
+    var hasSurfaceGun = false;
+    var hasAsw = false;
+
+    for (var i = 0; i < list.length; i++) {
+      var v = BB.getVariant(list[i]);
+      if (!v) continue;
+      counts[v.classId] = (counts[v.classId] || 0) + 1;
+      var ws = v.weapons || [];
+      for (var w = 0; w < ws.length; w++) {
+        var wd = BB.WEAPONS[ws[w]];
+        if (!wd) continue;
+        if (v.classId !== 'SS' && wd.ammo === -1) hasSurfaceGun = true;
+        if (wd.antiSub && !wd.isMine) hasAsw = true;
+      }
+    }
+
+    var overClassIds = [];
+    var cKeys = Object.keys(counts);
+    for (var c = 0; c < cKeys.length; c++) {
+      if (counts[cKeys[c]] > maxPerClass) overClassIds.push(cKeys[c]);
+    }
+    var maxPerClassOk = overClassIds.length === 0;
+    var sizeOk = list.length >= 1 && list.length <= 6;
+    var violations = [];
+    if (!sizeOk) violations.push('SIZE');
+    if (!maxPerClassOk) violations.push('MAX_CLASS');
+    if (!hasSurfaceGun) violations.push('NO_SURFACE_GUN');
+    if (!hasAsw) violations.push('NO_ASW');
+    return {
+      ok: sizeOk && maxPerClassOk && hasSurfaceGun && hasAsw,
+      checks: {
+        sizeOk: sizeOk,
+        maxPerClass: maxPerClassOk,
+        hasSurfaceGun: hasSurfaceGun,
+        hasAsw: hasAsw,
+        counts: counts,
+        overClassIds: overClassIds,
+        limit: maxPerClass
+      },
+      violations: violations
+    };
+  }
+
   function createWeaponStates(variant) {
     var ws = {};
     for (var i = 0; i < variant.weapons.length; i++) {
@@ -46,7 +349,9 @@
       var def = BB.WEAPONS[wid];
       ws[wid] = {
         ammo: def ? def.ammo : -1,
-        cooldown: 0
+        maxAmmo: def ? def.ammo : -1,
+        cooldown: 0,
+        reloadLeft: 0
       };
     }
     return ws;
@@ -73,6 +378,8 @@
     var cls = BB.CLASSES[v.classId];
     var numStr = String(idx + 1).padStart(2, '0');
     var fullName = pickFullShipName(side, v.classId, usedNames || {});
+    var isSub = v.classId === 'SS';
+    var maxSubE = (BB.SUB_ENDURANCE && BB.SUB_ENDURANCE.MAX) || 5;
     return {
       id: side + '-' + cls.code + '-' + numStr,
       callsign: fullName,
@@ -86,8 +393,12 @@
       turretAimTargetYaw: heading,
       radarYaw: heading,
       radarAimTargetYaw: heading,
-      submerged: v.classId === 'SS',
-      emconSilent: v.classId === 'SS',
+      submerged: isSub,
+      subEndurance: isSub ? maxSubE : 0,
+      subMaxEndurance: isSub ? maxSubE : 0,
+      subForcedSurfaceTurns: 0,
+      lastEnduranceTickTurn: 0,
+      emconSilent: isSub,
       radarActive: false,
       sonarActiveThisTurn: false,
       selectedWeaponId: v.weapons[0],
@@ -151,10 +462,43 @@
       s.hasFired = false;
       s.radarActive = false;
       s.sonarActiveThisTurn = false;
+
+      // Weapon cooldown & 3-turn Reserve Reload tick for ASW / Torpedoes / Carrier Air
       if (s.weaponStates) {
         var wKeys = Object.keys(s.weaponStates);
         for (var w = 0; w < wKeys.length; w++) {
-          if (s.weaponStates[wKeys[w]].cooldown > 0) s.weaponStates[wKeys[w]].cooldown--;
+          var wid = wKeys[w];
+          var ws = s.weaponStates[wid];
+          if (ws.cooldown > 0) ws.cooldown--;
+          var wd = BB.WEAPONS[wid];
+          if (ws.ammo === 0 && wd && wd.reserveReloadTurns > 0 && ws.reloadLeft > 0) {
+            ws.reloadLeft--;
+            if (ws.reloadLeft <= 0) {
+              ws.ammo = 1;
+              ws.reloadLeft = 0;
+            }
+          }
+        }
+      }
+
+      // Submarine 5-turn submerged endurance & 1-turn forced surface resupply
+      if (s.classId === 'SS' && state.turn > 1 && s.lastEnduranceTickTurn !== state.turn) {
+        s.lastEnduranceTickTurn = state.turn;
+        var maxE = BB.getSubMaxEndurance ? BB.getSubMaxEndurance(s, state) : ((BB.SUB_ENDURANCE && BB.SUB_ENDURANCE.MAX) || 5);
+        s.subMaxEndurance = maxE;
+        if (s.submerged) {
+          var curE = (s.subEndurance !== undefined ? s.subEndurance : maxE);
+          s.subEndurance = Math.min(maxE, curE) - 1;
+          if (s.subEndurance <= 0) {
+            s.submerged = false;
+            s.subEndurance = 0;
+            s.subForcedSurfaceTurns = (BB.SUB_ENDURANCE && BB.SUB_ENDURANCE.RESUPPLY_TURNS) || 1;
+          }
+        } else {
+          if (s.subForcedSurfaceTurns > 0) s.subForcedSurfaceTurns--;
+          if (s.subForcedSurfaceTurns <= 0) {
+            s.subEndurance = maxE;
+          }
         }
       }
     }
@@ -177,6 +521,7 @@
     if (blueAlive === 0 || redAlive === 0) {
       state.phase = 'GAME_OVER';
       state.winner = blueAlive > 0 ? 'BLUE' : (redAlive > 0 ? 'RED' : 'DRAW');
+      if (!state.victoryReason) state.victoryReason = 'ANNIHILATION';
       return state.winner;
     }
     return null;
@@ -474,6 +819,32 @@
     clipTrajectoryForViewer: clipTrajectoryForViewer,
     createShipEntity: createShipEntity,
     deploySideFormation: deploySideFormation,
+    validateFleetDraft: validateFleetDraft,
+    evaluateRoundEnd: evaluateRoundEnd,
+    computeDominanceBreakdown: computeDominanceBreakdown,
+    triggerDeadlockNow: function (state) {
+      if (!state) return false;
+      if (!state.deadlock) state.deadlock = createDeadlockState(state.map);
+      if (state.deadlock.active) return true;
+      state.deadlock.active = true;
+      state.deadlock.activatedOnTurn = state.turn;
+      state.deadlock.justActivated = true;
+      state.deadlock.status = 'NEUTRAL';
+      state.deadlock.holder = null;
+      state.deadlock.holdTurns = 0;
+      state.deadlock.quietTurnsAfterActive = 0;
+      if (state.map && state.map.deadlockZone) state.deadlock.zone = state.map.deadlockZone;
+      var keys = Object.keys(state.ships || {});
+      for (var i = 0; i < keys.length; i++) {
+        var s = state.ships[keys[i]];
+        if (!s.sunk && s.classId === 'SS') {
+          var newMax = BB.getSubMaxEndurance ? BB.getSubMaxEndurance(s, state) : 2;
+          s.subMaxEndurance = newMax;
+          if (s.subEndurance > newMax) s.subEndurance = newMax;
+        }
+      }
+      return true;
+    },
 
     createState: function (seedStr, mode, startPhase, mapPresetId, opts) {
       opts = opts || {};
@@ -494,10 +865,14 @@
         playerNames: opts.playerNames || { BLUE: 'PLAYER 1', RED: mode === 'HOTSEAT' ? 'PLAYER 2' : (mode === 'ONLINE' ? 'OPPONENT' : 'AI COMMANDER') },
         handoffPending: null,
         winner: null,
+        victoryReason: null,
+        strictFleetRules: opts.strictFleetRules !== undefined ? !!opts.strictFleetRules : true,
         mapPresetId: map.presetId,
         map: map,
         aiDifficulty: aiDifficulty,
         aiMemory: {},
+        deadlock: createDeadlockState(map),
+        stats: createEmptyStats(),
         factions: {
           BLUE: blueFac,
           RED: redFac
@@ -586,6 +961,7 @@
       var newMap = BB.MapGenerator.generateMap(seedStr || (state.map ? state.map.seed : BB.randomSeedCode()), presetId);
       state.mapPresetId = newMap.presetId;
       state.map = newMap;
+      state.deadlock = createDeadlockState(newMap);
       state.dirty.map = true;
       state.dirty.weather = true;
       if (state.phase === 'MAIN_MENU' || state.phase === 'FLEET_BUILDER') {
@@ -616,6 +992,8 @@
         refreshAiDraft(state);
       }
       state.aiMemory = {};
+      state.victoryReason = null;
+      state.deadlock = createDeadlockState(state.map);
       state.ships = {};
       state.shipOrder = { BLUE: [], RED: [] };
       var blueList = deploySideFormation(state.map, 'BLUE', state.drafts.BLUE);
@@ -632,6 +1010,7 @@
         state.shipOrder.RED.push(redList[j].id);
       }
 
+      initMatchShipStats(state);
       state.phase = targetPhase || 'DEPLOY';
       state.activeSide = 'BLUE';
       BB.Sensors.recomputeVisibility(state, 'BLUE');
@@ -690,16 +1069,23 @@
       var totalLen = plan.dist;
       var mineHit = BB.Combat.checkMineTriggers(state, ship, path);
       if (mineHit) {
-        ship.moveUsed = BB.getEffectiveSpeed(ship);
-        ship.hasMoved = true;
+        var distToMine = BB.dist(path[0].x, path[0].z, mineHit.x, mineHit.z);
+        ship.heading = Math.atan2(mineHit.z - path[0].z, mineHit.x - path[0].x);
+        ship.turretAimTargetYaw = ship.heading;
+        if (!ship.hasFired) ship.turretYaw = ship.heading;
+        if (ship.radarActive) ship.radarYaw = ship.heading;
+        ship.radarAimTargetYaw = ship.radarYaw;
+        ship.moveUsed = (ship.moveUsed || 0) + distToMine;
+        var remAfterMine = ship.sunk ? 0 : BB.getRemainingMoveRange(ship);
+        ship.hasMoved = (ship.sunk || remAfterMine < 0.5);
         BB.Sensors.recomputeVisibility(state, 'BLUE');
         BB.Sensors.recomputeVisibility(state, 'RED');
         checkVictory(state);
         return {
           ok: true,
           path: [path[0], { x: mineHit.x, z: mineHit.z }],
-          dist: BB.dist(path[0].x, path[0].z, mineHit.x, mineHit.z),
-          remainingRange: 0,
+          dist: distToMine,
+          remainingRange: remAfterMine,
           clamped: plan.clamped,
           mineHit: mineHit
         };
@@ -736,6 +1122,7 @@
       ship.radarActive = true;
       ship.emconSilent = false;
       ship.hasScanned = true;
+      if (state.stats && state.stats.sides && state.stats.sides[ship.side]) state.stats.sides[ship.side].radarSweeps++;
 
       BB.Sensors.emitEsmBearing(state, ship, 'RADAR');
       BB.Sensors.recomputeVisibility(state, ship.side);
@@ -749,6 +1136,7 @@
       ship.hasScanned = true;
       ship.emconSilent = false;
       ship.sonarActiveThisTurn = true;
+      if (state.stats && state.stats.sides && state.stats.sides[ship.side]) state.stats.sides[ship.side].sonarPings++;
 
       BB.Sensors.emitEsmBearing(state, ship, 'SONAR');
       BB.Sensors.recomputeVisibility(state, ship.side);
@@ -760,6 +1148,7 @@
       if (!sat || sat.charges <= 0 || sat.cooldown > 0) return { ok: false, reason: 'SAT_UNAVAILABLE' };
       sat.charges--;
       sat.cooldown = BB.SATELLITE.COOLDOWN;
+      if (state.stats && state.stats.sides && state.stats.sides[side]) state.stats.sides[side].satellitesUsed++;
       state.intel[side].satelliteZones.push({
         x: BB.clamp(tx, 1, BB.MAP_SIZE - 1),
         z: BB.clamp(tz, 1, BB.MAP_SIZE - 1),
@@ -784,6 +1173,7 @@
     toggleSubmerge: function (state, shipId) {
       var ship = state.ships[shipId];
       if (!ship || ship.sunk || !BB.CLASSES[ship.classId].canSubmerge) return false;
+      if (!ship.submerged && ship.subForcedSurfaceTurns > 0) return false;
       ship.submerged = !ship.submerged;
       if (ship.submerged) {
         ship.radarActive = false;
@@ -834,24 +1224,36 @@
       if (state.phase !== 'BATTLE') return { ok: false };
       if (state.mode === 'ONLINE') {
         var nextSide = state.activeSide === 'BLUE' ? 'RED' : 'BLUE';
-        if (nextSide === 'BLUE') state.turn++;
+        var dlActO = false;
+        if (nextSide === 'BLUE') {
+          var evO = evaluateRoundEnd(state);
+          dlActO = !!evO.deadlockJustActivated;
+          if (state.winner) {
+            return { ok: true, turn: state.turn, activeSide: state.activeSide, winner: state.winner, victoryReason: state.victoryReason, deadlockJustActivated: dlActO, aiLogs: [], observedEvents: [] };
+          }
+          state.turn++;
+        }
         state.activeSide = nextSide;
         refreshSideTurnState(state, nextSide);
         checkVictory(state);
-        return { ok: true, turn: state.turn, activeSide: state.activeSide, winner: state.winner, aiLogs: [], observedEvents: [] };
+        return { ok: true, turn: state.turn, activeSide: state.activeSide, winner: state.winner, victoryReason: state.victoryReason, deadlockJustActivated: dlActO, aiLogs: [], observedEvents: [] };
       }
       if (state.mode === 'HOTSEAT') {
         if (state.activeSide === 'BLUE') {
           state.activeSide = 'RED';
           state.handoffPending = 'RED';
           refreshSideTurnState(state, 'RED');
-        } else {
-          state.turn++;
-          state.activeSide = 'BLUE';
-          state.handoffPending = 'BLUE';
-          refreshSideTurnState(state, 'BLUE');
+          return { ok: true, turn: state.turn, activeSide: state.activeSide, aiLogs: [], observedEvents: [] };
         }
-        return { ok: true, turn: state.turn, activeSide: state.activeSide, aiLogs: [], observedEvents: [] };
+        var evH = evaluateRoundEnd(state);
+        if (state.winner) {
+          return { ok: true, turn: state.turn, activeSide: state.activeSide, winner: state.winner, victoryReason: state.victoryReason, deadlockJustActivated: !!evH.deadlockJustActivated, aiLogs: [], observedEvents: [] };
+        }
+        state.turn++;
+        state.activeSide = 'BLUE';
+        state.handoffPending = 'BLUE';
+        refreshSideTurnState(state, 'BLUE');
+        return { ok: true, turn: state.turn, activeSide: state.activeSide, deadlockJustActivated: !!evH.deadlockJustActivated, aiLogs: [], observedEvents: [] };
       }
 
       // SKIRMISH vs Bot: Run RED turn via strictly sanitized state & record FoW-clipped observedEvents for BLUE!
@@ -860,12 +1262,14 @@
       var aiOut = (BB.AI && BB.AI.runTurn)
         ? BB.AI.runTurn(state, 'RED')
         : runBasicOpponentTurn(state);
-      var winner = checkVictory(state);
-      if (winner) {
+      var evS = evaluateRoundEnd(state);
+      if (state.winner) {
         return {
           ok: true,
           turn: state.turn,
-          winner: winner,
+          winner: state.winner,
+          victoryReason: state.victoryReason,
+          deadlockJustActivated: !!evS.deadlockJustActivated,
           aiLogs: aiOut.logs,
           observedEvents: aiOut.observedEvents
         };
@@ -880,6 +1284,8 @@
         turn: state.turn,
         activeSide: 'BLUE',
         winner: state.winner,
+        victoryReason: state.victoryReason,
+        deadlockJustActivated: !!evS.deadlockJustActivated,
         aiLogs: aiOut.logs,
         observedEvents: aiOut.observedEvents
       };

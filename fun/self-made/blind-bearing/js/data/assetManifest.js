@@ -30,7 +30,14 @@
         ],
         victory_CRN: [
           './sounds/space/Jade Victory (CRN Victory).wav'
-        ]
+        ],
+        deadlock: [
+          './sounds/space/Deadlock Protocol.wav',
+          './sounds/bgm/DEADLOCK PROTOCOL.mp3',
+          './sounds/bgm/DEADLOCK PROTOCOL.ogg',
+          './sounds/bgm/DEADLOCK PROTOCOL.wav'
+        ],
+        deadlockFallback: './sounds/bgm/War & War.ogg'
       },
       space: {
         startBattle: './sounds/space/start battle sound.ogg'

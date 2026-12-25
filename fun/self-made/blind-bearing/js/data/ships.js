@@ -39,6 +39,7 @@
       losBlocked: false,
       ammo: 6,
       cooldown: 1,
+      reserveReloadTurns: 3,
       reconRadius: 44,
       silent: false,
       turreted: false,
@@ -141,6 +142,7 @@
       losBlocked: false,
       ammo: 5,
       cooldown: 1,
+      reserveReloadTurns: 3,
       reconRadius: 0,
       silent: false,
       turreted: true,
@@ -162,6 +164,7 @@
       losBlocked: true,
       ammo: 4,
       cooldown: 1,
+      reserveReloadTurns: 3,
       reconRadius: 0,
       silent: true,
       turreted: true,
@@ -183,6 +186,7 @@
       losBlocked: true,
       ammo: 6,
       cooldown: 1,
+      reserveReloadTurns: 3,
       reconRadius: 0,
       silent: true,
       turreted: true,
@@ -640,5 +644,19 @@
     var v = BB.getVariant(ship.variantId);
     if (!v.aegisRadius || v.aegisRadius <= 0) return false;
     return BB.getRoleFactor(ship, 'AEGIS') > 0.25;
+  };
+
+  BB.getSubMaxEndurance = function (ship, state) {
+    var cfg = BB.SUB_ENDURANCE || { MAX: 5, DAMAGED_MAX: 3, DEADLOCK_MAX: 2 };
+    var maxE = cfg.MAX;
+    if (ship && ship.sections && ship.sections.length) {
+      if (BB.getRoleFactor(ship, 'ENGINE') < 0.5 || BB.getRoleFactor(ship, 'RADAR') < 0.5) {
+        maxE = Math.min(maxE, cfg.DAMAGED_MAX);
+      }
+    }
+    if (state && state.deadlock && state.deadlock.active) {
+      maxE = Math.min(maxE, cfg.DEADLOCK_MAX);
+    }
+    return maxE;
   };
 })(window.BB = window.BB || {});
