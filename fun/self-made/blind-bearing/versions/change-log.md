@@ -6,6 +6,19 @@
 
 ---
 
+## [v0.9.0-grandmaster-ai-audio-deploy] — 2026-12-25
+
+- **Folder snapshot:** [`v0.9.0-grandmaster-ai-audio-deploy/`](./v0.9.0-grandmaster-ai-audio-deploy/CHANGELOG.md)
+- **Mở chạy trực tiếp bản snapshot:** [v0.9.0-grandmaster-ai-audio-deploy/index.html](./v0.9.0-grandmaster-ai-audio-deploy/index.html)
+- **Ghi chú chi tiết:** [v0.9.0-grandmaster-ai-audio-deploy/CHANGELOG.md](./v0.9.0-grandmaster-ai-audio-deploy/CHANGELOG.md)
+
+### Tóm tắt v0.9.0 — AI Đại kiện tướng 5 cấp (Zero-Maphack), Khóa zoom DEPLOY & Phục hồi nhạc nền
+- **AI 5 cấp độ công bằng ([aiEngine.js](./v0.9.0-grandmaster-ai-audio-deploy/js/engine/aiEngine.js), [battleState.js](./v0.9.0-grandmaster-ai-audio-deploy/js/engine/battleState.js), [index.html](./v0.9.0-grandmaster-ai-audio-deploy/index.html), [i18n.js](./v0.9.0-grandmaster-ai-audio-deploy/js/core/i18n.js))**: Tự chọn hạm đội & bố trí bí mật theo bản đồ/học thuyết, sửa lỗi `bc.bearingDeg` → `bc.angle`, lưới xác suất Bayes `30×30`, ngoại suy `TMA`, chia đôi `SATELLITE + CARRIER_CAP` lượt 1, né đòn khẩn cấp & tàu ngầm bắn-rồi-biến, lưới `SONAR` săn ngầm không chồng lấn & hỏa lực 3 đợt (`< 21 ms/lượt`). Benchmark `124` trận: `ELITE vs Casual` **93.3%**, `ELITE vs 50% Sub-Spam` **96.7%**, bậc thang `ELITE > VERY_HARD > HARD > NORMAL > EASY` đơn điệu hoàn toàn.
+- **Khóa zoom khi bố trí đội hình ([uiController.js](./v0.9.0-grandmaster-ai-audio-deploy/js/ui/uiController.js))**: Giữ nguyên mức zoom & góc nhìn camera khi click chọn từng tàu trong `DEPLOY`; mở khung toàn vùng triển khai (`distance = 115`) khi mới vào `DEPLOY`.
+- **Đồng bộ xóa `The Duke of Death.mp3` & sửa mất nhạc trận ([assetManifest.js](./v0.9.0-grandmaster-ai-audio-deploy/js/data/assetManifest.js), [audio.js](./v0.9.0-grandmaster-ai-audio-deploy/js/core/audio.js))**: `44/44` file âm thanh hợp lệ (`8` battle BGM), thêm `'error'` listener bỏ qua bài hỏng tự động (cờ `__bbFailed` chống đếm đôi), phục hồi qua `visibilitychange`/tương tác & `setBgmMode`.
+
+---
+
 ## [v0.8.0-full-audio-cinematic-softcrt] — 2026-12-24
 
 - **Folder snapshot:** [`v0.8.0-full-audio-cinematic-softcrt/`](./v0.8.0-full-audio-cinematic-softcrt/CHANGELOG.md)

@@ -457,9 +457,23 @@
     return { logs: logs, observedEvents: observedEvents };
   }
 
+  function refreshAiDraft(state) {
+    if (!state || state.mode !== 'SKIRMISH' || !BB.AI || !BB.AI.selectFleetDraft) return;
+    if (!state.factions || !state.map) return;
+    state.drafts.RED = BB.AI.selectFleetDraft(
+      state.factions.RED,
+      state.aiDifficulty || 'NORMAL',
+      state.mapPresetId || state.map.presetId,
+      state.map.seed
+    );
+  }
+
   BB.BattleState = {
     DEFAULT_BLUE_DRAFT: DEFAULT_BLUE_DRAFT,
     DEFAULT_RED_DRAFT: DEFAULT_RED_DRAFT,
+    clipTrajectoryForViewer: clipTrajectoryForViewer,
+    createShipEntity: createShipEntity,
+    deploySideFormation: deploySideFormation,
 
     createState: function (seedStr, mode, startPhase, mapPresetId, opts) {
       opts = opts || {};
@@ -483,6 +497,7 @@
         mapPresetId: map.presetId,
         map: map,
         aiDifficulty: aiDifficulty,
+        aiMemory: {},
         factions: {
           BLUE: blueFac,
           RED: redFac
@@ -507,6 +522,8 @@
         dirty: { map: true, weather: true }
       };
 
+      refreshAiDraft(state);
+
       if (startPhase === 'DEPLOY' || startPhase === 'BATTLE') {
         BB.BattleState.finalizeDraftsAndDeploy(state, startPhase);
       }
@@ -521,6 +538,7 @@
       if (state.phase === 'MAIN_MENU' || state.phase === 'FLEET_BUILDER') {
         state.drafts.BLUE = getDefaultFactionDraft(pf);
         state.drafts.RED = getDefaultFactionDraft(rf);
+        refreshAiDraft(state);
       }
       return true;
     },
@@ -557,6 +575,9 @@
     setAiDifficulty: function (state, difficultyId) {
       if (!state) return false;
       state.aiDifficulty = difficultyId || 'NORMAL';
+      if (state.phase === 'MAIN_MENU' || state.phase === 'FLEET_BUILDER') {
+        refreshAiDraft(state);
+      }
       return true;
     },
 
@@ -567,6 +588,9 @@
       state.map = newMap;
       state.dirty.map = true;
       state.dirty.weather = true;
+      if (state.phase === 'MAIN_MENU' || state.phase === 'FLEET_BUILDER') {
+        refreshAiDraft(state);
+      }
       return true;
     },
 
@@ -586,11 +610,18 @@
       return true;
     },
 
-    finalizeDraftsAndDeploy: function (state, targetPhase) {
+    finalizeDraftsAndDeploy: function (state, targetPhase, opts) {
+      opts = opts || {};
+      if (state.mode === 'SKIRMISH' && !opts.keepRedDraft) {
+        refreshAiDraft(state);
+      }
+      state.aiMemory = {};
       state.ships = {};
       state.shipOrder = { BLUE: [], RED: [] };
       var blueList = deploySideFormation(state.map, 'BLUE', state.drafts.BLUE);
-      var redList = deploySideFormation(state.map, 'RED', state.drafts.RED);
+      var redList = (state.mode === 'SKIRMISH' && BB.AI && BB.AI.deployFleet)
+        ? BB.AI.deployFleet(state.map, 'RED', state.drafts.RED, state.aiDifficulty || 'NORMAL', createShipEntity)
+        : deploySideFormation(state.map, 'RED', state.drafts.RED);
 
       for (var i = 0; i < blueList.length; i++) {
         state.ships[blueList[i].id] = blueList[i];
@@ -826,7 +857,9 @@
       // SKIRMISH vs Bot: Run RED turn via strictly sanitized state & record FoW-clipped observedEvents for BLUE!
       state.activeSide = 'RED';
       refreshSideTurnState(state, 'RED');
-      var aiOut = runBasicOpponentTurn(state);
+      var aiOut = (BB.AI && BB.AI.runTurn)
+        ? BB.AI.runTurn(state, 'RED')
+        : runBasicOpponentTurn(state);
       var winner = checkVictory(state);
       if (winner) {
         return {

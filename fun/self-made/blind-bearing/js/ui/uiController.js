@@ -338,8 +338,13 @@
       var firstId = (this.state.shipOrder[viewSide] || [])[0];
       this.selectedShipId = firstId;
       this.commandMode = this.state.phase === 'DEPLOY' ? 'DEPLOY' : 'ATTACK';
-      var s0 = this.state.ships[firstId];
-      if (s0) this.renderer.flyTo(s0.x, s0.z - 22, 68.0, 0.78, true, 0.0);
+      if (this.state.phase === 'DEPLOY') {
+        var depZ = viewSide === 'RED' ? 40 : 260;
+        this.renderer.flyTo(150, depZ, 115.0, 0.86, true, 0.0);
+      } else {
+        var s0 = this.state.ships[firstId];
+        if (s0) this.renderer.flyTo(s0.x, s0.z - 22, 68.0, 0.78, true, 0.0);
+      }
     } else {
       BB.Audio.setBgmMode('menu');
       this.renderer.flyTo(150, 180, 175.0, 0.92, true, 0.0);
@@ -428,10 +433,18 @@
       return;
     }
     BB.Audio.playSelect();
-    if (this.state.phase === 'DEPLOY') this.commandMode = 'DEPLOY';
-    this.recomputeSelectedCone();
-    if (flyClose) this.renderer.flyToShipCloseUp(ship);
-    else this.renderer.flyTo(ship.x, ship.z, Math.min(this.renderer.camera.distance, 68.0), null, false);
+    if (this.state.phase === 'DEPLOY') {
+      this.commandMode = 'DEPLOY';
+      this.recomputeSelectedCone();
+      // Preserve user's exact zoom & viewport while arranging ships across the deployment zone!
+      if (flyClose) {
+        this.renderer.flyTo(ship.x, ship.z, this.renderer.camera.distance, null, false);
+      }
+    } else {
+      this.recomputeSelectedCone();
+      if (flyClose) this.renderer.flyToShipCloseUp(ship);
+      else this.renderer.flyTo(ship.x, ship.z, Math.min(this.renderer.camera.distance, 68.0), null, false);
+    }
     this.refreshAllUI();
   };
 
@@ -1946,8 +1959,7 @@
           self.selectedShipId = self.state.shipOrder.BLUE[0];
           self.commandMode = 'DEPLOY';
           self.syncSanitizedView();
-          var s0 = self.state.ships[self.selectedShipId];
-          if (s0) self.renderer.flyTo(s0.x, s0.z - 22, 68.0, 0.78, false, 0.0);
+          self.renderer.flyTo(150, 260, 115.0, 0.86, false, 0.0);
           BB.Audio.playSelect();
           if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
           self.refreshAllUI();
@@ -2098,8 +2110,7 @@
         self.selectedShipId = (self.state.shipOrder[mySide] || [])[0];
         self.commandMode = 'DEPLOY';
         self.syncSanitizedView();
-        var s0 = self.state.ships[self.selectedShipId];
-        if (s0) self.renderer.flyTo(s0.x, s0.z - 22, 68.0, 0.78, false, 0.0);
+        self.renderer.flyTo(150, mySide === 'RED' ? 40 : 260, 115.0, 0.86, false, 0.0);
         if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
         self.refreshAllUI();
       },
@@ -2390,7 +2401,11 @@
         var first = BB.BattleState.getSideShips(self.state, side).filter(function (s) { return !s.sunk; })[0];
         if (first) {
           self.selectedShipId = first.id;
-          self.renderer.flyTo(first.x, first.z - 22, 68.0, 0.78, true, 0.0);
+          if (self.state.phase === 'DEPLOY') {
+            self.renderer.flyTo(150, side === 'RED' ? 40 : 260, 115.0, 0.86, true, 0.0);
+          } else {
+            self.renderer.flyTo(first.x, first.z - 22, 68.0, 0.78, true, 0.0);
+          }
         }
         self.syncSanitizedView();
         self.recomputeSelectedCone();

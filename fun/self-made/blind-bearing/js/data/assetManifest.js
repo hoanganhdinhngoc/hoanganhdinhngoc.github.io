@@ -19,7 +19,6 @@
           './sounds/bgm/Squadron combat 2.ogg',
           './sounds/bgm/War & War.ogg',
           './sounds/bgm/Possessed by Disease.ogg',
-          './sounds/bgm/The Duke of Death.mp3',
           './sounds/bgm/2388096.ogg',
           './sounds/bgm/434040576.ogg',
           './sounds/bgm/582333983.ogg',

@@ -18,6 +18,8 @@
   var activeStartSoundEl = null;
   var bgmFadeTimer = null;
   var bgmFadeToken = 0;
+  var bgmRetryTimer = null;
+  var consecutiveBgmErrors = 0;
   var playlist = [];
   var trackIndex = 0;
   var menuIntroPlayed = false;
@@ -85,9 +87,18 @@
     if (unlockBound || typeof window === 'undefined') return;
     unlockBound = true;
     var retry = function () {
-      if (activeBgmEl && !bgmMuted && currentBgmMode !== 'none' && activeBgmEl.paused) {
-        activeBgmEl.volume = bgmVol;
-        activeBgmEl.play().catch(function () {});
+      if (!bgmMuted && currentBgmMode !== 'none' && playlist.length > 0) {
+        if (!activeBgmEl || activeBgmEl.error) {
+          consecutiveBgmErrors = 0;
+          if (activeBgmEl && activeBgmEl.error && playlist.length > 1) advancePlaylistTrack();
+          else startTrackAt(trackIndex);
+        } else if (activeBgmEl.ended && playlist.length > 1) {
+          consecutiveBgmErrors = 0;
+          advancePlaylistTrack();
+        } else if (activeBgmEl.paused) {
+          activeBgmEl.volume = bgmVol;
+          activeBgmEl.play().catch(function () {});
+        }
       }
       if (ctx && ctx.state === 'suspended') {
         try { ctx.resume(); } catch (e) {}
@@ -95,6 +106,11 @@
     };
     window.addEventListener('pointerdown', retry, { passive: true });
     window.addEventListener('keydown', retry, { passive: true });
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) retry();
+      });
+    }
   }
 
   function ensureCtx() {
@@ -367,9 +383,33 @@
   function stopCurrentBgmEl() {
     bgmFadeToken++;
     clearBgmFadeTimer();
-    if (activeBgmEl) {
-      try { activeBgmEl.pause(); activeBgmEl.src = ''; } catch (e) { /* ignore */ }
-      activeBgmEl = null;
+    if (bgmRetryTimer) {
+      clearTimeout(bgmRetryTimer);
+      bgmRetryTimer = null;
+    }
+    var oldEl = activeBgmEl;
+    // Detach reference BEFORE clearing .src so Chromium/Firefox/Opera spurious error events are ignored
+    activeBgmEl = null;
+    if (oldEl) {
+      try { oldEl.pause(); oldEl.src = ''; } catch (e) { /* ignore */ }
+    }
+  }
+
+  function handleBgmTrackFailure(el, reason) {
+    if (activeBgmEl !== el || bgmMuted || currentBgmMode === 'none') return;
+    if (el.__bbFailed) return;
+    el.__bbFailed = true;
+    consecutiveBgmErrors++;
+    if (consecutiveBgmErrors < playlist.length && playlist.length > 1) {
+      if (bgmRetryTimer) clearTimeout(bgmRetryTimer);
+      bgmRetryTimer = setTimeout(function () {
+        bgmRetryTimer = null;
+        if (activeBgmEl === el && !bgmMuted && currentBgmMode !== 'none') {
+          advancePlaylistTrack();
+        }
+      }, 180);
+    } else {
+      stopCurrentBgmEl();
     }
   }
 
@@ -396,16 +436,34 @@
     bindAutoplayUnlock();
     try {
       var el = new Audio(encodeURI(url));
+      el.preload = 'auto';
       var useFade = fadeInMs && fadeInMs > 30;
       el.volume = useFade ? 0 : bgmVol;
       el.loop = playlist.length === 1;
+      el.addEventListener('playing', function () {
+        if (activeBgmEl === el) consecutiveBgmErrors = 0;
+      });
       el.addEventListener('ended', function () {
+        if (activeBgmEl !== el) return;
+        consecutiveBgmErrors = 0;
         if (!bgmMuted && currentBgmMode !== 'none' && playlist.length > 1) {
           advancePlaylistTrack();
         }
       });
+      el.addEventListener('error', function () {
+        handleBgmTrackFailure(el, 'media-error');
+      });
       activeBgmEl = el;
-      el.play().catch(function () {});
+      var p = el.play();
+      if (p && p.catch) {
+        p.catch(function (err) {
+          if (activeBgmEl !== el) return;
+          var name = err && err.name;
+          // Autoplay/abort rejections should wait for user gesture rather than skipping tracks
+          if (name === 'NotAllowedError' || name === 'AbortError') return;
+          handleBgmTrackFailure(el, name || 'play-error');
+        });
+      }
       if (useFade) {
         var token = bgmFadeToken;
         var steps = Math.max(4, Math.round(fadeInMs / 35));
@@ -528,13 +586,16 @@
       var nextMode = mode || 'none';
       // Keep menu playlist uninterrupted when navigating MAIN_MENU -> FLEET_BUILDER -> DEPLOY
       if (nextMode === 'menu' && currentBgmMode === 'menu' && playlist.length > 0) {
-        if (!bgmMuted && (!activeBgmEl || activeBgmEl.paused)) {
-          startTrackAt(trackIndex);
+        if (!bgmMuted && (!activeBgmEl || activeBgmEl.error || activeBgmEl.ended || activeBgmEl.paused)) {
+          consecutiveBgmErrors = 0;
+          if (activeBgmEl && (activeBgmEl.error || activeBgmEl.ended) && playlist.length > 1) advancePlaylistTrack();
+          else startTrackAt(trackIndex);
         }
         return;
       }
-      if (nextMode === currentBgmMode && activeBgmEl && !activeBgmEl.paused && !bgmMuted) return;
+      if (nextMode === currentBgmMode && activeBgmEl && !activeBgmEl.error && !activeBgmEl.ended && !activeBgmEl.paused && !bgmMuted) return;
 
+      consecutiveBgmErrors = 0;
       currentBgmMode = nextMode;
       stopCurrentBgmEl();
       playlist = [];

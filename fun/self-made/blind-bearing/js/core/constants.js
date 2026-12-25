@@ -1,7 +1,7 @@
 (function (BB) {
   'use strict';
 
-  BB.VERSION = '0.8.0-full-audio-cinematic-softcrt';
+  BB.VERSION = '0.9.0-grandmaster-ai-audio-deploy';
   BB.MAP_SIZE = 300;          // 300x300 tactical theater (300 km x 300 km)
   BB.UNIT_METERS = 1000;      // 1,000 m (1 km) per logical unit
   BB.TURN_HOURS = 1;          // Each turn represents 1 real-time hour

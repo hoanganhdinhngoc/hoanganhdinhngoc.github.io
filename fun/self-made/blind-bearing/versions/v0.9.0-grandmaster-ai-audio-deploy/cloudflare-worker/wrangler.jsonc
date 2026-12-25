@@ -1,0 +1,25 @@
+{
+  "name": "blind-bearing-online",
+  "main": "blind-bearing-online-worker.js",
+  "compatibility_date": "2025-05-01",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BB_ROOMS",
+        "class_name": "BlindBearingRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["BlindBearingRoom"]
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "blind-bearing-ws.hoanganhdinhngoc.io.vn",
+      "custom_domain": true
+    }
+  ]
+}

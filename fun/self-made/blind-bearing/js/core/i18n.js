@@ -271,9 +271,9 @@
       diff_ELITE: 'ELITE (GRANDMASTER)',
       diff_desc_EASY: 'Basic patrol posture & visual-range engagement. Ideal for learning naval instruments.',
       diff_desc_NORMAL: 'Coordinated radar sweeps, CAP patrols & balanced fleet maneuvers under strict Fog of War.',
-      diff_desc_HARD: 'Probes ESM bearing lines, maneuvers past island radar shadows & protects high-value hulls.',
-      diff_desc_VERY_HARD: 'Aggressive fleet concentration, fresh-LKP strike probes & surgical focus fire on key warships.',
-      diff_desc_ELITE: 'Zero-maphack Bayesian EMCON discipline, bait-and-ambush strikes & ruthless carrier assassination.',
+      diff_desc_HARD: 'Adaptive fleet drafts, satellite recon, true bearing tracking, reactive hit evasion & ASW sub-hunting.',
+      diff_desc_VERY_HARD: 'Bayesian belief-grid search, EMCON stealth, focus fire, fog concealment & multi-step juke maneuvering.',
+      diff_desc_ELITE: 'Grandmaster zero-maphack AI: doctrinal fleet, TMA triangulation, Aegis saturation & hunter-killer sonar grids.',
       about_title: 'ABOUT',
       about_body_html: '<div class="about-grid">' +
         '<p><b>BLIND BEARING</b> is a hardcore turn-based 3D ASCII naval deduction wargame built over a real WebGL ASCII shader pipeline and high-precision bicubic island bathymetry.</p>' +
@@ -783,9 +783,9 @@
       diff_ELITE: 'TINH ANH (ĐẠI KIỆN TƯỚNG)',
       diff_desc_EASY: 'Tuần tra cơ bản & chỉ bắn mục tiêu thấy rõ bằng mắt. Thích hợp làm quen.',
       diff_desc_NORMAL: 'Quét radar định hướng, triển khai CAP & phối hợp đội hình chuẩn sương mù chiến tranh.',
-      diff_desc_HARD: 'Lần theo phương vị ESM, vòng qua bóng khuất radar sau đảo & bọc lót tàu chủ lực.',
-      diff_desc_VERY_HARD: 'Tập trung hỏa lực phẫu thuật vào LKP mới nhất & ưu tiên kết liễu tàu chiến quan trọng.',
-      diff_desc_ELITE: 'Giữ im lặng vô tuyến EMCON kỷ luật, nhử mồi trinh sát & truy sát tàu sân bay đối phương.',
+      diff_desc_HARD: 'Tự chọn đội hình theo bản đồ, quét vệ tinh, lần phương vị chuẩn, cơ động né đòn & săn tàu ngầm ASW.',
+      diff_desc_VERY_HARD: 'Lưới xác suất Bayes, ẩn mình EMCON, tập trung hỏa lực kết liễu, nấp mây mù & cơ động đa bước.',
+      diff_desc_ELITE: 'Đại kiện tướng không gian lận: đội hình tối ưu, tam giác hóa TMA, bão hòa Aegis & lưới sonar săn ngầm.',
       about_title: 'GIỚI THIỆU',
       about_body_html: '<div class="about-grid">' +
         '<p><b>BLIND BEARING</b> là tựa game chiến thuật hải chiến 3D ASCII theo lượt nặng về suy luận tọa độ, chạy trên shader WebGL ASCII thời gian thực kết hợp địa hình đảo đa thức siêu mịn.</p>' +
@@ -1295,9 +1295,9 @@
       diff_ELITE: '精英 (大师级 AI)',
       diff_desc_EASY: '基础巡逻姿态，仅对目视可见目标开火，适合熟悉舰队操作。',
       diff_desc_NORMAL: '使用定向雷达扫描、舰载CAP巡逻并在战争迷雾下均衡机动。',
-      diff_desc_HARD: '追踪电子支援方位线、绕避岛屿雷达盲区并保护核心主力舰。',
-      diff_desc_VERY_HARD: '协同集中火力、主动试探最新已知位置并精准击沉高价值舰艇。',
-      diff_desc_ELITE: '严格执行零作弊贝叶斯静默战术，诱敌侦察与跨海猎杀航母。',
+      diff_desc_HARD: '按海域自动编队、卫星侦察、精准方位追踪、受击规避与反潜猎杀。',
+      diff_desc_VERY_HARD: '贝叶斯概率网格搜索、静默隐蔽、集中斩杀、迷雾藏身与多步机动规避。',
+      diff_desc_ELITE: '零作弊大师级AI：教范最优编队、TMA三角定位、神盾饱和打击与声呐猎潜网。',
       about_title: '关于',
       about_body_html: '<div class="about-grid">' +
         '<p><b>BLIND BEARING</b> 是一款硬核回合制 3D ASCII 海战推理策略游戏，采用实时 WebGL ASCII 着色管线与双三次高精度平滑岛屿地形打造。</p>' +
