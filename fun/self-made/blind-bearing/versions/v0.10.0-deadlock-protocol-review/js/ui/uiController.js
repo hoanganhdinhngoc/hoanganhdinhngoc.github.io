@@ -787,8 +787,8 @@
           BB.Audio.playAirStrike();
           this.renderer.spawnAirMissionAnim(Object.assign({}, fRes.trajectoryMeta, { side: ship.side, onImpact: onImpact }));
         } else {
-          if (wDef.tier === BB.WEAPON_TIERS.MAP_WIDE) BB.Audio.playMissileLaunch();
-          else if (wDef.silent) BB.Audio.playTorpedo();
+          if (wDef && (wDef.tier === BB.WEAPON_TIERS.MAP_WIDE || wDef.projectileKind === 'ROCKET')) BB.Audio.playMissileLaunch();
+          else if (wDef && wDef.silent) BB.Audio.playTorpedo();
           else BB.Audio.playCannon(wId, ship.classId, fRes.trajectoryMeta.salvoCount);
           this.renderer.spawnProjectileAnim(Object.assign({}, fRes.trajectoryMeta, { onImpact: onImpact }));
         }
@@ -812,7 +812,7 @@
           if (BB.Audio.stopShipMoveLoop) BB.Audio.stopShipMoveLoop(ship.id);
           BB.Audio.playSink();
         } else {
-          BB.Audio.playExplosion(true);
+          BB.Audio.playMineBlast();
         }
         if (this.renderer && this.renderer.spawnImpactBurst) {
           this.renderer.spawnImpactBurst(mRes.mineHit.x, mRes.mineHit.z, mRes.mineHit.sunk ? 'SINK' : 'HIT');
@@ -2833,7 +2833,7 @@
         this.renderer.startShipMoveAnim(ev.shipId, ev.path, ev.classId);
       } else if (ev.type === 'MINE_HIT_OBSERVED') {
         if (ev.sunk) BB.Audio.playSink();
-        else BB.Audio.playExplosion(true);
+        else BB.Audio.playMineBlast();
         if (this.renderer.spawnImpactBurst) this.renderer.spawnImpactBurst(ev.x, ev.z, ev.sunk ? 'SINK' : 'HIT');
         this.state.fxEvents.push({ kind: 'MINE_BLAST', x1: ev.x, z1: ev.z, x2: ev.x, z2: ev.z, bornAt: Date.now() });
       } else if (ev.type === 'PROJECTILE_OBSERVED') {
@@ -2873,7 +2873,7 @@
             onImpact: ev.kind === 'AIR_STRIKE' ? onEnemyImpact : null
           });
         } else {
-          if (wDef && wDef.tier === BB.WEAPON_TIERS.MAP_WIDE) BB.Audio.playMissileLaunch();
+          if (wDef && (wDef.tier === BB.WEAPON_TIERS.MAP_WIDE || wDef.projectileKind === 'ROCKET')) BB.Audio.playMissileLaunch();
           else if (wDef && wDef.silent) BB.Audio.playTorpedo();
           else BB.Audio.playCannon(ev.weaponId, ev.attackerClassId || (self.state.ships[ev.attackerId] && self.state.ships[ev.attackerId].classId), ev.salvoCount);
           this.renderer.spawnProjectileAnim({

@@ -79,17 +79,29 @@
           './sounds/effect sounds/ship moving (pick random timeframe) 2.mp3'
         ],
         submarineMoving: './sounds/effect sounds/submarine moving.mp3',
+        missile: [
+          './sounds/effect sounds/missile launch 1.mp3',
+          './sounds/effect sounds/missile launch 2.mp3'
+        ],
+        waterSplash: [
+          './sounds/effect sounds/water splash 1.mp3',
+          './sounds/effect sounds/water splash 2.mp3',
+          './sounds/effect sounds/water splash 3.mp3'
+        ],
+        mine: './sounds/effect sounds/mine deploy.mp3',
+        mineBlast: './sounds/effect sounds/sea mine explosion.mp3',
+        aegis: [
+          './sounds/effect sounds/aegis intercept 1.mp3',
+          './sounds/effect sounds/aegis intercept 2.mp3'
+        ],
+        radar: './sounds/effect sounds/radar confirm.mp3',
+        satellite: './sounds/effect sounds/satellite scan.mp3',
+        click: './sounds/effect sounds/ui click.mp3',
+        select: './sounds/effect sounds/ui select.mp3',
         cannon: null,
-        missile: null,
-        mine: null,
-        mineBlast: null,
-        aegis: null,
-        radar: null,
-        satellite: null,
         explosion: null,
         sink: null,
-        engine: null,
-        click: null
+        engine: null
       }
     },
     models: {

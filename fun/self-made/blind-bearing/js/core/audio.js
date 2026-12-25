@@ -729,11 +729,12 @@
     },
 
     playClick: function () {
-      if (playManifestSfx('click')) return;
+      if (playManifestSfx('click', 0.45)) return;
       tone(680, 520, 0.04, 'square', 0.03);
     },
 
     playSelect: function () {
+      if (playManifestSfx('select', 0.52)) return;
       tone(520, 780, 0.06, 'triangle', 0.05);
       tone(980, 1180, 0.05, 'sine', 0.04, 0.04);
     },
@@ -741,6 +742,7 @@
     // Short confirm chime when sweep finishes (do NOT play the long radar loop file here)
     playRadarSweep: function (enabled) {
       if (enabled !== false) {
+        if (playManifestSfx('radar', 0.72)) return;
         tone(880, 1420, 0.14, 'sine', 0.06);
         tone(1160, 1740, 0.16, 'triangle', 0.04, 0.08);
       } else {
@@ -755,7 +757,7 @@
     },
 
     playSatelliteScan: function () {
-      if (playManifestSfx('satellite')) return;
+      if (playManifestSfx('satellite', 0.80)) return;
       tone(440, 880, 0.18, 'sine', 0.05);
       tone(880, 1760, 0.22, 'triangle', 0.045, 0.10);
     },
@@ -797,7 +799,7 @@
     },
 
     playMissileLaunch: function () {
-      if (playManifestSfx('missile')) return;
+      if (playManifestSfx('missile', 0.88)) return;
       tone(220, 680, 0.32, 'sawtooth', 0.075);
       tone(140, 520, 0.28, 'triangle', 0.06, 0.05);
     },
@@ -809,11 +811,12 @@
     },
 
     playMineDeploy: function () {
-      if (playManifestSfx('mine')) return;
+      if (playManifestSfx('mine', 0.78)) return;
       tone(310, 130, 0.18, 'sine', 0.055);
     },
 
     playMineBlast: function () {
+      if (playManifestSfx('mineBlast', 0.94)) return;
       if (playManifestSfx('hitSurvive', 0.92)) return;
       tone(160, 32, 0.45, 'sawtooth', 0.11);
       tone(90, 24, 0.52, 'square', 0.09, 0.04);
@@ -826,15 +829,17 @@
     },
 
     playAegisIntercept: function () {
-      if (playManifestSfx('aegis')) return;
+      if (playManifestSfx('aegis', 0.84)) return;
       tone(980, 1650, 0.10, 'square', 0.055);
       tone(620, 220, 0.18, 'sawtooth', 0.065, 0.09);
     },
 
-    // hitShip=true -> Ship hit explosion (survive) 1..4; hitShip=false -> water splash synth only
+    // hitShip=true -> Ship hit explosion (survive) 1..4; hitShip=false -> water splash MP3s 1..3
     playExplosion: function (hitShip) {
       if (hitShip) {
         if (playManifestSfx('hitSurvive', 0.90)) return;
+      } else {
+        if (playManifestSfx('waterSplash', 0.86)) return;
       }
       tone(hitShip ? 120 : 180, 30, hitShip ? 0.45 : 0.26, 'sawtooth', hitShip ? 0.10 : 0.07);
       tone(82, 24, hitShip ? 0.50 : 0.28, 'square', 0.075, 0.04);
