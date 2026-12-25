@@ -61,7 +61,7 @@
     }
 
     if (mode === 'menu' && isInitialMenu) {
-      // Strictly keep index 0 ("Iron Radar.wav") first when the game opens, shuffle the rest!
+      // Strictly keep index 0 ("Iron Radar.mp3") first when the game opens, shuffle the rest!
       var first = raw[0];
       var rest = shuffleArray(raw.slice(1));
       return [first].concat(rest);

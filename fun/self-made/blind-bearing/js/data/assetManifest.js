@@ -8,12 +8,12 @@
     audio: {
       bgm: {
         menu: [
-          './sounds/bgm/menu bgm/Iron Radar.wav',
+          './sounds/bgm/menu bgm/Iron Radar.mp3',
           './sounds/bgm/menu bgm/333098171.ogg',
-          './sounds/bgm/menu bgm/Abyssal Depth.wav',
-          './sounds/bgm/menu bgm/Depth Pressure.wav',
-          './sounds/bgm/menu bgm/Iron Depths.wav',
-          "./sounds/bgm/menu bgm/Leviathan's Ruin.wav"
+          './sounds/bgm/menu bgm/Abyssal Depth.mp3',
+          './sounds/bgm/menu bgm/Depth Pressure.mp3',
+          './sounds/bgm/menu bgm/Iron Depths.mp3',
+          "./sounds/bgm/menu bgm/Leviathan's Ruin.mp3"
         ],
         battle: [
           './sounds/bgm/Squadron combat 2.ogg',
