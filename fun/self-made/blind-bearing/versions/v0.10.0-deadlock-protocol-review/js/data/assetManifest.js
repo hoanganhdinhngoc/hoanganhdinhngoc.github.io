@@ -26,16 +26,13 @@
           './sounds/bgm/999844789.ogg'
         ],
         victory_UFN: [
-          './sounds/space/Iron Victory (UFN Victory).wav'
+          './sounds/space/Iron Victory (UFN Victory).mp3'
         ],
         victory_CRN: [
-          './sounds/space/Jade Victory (CRN Victory).wav'
+          './sounds/space/Jade Victory (CRN Victory).mp3'
         ],
         deadlock: [
-          './sounds/space/Deadlock Protocol.wav',
-          './sounds/bgm/DEADLOCK PROTOCOL.mp3',
-          './sounds/bgm/DEADLOCK PROTOCOL.ogg',
-          './sounds/bgm/DEADLOCK PROTOCOL.wav'
+          './sounds/space/Deadlock Protocol.mp3'
         ],
         deadlockFallback: './sounds/bgm/War & War.ogg'
       },
