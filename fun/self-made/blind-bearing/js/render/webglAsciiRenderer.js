@@ -335,7 +335,7 @@
     '    } else if (!isSpriteFx && bank <= 0.83) {',
     '      if (isLkp) tint = vec3(0.58, 0.68, 0.78);',
     '      else if (entFlag > 0.68 && entFlag < 0.84) tint = mix(tint, vec3(0.98, 0.48, 0.46), 0.68);',
-    '      else if (entFlag > 0.26 && entFlag < 0.42) tint = mix(tint, vec3(0.98, 0.52, 0.30), 0.48);',
+    '      else if (entFlag > 0.26 && entFlag < 0.42) tint = mix(tint, vec3(0.68, 0.34, 0.22), 0.34);',
     '      else if (entFlag > 0.86) { float sp = 0.90 + 0.10 * sin(uTime * 5.0); tint = mix(tint, vec3(0.54, 1.00, 0.90), 0.56) * sp; }',
     '    }',
     '    color = tint * outLum;',
@@ -508,6 +508,177 @@
     '    col = vec3(g);',
     '  }',
     '  gl_FragColor = vec4(col, vColor.a * uAlphaMul);',
+    '}'
+  ].join('\n');
+
+  var VS_FX_PLUME = [
+    'attribute vec3 aPos;',
+    'attribute vec2 aUV;',
+    'attribute vec4 aMeta;',
+    'uniform mat4 uView;',
+    'uniform mat4 uProj;',
+    'uniform float uDepthNear;',
+    'uniform float uDepthSpan;',
+    'varying vec2 vUV;',
+    'varying vec4 vMeta;',
+    'varying float vViewDepth;',
+    'void main() {',
+    '  vec4 viewPos = uView * vec4(aPos, 1.0);',
+    '  gl_Position = uProj * viewPos;',
+    '  vViewDepth = (-viewPos.z - uDepthNear) / uDepthSpan;',
+    '  vUV = aUV;',
+    '  vMeta = aMeta;',
+    '}'
+  ].join('\n');
+
+  var FS_FX_PLUME = [
+    'precision mediump float;',
+    'uniform sampler2D uNorm;',
+    'uniform sampler2D uAtlas;',
+    'uniform vec2 uResolution;',
+    'uniform float uTime;',
+    'uniform float uDepthSoft;',
+    'uniform float uAccentMode;',
+    'uniform float uDpr;',
+    'varying vec2 vUV;',
+    'varying vec4 vMeta;',
+    'varying float vViewDepth;',
+    '',
+    'float hash21(vec2 p) {',
+    '  p = fract(p * vec2(123.34, 456.21));',
+    '  p += dot(p, p + 45.32);',
+    '  return fract(p.x * p.y);',
+    '}',
+    '',
+    'float vnoise(vec2 p) {',
+    '  vec2 i = floor(p);',
+    '  vec2 f = fract(p);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  float a = hash21(i);',
+    '  float b = hash21(i + vec2(1.0, 0.0));',
+    '  float c = hash21(i + vec2(0.0, 1.0));',
+    '  float d = hash21(i + vec2(1.0, 1.0));',
+    '  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);',
+    '}',
+    '',
+    'float fbm(vec2 p) {',
+    '  float v = 0.0;',
+    '  float a = 0.5;',
+    '  mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);',
+    '  for (int i = 0; i < 4; i++) {',
+    '    v += a * vnoise(p);',
+    '    p = rot * p * 2.03 + vec2(17.1, 31.7);',
+    '    a *= 0.5;',
+    '  }',
+    '  return v;',
+    '}',
+    '',
+    'float microAsciiGrain(float val, bool isFire) {',
+    '  vec2 microCell = vec2(3.2, 4.6) * max(1.0, uDpr);',
+    '  vec2 mLocal = fract(gl_FragCoord.xy / microCell);',
+    '  float mRow = isFire ? 3.0 : 0.0;',
+    '  float mCol = floor(clamp(val, 0.0, 0.99) * 16.0);',
+    '  vec2 mUv = vec2((mCol + clamp(mLocal.x, 0.08, 0.92)) / 16.0, (mRow + (1.0 - clamp(mLocal.y, 0.08, 0.92))) / 4.0);',
+    '  float mg = texture2D(uAtlas, mUv).r;',
+    '  return mix(1.0, 0.56 + 0.56 * mg, 0.44);',
+    '}',
+    '',
+    'void main() {',
+    '  vec2 scUv = clamp(gl_FragCoord.xy / max(uResolution, vec2(1.0)), 0.001, 0.999);',
+    '  float sceneDepth = texture2D(uNorm, scUv).a;',
+    '  float depthFade = 1.0;',
+    '  if (sceneDepth < 0.996) {',
+    '    depthFade = smoothstep(-uDepthSoft * 0.45, uDepthSoft * 1.25, sceneDepth - vViewDepth);',
+    '    if (depthFade <= 0.01) discard;',
+    '  }',
+    '',
+    '  float fxType = vMeta.x;',
+    '  float seed = vMeta.y;',
+    '  float life = vMeta.z;',
+    '  float heat = vMeta.w;',
+    '  vec3 col = vec3(0.0);',
+    '  float alpha = 0.0;',
+    '',
+  '  if (fxType < 0.5) {',
+    '    // Mode 0: Domain-warped turbulent multi-tongue naval fuel fire + soot tips + embers',
+    '    vec2 p = vec2((vUV.x - 0.5) * 2.25, vUV.y);',
+    '    float sway = sin(uTime * 3.1 + p.y * 6.0 + seed * 6.283) * 0.16 * p.y;',
+    '    float w1 = fbm(vec2(p.x * 2.8 + seed * 3.7, p.y * 2.4 - uTime * 2.9 + seed * 2.1)) - 0.5;',
+    '    float w2 = fbm(vec2(p.x * 5.2 - seed * 4.3, p.y * 4.4 - uTime * 4.2)) - 0.5;',
+    '    vec2 wp = vec2(p.x + sway + (w1 * 0.58 + w2 * 0.30) * (0.30 + 0.95 * p.y), p.y + w1 * 0.14);',
+    '    float n1 = fbm(vec2(wp.x * 3.2 + seed * 7.1, wp.y * 2.8 - uTime * 3.4 + seed * 3.3));',
+    '    float n2 = fbm(vec2(wp.x * 6.8 - seed * 5.2, wp.y * 6.2 - uTime * 5.3));',
+    '    float turb = n1 * 0.56 + n2 * 0.44;',
+    '    // Rounded irregular fuel-fire base tapering organically into licking tongues',
+    '    float widthAtY = mix(0.86, 0.24, pow(clamp(wp.y, 0.0, 1.0), 0.72));',
+    '    float xDist = abs(wp.x) / max(0.10, widthAtY);',
+    '    float baseCut = smoothstep(0.0, 0.16, p.y);',
+    '    float topCut = smoothstep(1.04, 0.14, p.y);',
+    '    float shape = (1.0 - smoothstep(0.05, 1.0, xDist)) * baseCut * topCut;',
+    '    float erosion = smoothstep(0.24, 0.96, p.y) * (1.0 - n2) * 0.92;',
+    '    float flameVal = shape * 1.05 + (turb - 0.49) * 1.48 * (0.24 + 0.88 * p.y) * baseCut - erosion;',
+    '    float flameAlpha = smoothstep(0.16, 0.34, flameVal) * smoothstep(1.0, 0.74, p.y);',
+    '    float t = clamp((flameVal - 0.14) * 1.35 * (1.0 - 0.50 * p.y), 0.0, 1.0);',
+    '    vec3 sootEdge = vec3(0.10, 0.09, 0.10);',
+    '    vec3 rust = vec3(0.36, 0.11, 0.03);',
+    '    vec3 amber = vec3(0.70, 0.28, 0.07);',
+    '    vec3 ochre = vec3(0.86, 0.56, 0.22);',
+    '    vec3 fireCol = (t < 0.38) ? mix(rust, amber, t / 0.38) : mix(amber, ochre, clamp((t - 0.38) / 0.62, 0.0, 1.0));',
+    '    vec2 coreP = vec2(wp.x * 2.5, (p.y - 0.18) * 4.2);',
+    '    float core = exp(-dot(coreP, coreP)) * heat * smoothstep(0.12, 0.35, flameVal);',
+    '    fireCol = mix(fireCol, ochre, clamp(core * 0.52, 0.0, 0.52));',
+    '    // Dark soot blend on licking upper tips transitioning into oil smoke',
+    '    float sootMix = smoothstep(0.42, 0.95, p.y) * smoothstep(0.55, 0.16, flameVal);',
+    '    fireCol = mix(fireCol, sootEdge, clamp(sootMix * 0.82, 0.0, 0.82));',
+    '    // Crisp rising ember sparks',
+    '    vec2 eGrid = vec2(p.x * 8.5 + sin(uTime * 1.9 + seed) * 0.45, p.y * 7.5 - uTime * 2.5 + seed * 11.0);',
+    '    vec2 eCell = floor(eGrid);',
+    '    vec2 eF = fract(eGrid) - 0.5;',
+    '    float eRnd = hash21(eCell + floor(seed * 23.0));',
+    '    vec2 eOff = vec2(hash21(eCell + 3.1) - 0.5, hash21(eCell + 7.7) - 0.5) * 0.48;',
+    '    float emberAlpha = step(0.89, eRnd) * smoothstep(0.20, 0.04, length(eF - eOff)) * smoothstep(0.22, 0.50, p.y) * smoothstep(1.0, 0.58, p.y) * 0.82 * life;',
+    '    float grain = microAsciiGrain(clamp(0.28 + t * 0.65, 0.0, 0.99), true);',
+    '    col = mix(fireCol * grain, vec3(0.90, 0.54, 0.20), clamp(emberAlpha, 0.0, 0.88));',
+    '    alpha = clamp(flameAlpha * 0.82 * life + emberAlpha, 0.0, 0.88) * depthFade;',
+    '  } else if (fxType < 1.5) {',
+    '    // Mode 1: High-resolution volumetric billowing diesel/oil smoke',
+    '    vec2 sp = (vUV - 0.5) * 2.0;',
+    '    float r = length(sp);',
+    '    vec2 warp = vec2(fbm(sp * 1.8 + vec2(seed * 5.3, uTime * 0.12)), fbm(sp * 1.8 + vec2(9.2 - seed * 3.7, -uTime * 0.10))) - 0.5;',
+    '    float n = fbm(sp * 2.35 + warp * 0.95 + vec2(seed * 4.1, -uTime * 0.16));',
+    '    float nTop = fbm((sp + vec2(-0.10, 0.18)) * 2.35 + warp * 0.95 + vec2(seed * 4.1, -uTime * 0.16));',
+    '    float edgeMask = smoothstep(1.02, 0.22, r + (0.48 - n) * 0.62);',
+    '    float shade = clamp(0.45 + (n - nTop) * 1.65 + sp.y * 0.26, 0.0, 1.0);',
+    '    vec3 soot = vec3(0.08, 0.09, 0.11);',
+    '    vec3 ash = vec3(0.24, 0.27, 0.31);',
+    '    vec3 rim = vec3(0.46, 0.50, 0.54);',
+    '    vec3 smokeCol = (shade < 0.5) ? mix(soot, ash, shade * 2.0) : mix(ash, rim, (shade - 0.5) * 2.0);',
+    '    smokeCol += vec3(0.40, 0.16, 0.05) * heat * smoothstep(0.68, 0.05, vUV.y) * (0.35 + 0.65 * n);',
+    '    float fadeIn = smoothstep(0.0, 0.14, life);',
+    '    float fadeOut = smoothstep(1.0, 0.38, life);',
+    '    float grain = microAsciiGrain(clamp(0.18 + n * 0.52, 0.0, 0.99), false);',
+    '    col = smokeCol * grain;',
+    '    alpha = edgeMask * fadeIn * fadeOut * 0.68 * depthFade;',
+    '  } else {',
+    '    // Mode 2: High-resolution foamy sea-spray splash',
+    '    vec2 sp = vec2((vUV.x - 0.5) * 2.0, vUV.y);',
+    '    float wY = mix(0.85, 0.32, pow(clamp(sp.y, 0.0, 1.0), 0.65));',
+    '    float xD = abs(sp.x) / max(0.10, wY);',
+    '    float nS = fbm(vec2(sp.x * 3.4 + seed * 4.7, sp.y * 2.8 - uTime * 2.2));',
+    '    float mask = (1.0 - xD * xD) * smoothstep(0.0, 0.12, sp.y) * smoothstep(1.0, 0.16, sp.y);',
+    '    float spray = smoothstep(0.06, 0.42, mask + (nS - 0.44) * 0.65);',
+    '    float fadeEnv = smoothstep(0.0, 0.10, life) * smoothstep(1.0, 0.30, life);',
+    '    vec3 foamCol = mix(vec3(0.42, 0.66, 0.76), vec3(0.84, 0.90, 0.94), clamp(nS * 0.8 + sp.y * 0.35, 0.0, 1.0));',
+    '    col = foamCol * microAsciiGrain(clamp(0.28 + nS * 0.55, 0.0, 0.99), false);',
+    '    alpha = clamp(spray * fadeEnv * 0.74, 0.0, 0.82) * depthFade;',
+    '  }',
+    '',
+    '  if (alpha <= 0.008) discard;',
+    '  if (uAccentMode < 0.5) {',
+    '    float g = dot(col, vec3(0.299, 0.587, 0.114));',
+    '    col = vec3(g);',
+    '  }',
+    '  gl_FragColor = vec4(col, alpha);',
     '}'
   ].join('\n');
 
@@ -813,6 +984,7 @@
     this.asciiProg = createProgram(gl, VS_QUAD, FS_ASCII);
     this.lineProg = createProgram(gl, VS_LINE, FS_LINE);
     this.deckMarkProg = createProgram(gl, VS_DECK_MARK, FS_DECK_MARK);
+    this.fxPlumeProg = createProgram(gl, VS_FX_PLUME, FS_FX_PLUME);
     this.oceanProg = createProgram(gl, VS_OCEAN, FS_OCEAN);
     this.surfProg = createProgram(gl, VS_SURF, FS_SURF);
     this.deadlockWallProg = createProgram(gl, VS_DEADLOCK_WALL, FS_DEADLOCK_WALL);
@@ -831,6 +1003,9 @@
     this.asciiLoc = getProgramLocations(gl, this.asciiProg, ['uLit', 'uNorm', 'uAtlas', 'uResolution', 'uCellSize', 'uAccentMode', 'uTime', 'uCrtMode'], ['aQuad']);
     this.lineLoc = getProgramLocations(gl, this.lineProg, ['uMVP', 'uFowTex', 'uMapSize', 'uUseFowLine'], ['aPos', 'aColor']);
     this.deckMarkLoc = this.deckMarkProg ? getProgramLocations(gl, this.deckMarkProg, ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan', 'uNorm', 'uResolution', 'uDepthTol', 'uAlphaMul', 'uAccentMode'], ['aPos', 'aColor']) : null;
+    this.fxPlumeLoc = this.fxPlumeProg ? getProgramLocations(gl, this.fxPlumeProg, ['uView', 'uProj', 'uDepthNear', 'uDepthSpan', 'uNorm', 'uAtlas', 'uResolution', 'uTime', 'uDepthSoft', 'uAccentMode', 'uDpr'], ['aPos', 'aUV', 'aMeta']) : null;
+    this.fxPlumeBuf = gl.createBuffer();
+    this.fxPlumeQuads = [];
     this.oceanLoc = getProgramLocations(gl, this.oceanProg, ['uMVP', 'uFowTex', 'uMapSize', 'uTime', 'uAccentMode'], ['aPos']);
     this.surfLoc = getProgramLocations(gl, this.surfProg, ['uMVP', 'uFowTex', 'uMapSize', 'uTime'], ['aPos', 'aNormal', 'aPhase', 'aEdge', 'aWidth', 'aIntensity']);
     this.deadlockWallLoc = getProgramLocations(gl, this.deadlockWallProg, ['uMVP', 'uWallColor', 'uTime', 'uPulse'], ['aPos', 'aWallUV']);
@@ -1600,6 +1775,7 @@
     var subY = BB.SUBSURFACE_Y !== undefined ? BB.SUBSURFACE_Y : -0.82;
     var self = this;
     this.visibleCarrierDeckDraws = [];
+    this.fxPlumeQuads = [];
 
     // Collect friendly ship coordinates for cloud anti-occlusion uniform
     this.allyCount = 0;
@@ -1796,9 +1972,14 @@
 
       if (loc.u.uWaterClipMode) gl.uniform1f(loc.u.uWaterClipMode, 0.0);
 
-      // Realistic 2D Camera-Facing Billboard ASCII Fire & Rising Drifting Smoke on damaged ship compartments!
+      // High-resolution procedural billowing fire & diesel smoke anchored to each damaged compartment's deck!
       var cosS = Math.cos(syaw), sinS = Math.sin(syaw);
-      var hullH = (parts.bounds && parts.bounds.max) ? (parts.bounds.max[1] * 0.45) : 0.95;
+      var deckLocalY = (parts.shipMeta && parts.shipMeta.deckSurfaceY !== undefined)
+        ? parts.shipMeta.deckSurfaceY
+        : ((parts.bounds && parts.bounds.max) ? Math.min(1.15, parts.bounds.max[1] * 0.30) : 0.72);
+      var hullBeam = (parts.bounds && parts.bounds.max && parts.bounds.min)
+        ? Math.max(1.2, (parts.bounds.max[2] - parts.bounds.min[2]) * shipRenderScale)
+        : (2.2 * dynScale);
       for (var sk = 0; sk < s.sections.length; sk++) {
         var sec = s.sections[sk];
         if (!sec || sec.hp >= sec.maxHp * 0.65 || s.submerged) continue;
@@ -1806,29 +1987,48 @@
         var lx = ((parts.secCenters && parts.secCenters[sk] !== undefined) ? parts.secCenters[sk] : 0) * shipRenderScale;
         var bx = sx + cosS * lx;
         var bz = sz + sinS * lx;
-        var baseY = baseDepth + bob + hullH * dynScale;
-        var fxScale = (isCrit ? 1.05 : 0.75) * Math.max(0.95, Math.min(1.75, dynScale));
+        var baseY = baseDepth + bob + deckLocalY * shipRenderScale;
+        var fxScale = (isCrit ? 1.15 : 0.82) * Math.max(0.70, Math.min(2.15, hullBeam * 0.42));
 
-        // 2-3 flickering 2D flame tongues facing the viewer
-        var fCount = isCrit ? 3 : 2;
-        for (var fi2 = 0; fi2 < fCount; fi2++) {
-          var flk = 0.82 + 0.32 * Math.sin(timeSec * (11.5 + fi2 * 3.1) + sk * 2.4 + fi2);
-          var fOffX = Math.sin(fi2 * 2.3 + sk) * fxScale * 0.32;
-          var fOffZ = Math.cos(fi2 * 1.9 + sk) * fxScale * 0.22;
-          var fMat = mat4Billboard(bx + fOffX, baseY, bz + fOffZ, fxScale * (0.72 + fi2 * 0.12), fxScale * flk * 1.15, viewMat);
-          this.drawMesh(gl, loc, this.sharedMeshes.fireSprite, fMat, viewMat, projMat, depthNear, depthSpan, shipObjId, 0.88, 0.50);
+        // Primary restrained naval fire tongue (plus secondary tongue when compartment destroyed)
+        var fxJitX = Math.sin(sk * 3.7 + shipObjId * 11.0) * fxScale * 0.16;
+        var fxJitZ = Math.cos(sk * 2.9 + shipObjId * 13.0) * fxScale * 0.12;
+        this.fxPlumeQuads.push({
+          x: bx + fxJitX, y: baseY, z: bz + fxJitZ,
+          w: fxScale * 1.24, h: fxScale * 1.04,
+          fxType: 0.0, seed: 1.37 + sk * 3.13 + shipObjId * 19.0,
+          life: isCrit ? 0.94 : 0.72, heat: isCrit ? 1.0 : 0.75,
+          anchorBottom: true
+        });
+        if (isCrit) {
+          this.fxPlumeQuads.push({
+            x: bx + cosS * fxScale * 0.34 - sinS * fxScale * 0.16,
+            y: baseY,
+            z: bz + sinS * fxScale * 0.34 + cosS * fxScale * 0.16,
+            w: fxScale * 0.96, h: fxScale * 0.86,
+            fxType: 0.0, seed: 5.91 + sk * 2.41 + shipObjId * 13.0,
+            life: 0.86, heat: 0.88,
+            anchorBottom: true
+          });
         }
 
-        // 5 rising, expanding, wind-drifting 2D ASCII smoke puffs
-        var puffCount = isCrit ? 5 : 3;
+        // Volumetric billowing oil smoke column drifting downwind
+        var puffCount = isCrit ? 10 : 7;
         for (var spIdx = 0; spIdx < puffCount; spIdx++) {
-          var phase = (timeSec * 0.42 + spIdx / puffCount + sk * 0.19) % 1.0;
-          var rise = phase * (isCrit ? 4.6 : 3.2) * Math.max(0.95, Math.min(1.75, dynScale));
-          var windX = phase * 2.1 * dynScale + Math.sin(timeSec * 1.2 + spIdx * 2.0) * 0.22;
-          var windZ = phase * 1.0 * dynScale;
-          var puffSz = fxScale * (0.58 + phase * 1.45);
-          var smMat = mat4Billboard(bx + windX, baseY + rise + 0.12 * fxScale, bz + windZ, puffSz * 1.18, puffSz * 0.92, viewMat);
-          this.drawMesh(gl, loc, this.sharedMeshes.smokeSprite, smMat, viewMat, projMat, depthNear, depthSpan, shipObjId, 0.79, 0.50);
+          var phase = (timeSec * 0.26 + spIdx / puffCount + sk * 0.17) % 1.0;
+          var rise = Math.pow(phase, 0.86) * (isCrit ? 5.6 : 4.0) * Math.max(0.90, Math.min(2.10, fxScale * 1.08));
+          var sway = Math.sin(timeSec * 0.95 + spIdx * 1.7 + sk * 2.2) * (0.20 + phase * 0.42);
+          var windX = phase * (isCrit ? 3.8 : 2.9) * Math.max(0.85, fxScale * 0.85) + sway;
+          var windZ = phase * (isCrit ? 1.8 : 1.3) * Math.max(0.85, fxScale * 0.85);
+          var puffW = fxScale * (0.88 + Math.pow(phase, 0.72) * 2.25);
+          var puffHeat = Math.max(0.0, 1.0 - phase * 2.3) * (isCrit ? 0.92 : 0.65);
+          this.fxPlumeQuads.push({
+            x: bx + windX, y: baseY + rise + fxScale * 0.46, z: bz + windZ,
+            w: puffW * 1.14, h: puffW * 0.94,
+            fxType: 1.0, seed: 2.13 + spIdx * 4.37 + sk * 1.89 + shipObjId * 11.0,
+            life: phase, heat: puffHeat,
+            anchorBottom: false
+          });
         }
       }
     }
@@ -2110,30 +2310,63 @@
       }
     }
 
-    // 7b. 2D Camera-Facing Billboard ASCII Impact Fireballs, Rising Smoke & Water Splashes
+    // 7b. High-Resolution Procedural Impact Fireballs, Explosion Smoke & Foamy Sea Splashes
     for (var ib = 0; ib < this.impactBursts.length; ib++) {
       var bst = this.impactBursts[ib];
       var bAge = BB.clamp((nowMs - bst.startTime) / bst.durationMs, 0, 1);
       if (BB.dist(cam.targetX, cam.targetZ, bst.x, bst.z) > cullRadius + 24) continue;
       var isSplash = bst.kind === 'SPLASH';
       var isSink = bst.kind === 'SINK';
-      var riseY = (isSplash ? 2.2 : (isSink ? 7.2 : 4.8)) * Math.pow(bAge, 0.72);
-      var fadeEnv = Math.sin(bAge * Math.PI);
-      var bScale = (isSink ? 4.0 : (isSplash ? 1.85 : 2.7)) * Math.max(0.95, Math.min(1.75, dynScale)) * (0.45 + fadeEnv * 0.85);
-      slotCounter++;
-      var idBurst = ((slotCounter % 230) + 12) / 255.0;
+      var riseY = (isSplash ? 2.6 : (isSink ? 7.8 : 5.2)) * Math.pow(bAge, 0.72);
+      var bScale = (isSink ? 3.4 : (isSplash ? 1.9 : 2.35)) * Math.max(0.95, Math.min(1.85, dynScale));
       if (isSplash) {
-        var spMat = mat4Billboard(bst.x, 0.08 + riseY * 0.45, bst.z, bScale * 0.95, bScale * 1.15, viewMat);
-        this.drawMesh(gl, loc, this.sharedMeshes.smokeSprite, spMat, viewMat, projMat, depthNear, depthSpan, idBurst, 0.06, 0.52);
-      } else {
-        if (bAge < 0.62) {
-          var bfMat = mat4Billboard(bst.x, 0.08 + riseY * 0.30, bst.z, bScale * 0.95, bScale * 1.25 * (1.0 - bAge * 0.4), viewMat);
-          this.drawMesh(gl, loc, this.sharedMeshes.fireSprite, bfMat, viewMat, projMat, depthNear, depthSpan, idBurst, 0.88, 0.50);
+        var spCount = 3;
+        for (var spI = 0; spI < spCount; spI++) {
+          var spLife = BB.clamp(bAge * (0.95 + spI * 0.14), 0, 1);
+          this.fxPlumeQuads.push({
+            x: bst.x + (spI - 1) * bScale * 0.28,
+            y: 0.04,
+            z: bst.z + Math.sin(ib * 2.3 + spI * 2.1) * bScale * 0.20,
+            w: bScale * (0.85 + spI * 0.12) * (0.7 + bAge * 0.65),
+            h: bScale * (1.25 + (1 - Math.abs(spI - 1)) * 0.35) * (0.65 + Math.sin(bAge * Math.PI) * 0.85),
+            fxType: 2.0, seed: 3.1 + ib * 1.9 + spI * 2.7,
+            life: spLife, heat: 0.0,
+            anchorBottom: true
+          });
         }
-        var bsMat1 = mat4Billboard(bst.x + Math.sin(ib * 2.1) * 0.25, 0.22 + riseY * 0.78, bst.z + Math.cos(ib * 1.7) * 0.25, bScale * 1.12, bScale * 0.96, viewMat);
-        this.drawMesh(gl, loc, this.sharedMeshes.smokeSprite, bsMat1, viewMat, projMat, depthNear, depthSpan, idBurst, 0.79, 0.50);
-        var bsMat2 = mat4Billboard(bst.x + bAge * 0.65, 0.55 + riseY * 1.15, bst.z + bAge * 0.25, bScale * 1.40, bScale * 1.10, viewMat);
-        this.drawMesh(gl, loc, this.sharedMeshes.smokeSprite, bsMat2, viewMat, projMat, depthNear, depthSpan, idBurst, 0.79, 0.50);
+      } else {
+        if (bAge < 0.58) {
+          var fLife = 1.0 - (bAge / 0.58);
+          var fCount = isSink ? 2 : 1;
+          for (var fbI = 0; fbI < fCount; fbI++) {
+            this.fxPlumeQuads.push({
+              x: bst.x + fbI * bScale * 0.26 * Math.cos(ib * 1.7),
+              y: 0.08 + riseY * 0.16,
+              z: bst.z + fbI * bScale * 0.22 * Math.sin(ib * 1.7),
+              w: bScale * (0.95 + bAge * 0.90) * (1.0 - fbI * 0.22),
+              h: bScale * (1.30 + bAge * 0.75) * (1.0 - fbI * 0.16),
+              fxType: 0.0, seed: 7.4 + ib * 3.1 + fbI * 4.3,
+              life: Math.max(0.15, fLife), heat: fLife,
+              anchorBottom: true
+            });
+          }
+        }
+        var expPuffs = 5;
+        for (var epI = 0; epI < expPuffs; epI++) {
+          var epT = BB.clamp(bAge * 0.92 + epI * 0.08 - 0.06, 0, 1);
+          var angE = (epI / expPuffs) * Math.PI * 2 + ib * 1.3;
+          var spread = bScale * (0.18 + epT * 0.62);
+          this.fxPlumeQuads.push({
+            x: bst.x + Math.cos(angE) * spread + epT * 1.2,
+            y: 0.30 + riseY * (0.45 + epI * 0.18),
+            z: bst.z + Math.sin(angE) * spread * 0.8 + epT * 0.5,
+            w: bScale * (0.78 + Math.pow(epT, 0.70) * 1.65),
+            h: bScale * (0.68 + Math.pow(epT, 0.70) * 1.40),
+            fxType: 1.0, seed: 1.7 + ib * 2.9 + epI * 5.1,
+            life: epT, heat: Math.max(0.0, 1.0 - bAge * 2.1) * (isSink ? 1.0 : 0.85),
+            anchorBottom: false
+          });
+        }
       }
     }
 
@@ -2365,6 +2598,9 @@
 
     // 5. Depth-Tested Painted Carrier Flight Deck Runway Markings (post-ASCII, occluded by island/jets!)
     this.drawCarrierDeckMarkings(gl, this.lastView, this.lastProj);
+
+    // 6. High-Resolution Procedural Fire, Billowing Smoke & Sea-Spray Plumes (post-ASCII, soft depth occlusion)
+    this.drawFxPlumes(gl, this.lastView, this.lastProj, timeSec);
   };
 
   BB.WebGLAsciiRenderer.prototype.drawCarrierDeckMarkings = function (gl, viewMat, projMat) {
@@ -2418,6 +2654,102 @@
         gl.drawArrays(gl.LINES, 0, dm.lines.count);
       }
     }
+  };
+
+  BB.WebGLAsciiRenderer.prototype.drawFxPlumes = function (gl, viewMat, projMat, timeSec) {
+    if (!this.fxPlumeProg || !this.fxPlumeLoc || !this.fxPlumeBuf || this.crtMode) return;
+    var quads = this.fxPlumeQuads;
+    if (!quads || quads.length === 0) return;
+
+    var camDist = this.camera.distance;
+    var depthNear = Math.max(0.06, camDist * 0.12);
+    var depthSpan = Math.max(55.0, camDist * 2.40);
+    var depthSoft = Math.min(0.045, Math.max(0.014, 1.8 / depthSpan));
+
+    // Camera basis vectors extracted from column-major viewMat
+    var rx = viewMat[0], ry = viewMat[4], rz = viewMat[8];
+    var ux = viewMat[1], uy = viewMat[5], uz = viewMat[9];
+    var fx = viewMat[2], fy = viewMat[6], fz = viewMat[10];
+
+    // Sort back-to-front (most negative view-space Z first; fire draws cleanly inside smoke)
+    for (var s = 0; s < quads.length; s++) {
+      var sq = quads[s];
+      sq.vz = viewMat[2] * sq.x + viewMat[6] * sq.y + viewMat[10] * sq.z + viewMat[14];
+    }
+    quads.sort(function (a, b) {
+      if (Math.abs(a.vz - b.vz) > 0.05) return a.vz - b.vz;
+      return b.fxType - a.fxType;
+    });
+
+    var count = quads.length;
+    var data = new Float32Array(count * 6 * 9);
+    var ptr = 0;
+    function pushVert(px, py, pz, u, v, fxType, seed, life, heat) {
+      data[ptr++] = px; data[ptr++] = py; data[ptr++] = pz;
+      data[ptr++] = u;  data[ptr++] = v;
+      data[ptr++] = fxType; data[ptr++] = seed; data[ptr++] = life; data[ptr++] = heat;
+    }
+
+    for (var i = 0; i < count; i++) {
+      var q = quads[i];
+      var nudge = 0.14 * q.w;
+      var cx = q.x + fx * nudge;
+      var cy = q.y + fy * nudge;
+      var cz = q.z + fz * nudge;
+      var hw = q.w * 0.5;
+      var yBot = q.anchorBottom ? 0.0 : -q.h * 0.5;
+      var yTop = q.anchorBottom ? q.h : q.h * 0.5;
+
+      var x0 = cx - rx * hw + ux * yBot, y0 = cy - ry * hw + uy * yBot, z0 = cz - rz * hw + uz * yBot;
+      var x1 = cx + rx * hw + ux * yBot, y1 = cy + ry * hw + uy * yBot, z1 = cz + rz * hw + uz * yBot;
+      var x2 = cx + rx * hw + ux * yTop, y2 = cy + ry * hw + uy * yTop, z2 = cz + rz * hw + uz * yTop;
+      var x3 = cx - rx * hw + ux * yTop, y3 = cy - ry * hw + uy * yTop, z3 = cz - rz * hw + uz * yTop;
+
+      pushVert(x0, y0, z0, 0, 0, q.fxType, q.seed, q.life, q.heat);
+      pushVert(x1, y1, z1, 1, 0, q.fxType, q.seed, q.life, q.heat);
+      pushVert(x2, y2, z2, 1, 1, q.fxType, q.seed, q.life, q.heat);
+      pushVert(x0, y0, z0, 0, 0, q.fxType, q.seed, q.life, q.heat);
+      pushVert(x2, y2, z2, 1, 1, q.fxType, q.seed, q.life, q.heat);
+      pushVert(x3, y3, z3, 0, 1, q.fxType, q.seed, q.life, q.heat);
+    }
+
+    var loc = this.fxPlumeLoc;
+    gl.useProgram(this.fxPlumeProg);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.normFBO.tex);
+    gl.uniform1i(loc.u.uNorm, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+    gl.uniform1i(loc.u.uAtlas, 2);
+    gl.uniformMatrix4fv(loc.u.uView, false, viewMat);
+    gl.uniformMatrix4fv(loc.u.uProj, false, projMat);
+    gl.uniform1f(loc.u.uDepthNear, depthNear);
+    gl.uniform1f(loc.u.uDepthSpan, depthSpan);
+    gl.uniform1f(loc.u.uDepthSoft, depthSoft);
+    gl.uniform2f(loc.u.uResolution, this.width, this.height);
+    gl.uniform1f(loc.u.uTime, timeSec);
+    gl.uniform1f(loc.u.uAccentMode, this.accentMode ? 1.0 : 0.0);
+    gl.uniform1f(loc.u.uDpr, this.dpr || 1.0);
+
+    var stride = 36;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxPlumeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(loc.a.aPos);
+    gl.vertexAttribPointer(loc.a.aPos, 3, gl.FLOAT, false, stride, 0);
+    if (loc.a.aUV >= 0) {
+      gl.enableVertexAttribArray(loc.a.aUV);
+      gl.vertexAttribPointer(loc.a.aUV, 2, gl.FLOAT, false, stride, 12);
+    }
+    if (loc.a.aMeta >= 0) {
+      gl.enableVertexAttribArray(loc.a.aMeta);
+      gl.vertexAttribPointer(loc.a.aMeta, 4, gl.FLOAT, false, stride, 20);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, count * 6);
+    if (loc.a.aUV >= 0) gl.disableVertexAttribArray(loc.a.aUV);
+    if (loc.a.aMeta >= 0) gl.disableVertexAttribArray(loc.a.aMeta);
   };
 
   BB.WebGLAsciiRenderer.prototype.screenToWorld = function (clientX, clientY, sanitizedState) {

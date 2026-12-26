@@ -1975,15 +1975,15 @@
         addRibbon(xTop - 0.22 * (xTop - xBot), r6, xTop, r6, strokeW, col, yLayer, maxSeg); // top hook tip
       }
 
-      // High-contrast authentic naval aviation paint palette
-      var TARMAC      = [0.02, 0.03, 0.05, 0.34];
-      var WHITE       = [0.98, 0.99, 1.00, 0.95];
-      var YELLOW      = [1.00, 0.85, 0.14, 0.95];
-      var RED         = [0.95, 0.21, 0.19, 0.95];
-      var CAT_DARK    = [0.13, 0.16, 0.20, 0.88];
-      var CAT_RIM     = [0.66, 0.72, 0.78, 0.80];
-      var JBD_PAD     = [0.11, 0.14, 0.17, 0.90];
-      var SOFT_YELLOW = [0.96, 0.82, 0.22, 0.65];
+      // Weathered ~50%-desaturated naval aviation paint palette
+      var TARMAC      = [0.02, 0.03, 0.05, 0.26];
+      var WHITE       = [0.76, 0.79, 0.82, 0.76];
+      var YELLOW      = [0.78, 0.72, 0.42, 0.78]; // ~50% desaturated weathered aviation ochre
+      var RED         = [0.68, 0.34, 0.33, 0.78]; // ~50% desaturated muted naval brick red
+      var CAT_DARK    = [0.13, 0.16, 0.19, 0.76];
+      var CAT_RIM     = [0.54, 0.58, 0.62, 0.66];
+      var JBD_PAD     = [0.12, 0.15, 0.18, 0.78];
+      var SOFT_YELLOW = [0.72, 0.67, 0.44, 0.48];
 
       if (!useCRN) {
         // ============================================================
