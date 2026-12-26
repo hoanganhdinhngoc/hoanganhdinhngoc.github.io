@@ -382,20 +382,20 @@
         ASW_DD: {
           id: 'ASW_DD', classId: 'DD',
           nameKey: 'var_asw_dd', roleKey: 'role_asw_dd',
-          specialKeys: ['spec_deep_sonar', 'spec_asw'],
+          specialKeys: ['spec_deep_sonar', 'spec_asw', 'spec_torpedoes'],
           baseSecHp: 64,
           speed: 17, radarRange: 38, radarArcDeg: 80, sonarRange: 36, visualRange: 17,
           signature: 0.85, aegisRadius: 0,
-          weapons: ['DEPTH_MISSILE', 'NAVAL_CANNON']
+          weapons: ['DEPTH_MISSILE', 'TORPEDO', 'NAVAL_CANNON']
         },
         DDG_MISSILE: {
           id: 'DDG_MISSILE', classId: 'DD',
           nameKey: 'var_ddg_missile', roleKey: 'role_ddg_missile',
-          specialKeys: ['spec_map_missile', 'spec_balanced'],
+          specialKeys: ['spec_map_missile', 'spec_torpedoes', 'spec_balanced'],
           baseSecHp: 66,
           speed: 16, radarRange: 40, radarArcDeg: 85, sonarRange: 24, visualRange: 17,
           signature: 0.90, aegisRadius: 0,
-          weapons: ['CRUISE_MISSILE', 'NAVAL_CANNON']
+          weapons: ['CRUISE_MISSILE', 'TORPEDO', 'NAVAL_CANNON']
         }
       }
     },

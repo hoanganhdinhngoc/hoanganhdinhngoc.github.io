@@ -1004,6 +1004,7 @@
     this.reviewOpen = true;
     BB.Audio.playClick();
     this.dom.reviewContent.innerHTML = BB.MatchReview.renderHtml(this.state);
+    if (BB.MatchReview.attachInteractions) BB.MatchReview.attachInteractions(this.dom.reviewContent, this.state);
     this.dom.reviewBackdrop.classList.remove('hidden');
     var btnClose = document.getElementById('btn-review-close');
     if (btnClose) btnClose.addEventListener('click', function () { self.closeMatchReview(); });

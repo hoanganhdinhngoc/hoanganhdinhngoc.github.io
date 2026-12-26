@@ -98,7 +98,8 @@
       state.stats.perShip[s.id] = {
         id: s.id, side: s.side, callsign: s.callsign,
         variantId: s.variantId, classId: s.classId,
-        shots: 0, hits: 0, dmgDealt: 0, dmgTaken: 0, kills: 0, minesLaid: 0
+        shots: 0, hits: 0, dmgDealt: 0, dmgTaken: 0, kills: 0, minesLaid: 0,
+        weaponDamage: {}
       };
     }
     snapshotTimeline(state, 0);
@@ -115,12 +116,24 @@
       if (s.side === 'BLUE') { blueHp += hp; blueAlive++; }
       else if (s.side === 'RED') { redHp += hp; redAlive++; }
     }
+    var blueDmg = (state.stats.sides && state.stats.sides.BLUE && state.stats.sides.BLUE.totalDamageDealt) || 0;
+    var redDmg = (state.stats.sides && state.stats.sides.RED && state.stats.sides.RED.totalDamageDealt) || 0;
     var tl = state.stats.timeline;
     var tVal = turnNum !== undefined ? turnNum : state.turn;
+    var entry = {
+      turn: tVal,
+      blueHp: blueHp,
+      redHp: redHp,
+      blueAlive: blueAlive,
+      redAlive: redAlive,
+      blueDmg: blueDmg,
+      redDmg: redDmg,
+      deadlockActive: !!(state.deadlock && state.deadlock.active)
+    };
     if (tl.length > 0 && tl[tl.length - 1].turn === tVal) {
-      tl[tl.length - 1] = { turn: tVal, blueHp: blueHp, redHp: redHp, blueAlive: blueAlive, redAlive: redAlive, deadlockActive: !!(state.deadlock && state.deadlock.active) };
+      tl[tl.length - 1] = entry;
     } else {
-      tl.push({ turn: tVal, blueHp: blueHp, redHp: redHp, blueAlive: blueAlive, redAlive: redAlive, deadlockActive: !!(state.deadlock && state.deadlock.active) });
+      tl.push(entry);
     }
   }
 

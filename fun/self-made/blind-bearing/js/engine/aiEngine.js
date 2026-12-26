@@ -1297,7 +1297,8 @@
         if (BB.MapGenerator.isLand(view.map, cx, cz) || moveNearMine(view, side, cx, cz)) continue;
         var nd = BB.dist(cx, cz, tgt.x, tgt.z);
         if (nd < wpn.minRange + 1 || nd > effR - 1.5) continue;
-        if (wpn.losBlocked && !BB.MapGenerator.checkLoS(view.map, cx, cz, tgt.x, tgt.z, BB.LOS_BLOCK_HEIGHT).clear) continue;
+        var losH = (wpn.projectileKind === 'TORPEDO') ? 0.08 : BB.LOS_BLOCK_HEIGHT;
+        if (wpn.losBlocked && !BB.MapGenerator.checkLoS(view.map, cx, cz, tgt.x, tgt.z, losH).clear) continue;
         var sc = -Math.abs(nd - desiredR) * 0.4 + Math.min(nd, 42) * 0.3;
         if (BB.MapGenerator.getWeatherAt(view.map, cx, cz) === BB.WEATHER.FOG) sc += 10;
         if (curD <= effR) sc += 2;
@@ -1869,7 +1870,9 @@
           var surfEnemy = seenEnemies.filter(function (e) { return !e.submerged; })[0];
           var bestGunR = ship.classId === 'BB' ? BB.getEffectiveWeaponRange(ship, 'HEAVY_BROADSIDE') :
                          (ship.classId === 'FSG' ? BB.getEffectiveWeaponRange(ship, 'TORPEDO') :
-                         BB.getEffectiveWeaponRange(ship, 'NAVAL_CANNON'));
+                         (ship.classId === 'DD' && isWeaponReady(ship, 'TORPEDO')
+                           ? Math.max(BB.getEffectiveWeaponRange(ship, 'TORPEDO'), BB.getEffectiveWeaponRange(ship, 'NAVAL_CANNON'))
+                           : BB.getEffectiveWeaponRange(ship, 'NAVAL_CANNON')));
           var dEn = BB.dist(ship.x, ship.z, surfEnemy.x, surfEnemy.z);
           if (dEn > bestGunR * 0.84) {
             destX = surfEnemy.x; destZ = surfEnemy.z; wantsMove = true;

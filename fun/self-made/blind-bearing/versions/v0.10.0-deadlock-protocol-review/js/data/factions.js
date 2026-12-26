@@ -101,17 +101,17 @@
       id: 'UFN_DDG_MISSILE', faction: 'UFN', classId: 'DD',
       nameKey: 'var_ufn_ddg_missile', roleKey: 'role_ufn_ddg_missile',
       loreKey: 'lore_ufn_ddg_missile', strengthsKey: 'str_ufn_ddg_missile', weaknessesKey: 'wk_ufn_ddg_missile',
-      specialKeys: ['spec_map_missile', 'spec_balanced'],
+      specialKeys: ['spec_map_missile', 'spec_torpedoes', 'spec_balanced'],
       armor: 54, baseSecHp: 66, speed: 58, radarRange: 76, radarArcDeg: 88, sonarRange: 44, visualRange: 25,
-      signature: 0.88, aegisRadius: 0, weapons: ['CRUISE_MISSILE', 'NAVAL_CANNON']
+      signature: 0.88, aegisRadius: 0, weapons: ['CRUISE_MISSILE', 'TORPEDO', 'NAVAL_CANNON']
     },
     UFN_ASW_DD: {
       id: 'UFN_ASW_DD', faction: 'UFN', classId: 'DD',
       nameKey: 'var_ufn_asw_dd', roleKey: 'role_ufn_asw_dd',
       loreKey: 'lore_ufn_asw_dd', strengthsKey: 'str_ufn_asw_dd', weaknessesKey: 'wk_ufn_asw_dd',
-      specialKeys: ['spec_deep_sonar', 'spec_asw'],
+      specialKeys: ['spec_deep_sonar', 'spec_asw', 'spec_torpedoes'],
       armor: 50, baseSecHp: 64, speed: 60, radarRange: 68, radarArcDeg: 82, sonarRange: 64, visualRange: 24,
-      signature: 0.84, aegisRadius: 0, weapons: ['DEPTH_MISSILE', 'NAVAL_CANNON']
+      signature: 0.84, aegisRadius: 0, weapons: ['DEPTH_MISSILE', 'TORPEDO', 'NAVAL_CANNON']
     },
     UFN_RECON_FSG: {
       id: 'UFN_RECON_FSG', faction: 'UFN', classId: 'FSG',
@@ -203,7 +203,7 @@
       loreKey: 'lore_crn_ddg_missile', strengthsKey: 'str_crn_ddg_missile', weaknessesKey: 'wk_crn_ddg_missile',
       specialKeys: ['spec_map_missile', 'spec_torpedoes'],
       armor: 56, baseSecHp: 68, speed: 56, radarRange: 74, radarArcDeg: 86, sonarRange: 40, visualRange: 24,
-      signature: 0.90, aegisRadius: 0, weapons: ['CRUISE_MISSILE', 'NAVAL_CANNON']
+      signature: 0.90, aegisRadius: 0, weapons: ['CRUISE_MISSILE', 'TORPEDO', 'NAVAL_CANNON']
     },
     CRN_ASW_DD: {
       id: 'CRN_ASW_DD', faction: 'CRN', classId: 'DD',

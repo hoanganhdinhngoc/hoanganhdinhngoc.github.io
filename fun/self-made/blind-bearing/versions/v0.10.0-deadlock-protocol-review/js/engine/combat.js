@@ -26,8 +26,11 @@
       state.stats.perShip[ship.id] = {
         id: ship.id, side: ship.side, callsign: ship.callsign,
         variantId: ship.variantId, classId: ship.classId,
-        shots: 0, hits: 0, dmgDealt: 0, dmgTaken: 0, kills: 0, minesLaid: 0
+        shots: 0, hits: 0, dmgDealt: 0, dmgTaken: 0, kills: 0, minesLaid: 0,
+        weaponDamage: {}
       };
+    } else if (!state.stats.perShip[ship.id].weaponDamage) {
+      state.stats.perShip[ship.id].weaponDamage = {};
     }
     return state.stats.perShip[ship.id];
   }
@@ -124,7 +127,8 @@
       }
 
       if (wpn.losBlocked) {
-        var los = BB.MapGenerator.checkLoS(state.map, attacker.x, attacker.z, tx, tz, BB.LOS_BLOCK_HEIGHT);
+        var losBlockH = (wpn.projectileKind === 'TORPEDO') ? 0.08 : BB.LOS_BLOCK_HEIGHT;
+        var los = BB.MapGenerator.checkLoS(state.map, attacker.x, attacker.z, tx, tz, losBlockH);
         if (!los.clear) {
           return { ok: false, reason: 'ISLAND_BLOCKED', los: los };
         }
@@ -211,7 +215,7 @@
           underwater: isUnder,
           airborne: isAir,
           durationMs: durationMs,
-          salvoCount: weaponId === 'HEAVY_BROADSIDE' ? 3 : (weaponId === 'NAVAL_CANNON' ? 2 : 1)
+          salvoCount: weaponId === 'HEAVY_BROADSIDE' ? 3 : ((weaponId === 'NAVAL_CANNON' || weaponId === 'TORPEDO') ? 2 : 1)
         }
       };
 
@@ -464,6 +468,7 @@
           }
           if (attShipStat) {
             attShipStat.dmgDealt += actualDmg;
+            attShipStat.weaponDamage[cat] = (attShipStat.weaponDamage[cat] || 0) + actualDmg;
             if (outcome.sunk) attShipStat.kills++;
           }
           if (tgtShipStat) tgtShipStat.dmgTaken += actualDmg;
@@ -562,6 +567,7 @@
             }
             if (mOwnerShip) {
               mOwnerShip.dmgDealt += actualDmg;
+              mOwnerShip.weaponDamage.mine = (mOwnerShip.weaponDamage.mine || 0) + actualDmg;
               if (out.sunk) mOwnerShip.kills++;
             }
             if (mVicShip) mVicShip.dmgTaken += actualDmg;
