@@ -265,6 +265,43 @@
       }
     }
 
+    var chartedMines = sanitizedState.mines || [];
+    var placedMineBoxes = [];
+    ctx.font = 'bold 9.5px "JetBrains Mono", Consolas, monospace';
+    for (var cmi = 0; cmi < chartedMines.length; cmi++) {
+      var cmn = chartedMines[cmi];
+      if (!cmn || cmn.side === sanitizedState.viewerSide) continue;
+      var mpt = BB.Math3D.projectPoint([cmn.x, 0.25, cmn.z], vp, w, h);
+      if (mpt && mpt.x > 46 && mpt.x < rightLimit - 20 && mpt.y > 56 && mpt.y < h - 96) {
+        var mLbl = BB.i18n.t('lbl_charted_mine', { coord: BB.formatCoord(cmn.x, cmn.z) });
+        var mw = ctx.measureText(mLbl).width + 10;
+        var my = mpt.y;
+        for (var mbump = 0; mbump < 8; mbump++) {
+          var hitMineBox = false;
+          for (var pmi = 0; pmi < placedMineBoxes.length; pmi++) {
+            var pmb = placedMineBoxes[pmi];
+            if (Math.abs(mpt.x - pmb.x) < (mw + pmb.w) * 0.5 && Math.abs(my - pmb.y) < 15) {
+              hitMineBox = true;
+              break;
+            }
+          }
+          if (!hitMineBox) break;
+          my -= 17;
+          if (my < 56) my = mpt.y + (mbump + 1) * 17;
+        }
+        my = BB.clamp(my, 56, h - 96);
+        placedMineBoxes.push({ x: mpt.x, y: my, w: mw });
+        ctx.fillStyle = 'rgba(0,0,0,0.88)';
+        ctx.fillRect(mpt.x - mw * 0.5, my - 7.5, mw, 15);
+        ctx.strokeStyle = '#FF4D4D';
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(mpt.x - mw * 0.5, my - 7.5, mw, 15);
+        ctx.fillStyle = '#FF6B6B';
+        ctx.textAlign = 'center';
+        ctx.fillText(mLbl, mpt.x, my);
+      }
+    }
+
     if (cam.distance >= 18.0 && sanitizedState.map && sanitizedState.map.islands) {
       ctx.font = '9px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'center';

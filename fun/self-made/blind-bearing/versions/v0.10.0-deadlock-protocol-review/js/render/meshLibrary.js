@@ -1496,14 +1496,21 @@
         }
       }
 
-      // 6. Sea Mines (subsurface depth & mooring line to sea floor datum)
+      // 6. Sea Mines (subsurface depth & mooring line to sea floor datum + surface hazard marker for charted enemy mines)
       var mines = sanitizedState.mines || [];
       for (var mi = 0; mi < mines.length; mi++) {
         var mn = mines[mi];
-        var mCol = mn.side === sanitizedState.viewerSide ? [0.95, 0.52, 0.86, 0.70] : [1.0, 0.32, 0.32, 0.92];
+        var isEnemyMine = mn.side !== sanitizedState.viewerSide;
+        var mCol = isEnemyMine ? [1.0, 0.32, 0.32, 0.92] : [0.95, 0.52, 0.86, 0.70];
         lb.addClippedCircle(mn.x, subY + 0.65, mn.z, mn.triggerRadius, 24, mCol, true);
         lb.addClippedCircle(mn.x, 0.05, mn.z, 1.1, 12, [mCol[0], mCol[1], mCol[2], 0.35], true);
         lb.addLine([mn.x, subY - 0.3, mn.z], [mn.x, subY + 0.65, mn.z], mCol);
+        if (isEnemyMine) {
+          lb.addClippedCircle(mn.x, 0.07, mn.z, mn.triggerRadius, 28, [1.0, 0.30, 0.30, 0.78], true);
+          var xCol = [1.0, 0.42, 0.42, 0.90];
+          lb.addLine([mn.x - 1.4, 0.08, mn.z - 1.4], [mn.x + 1.4, 0.08, mn.z + 1.4], xCol);
+          lb.addLine([mn.x - 1.4, 0.08, mn.z + 1.4], [mn.x + 1.4, 0.08, mn.z - 1.4], xCol);
+        }
       }
 
       // 7. Selected Ship Highlight, DECOUPLED Aim Vector, Weapon Range & Occluded Radar Cone

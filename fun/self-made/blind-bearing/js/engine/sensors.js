@@ -107,6 +107,18 @@
         else if (s.side === foeSide) foes.push(s);
       }
 
+      var intel = state.intel[side];
+      if (!intel.knownMineIds) intel.knownMineIds = {};
+      var activeMineIds = {};
+      var allMines = state.mines || [];
+      for (var am = 0; am < allMines.length; am++) {
+        activeMineIds[allMines[am].id] = true;
+      }
+      var kmKeys = Object.keys(intel.knownMineIds);
+      for (var km = 0; km < kmKeys.length; km++) {
+        if (!activeMineIds[kmKeys[km]]) delete intel.knownMineIds[kmKeys[km]];
+      }
+
       for (var f = 0; f < friendly.length; f++) {
         var fs = friendly[f];
         var fVar = BB.getVariant(fs.variantId);
@@ -159,23 +171,29 @@
           }
         }
 
-        for (var m = 0; m < state.mines.length; m++) {
-          var mine = state.mines[m];
-          if (mine.side === side) {
-            visMines[mine.id] = true;
-            continue;
-          }
+        for (var m = 0; m < allMines.length; m++) {
+          var mine = allMines[m];
+          if (mine.side === side) continue;
           var md = BB.dist(fs.x, fs.z, mine.x, mine.z);
           if ((fs.sonarActiveThisTurn && md <= sonMax) || (md <= 6.0 && !fs.submerged)) {
             if (BB.MapGenerator.checkLoS(state.map, fs.x, fs.z, mine.x, mine.z, 0.25).clear) {
               visMines[mine.id] = true;
+              if (!intel.knownMineIds[mine.id]) {
+                intel.knownMineIds[mine.id] = { turnDetected: state.turn || 1, x: mine.x, z: mine.z };
+              }
             }
           }
         }
       }
 
+      for (var vm = 0; vm < allMines.length; vm++) {
+        var vMine = allMines[vm];
+        if (vMine.side === side || intel.knownMineIds[vMine.id]) {
+          visMines[vMine.id] = true;
+        }
+      }
+
       // Active Aerial Recon, Orbital Satellite & ARRIVED CAP Fighter Patrol Zones
-      var intel = state.intel[side];
       var zones = (intel.reconZones || []).concat(intel.satelliteZones || []).concat(intel.capZones || []);
       for (var z = 0; z < zones.length; z++) {
         var zn = zones[z];
@@ -327,9 +345,21 @@
         }
       }
       var visMines = [];
+      var knownMines = (intel && intel.knownMineIds) || {};
       for (var m = 0; m < state.mines.length; m++) {
         var mn = state.mines[m];
-        if (mn.side === side || intel.visibleMineIds[mn.id]) visMines.push(mn);
+        if (mn.side === side || (intel.visibleMineIds && intel.visibleMineIds[mn.id]) || knownMines[mn.id]) {
+          visMines.push({
+            id: mn.id,
+            side: mn.side,
+            x: mn.x,
+            z: mn.z,
+            triggerRadius: mn.triggerRadius,
+            turnPlaced: mn.turnPlaced,
+            charted: mn.side !== side,
+            turnDetected: (mn.side !== side && knownMines[mn.id]) ? (knownMines[mn.id].turnDetected || state.turn) : null
+          });
+        }
       }
       var ghostList = [];
       var lkpKeys = Object.keys(intel.lkps);

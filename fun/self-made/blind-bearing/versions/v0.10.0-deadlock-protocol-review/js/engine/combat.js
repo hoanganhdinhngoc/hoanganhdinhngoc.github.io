@@ -532,6 +532,8 @@
             for (var ri = 0; ri < removedIds.length; ri++) {
               if (state.intel && state.intel.BLUE && state.intel.BLUE.visibleMineIds) delete state.intel.BLUE.visibleMineIds[removedIds[ri]];
               if (state.intel && state.intel.RED && state.intel.RED.visibleMineIds) delete state.intel.RED.visibleMineIds[removedIds[ri]];
+              if (state.intel && state.intel.BLUE && state.intel.BLUE.knownMineIds) delete state.intel.BLUE.knownMineIds[removedIds[ri]];
+              if (state.intel && state.intel.RED && state.intel.RED.knownMineIds) delete state.intel.RED.knownMineIds[removedIds[ri]];
             }
 
             movingShip.x = bx;

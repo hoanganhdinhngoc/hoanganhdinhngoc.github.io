@@ -615,7 +615,10 @@
     // Clamped beyond-range water preview works even if cursor goes outside remaining 1-hour movement range or over land!
     var remMoveH = selShip ? BB.getRemainingMoveRange(selShip) : 0;
     if (this.commandMode === 'MOVE' && selShip && !selShip.sunk && remMoveH >= 0.5 && !hit.ship && this.state.phase === 'BATTLE' && !this.isPlayingEnemyTurn) {
-      var plan = BB.MapGenerator.findClampedWaterPath(this.state.map, selShip.x, selShip.z, hit.rawX, hit.rawZ, remMoveH);
+      var avoidMines = (this.sanitizedView && this.sanitizedView.mines)
+        ? this.sanitizedView.mines.filter(function (mn) { return mn.side !== selShip.side; })
+        : (BB.BattleState.getKnownEnemyMines ? BB.BattleState.getKnownEnemyMines(this.state, selShip.side) : null);
+      var plan = BB.MapGenerator.findClampedWaterPath(this.state.map, selShip.x, selShip.z, hit.rawX, hit.rawZ, remMoveH, avoidMines);
       if (plan && plan.path && plan.path.length >= 2) {
         this.previewPath = plan.path;
         this.previewClamped = !!plan.clamped;
@@ -2758,6 +2761,12 @@
           if (sr.ok) {
             BB.Audio.playSonarPing();
             self.pushLog(BB.i18n.t('log_sonar', { callsign: sel.callsign }));
+            self.lastHoverCellKey = null;
+            if (sr.chartedMines && sr.chartedMines.length > 0) {
+              for (var cm = 0; cm < sr.chartedMines.length; cm++) {
+                self.pushLog(BB.i18n.t('log_mine_charted', { coord: BB.formatCoord(sr.chartedMines[cm].x, sr.chartedMines[cm].z) }));
+              }
+            }
             self.syncSanitizedView();
             if (self.renderer && self.renderer.forceFowRefresh) self.renderer.forceFowRefresh();
             self.refreshAllUI();

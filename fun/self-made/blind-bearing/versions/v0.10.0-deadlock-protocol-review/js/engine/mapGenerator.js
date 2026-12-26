@@ -748,13 +748,58 @@
       return pts;
     },
 
-    // Helper: fast line water-clearance check
-    _lineWaterClear: function (map, ax, az, bx, bz) {
+    // Helper: 2D point-to-segment distance for mine hazard avoidance
+    _distPointToSeg: function (px, pz, ax, az, bx, bz) {
+      var abx = bx - ax, abz = bz - az;
+      var len2 = abx * abx + abz * abz;
+      if (len2 < 1e-8) return Math.hypot(px - ax, pz - az);
+      var t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / len2));
+      return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
+    },
+
+    // Build safe-radius records for charted enemy mines, shrinking effR gracefully if ship starts inside baseSafe
+    _prepareAvoidMines: function (sx, sz, avoidMines) {
+      if (!avoidMines || avoidMines.length === 0) return null;
+      var out = [];
+      for (var i = 0; i < avoidMines.length; i++) {
+        var mn = avoidMines[i];
+        if (!mn) continue;
+        var baseSafe = (mn.triggerRadius || 4.5) + 1.2;
+        var startDist = Math.hypot(sx - mn.x, sz - mn.z);
+        var effR = startDist <= baseSafe ? Math.max(0, startDist - 0.15) : baseSafe;
+        if (effR <= 0.25) continue;
+        out.push({ x: mn.x, z: mn.z, effR: effR, effR2: effR * effR });
+      }
+      return out.length > 0 ? out : null;
+    },
+
+    _pointBlockedByMines: function (x, z, preparedMines) {
+      if (!preparedMines) return false;
+      for (var i = 0; i < preparedMines.length; i++) {
+        var m = preparedMines[i];
+        var dx = x - m.x, dz = z - m.z;
+        if (dx * dx + dz * dz <= m.effR2) return true;
+      }
+      return false;
+    },
+
+    _lineMineClear: function (ax, az, bx, bz, preparedMines) {
+      if (!preparedMines) return true;
+      for (var i = 0; i < preparedMines.length; i++) {
+        var m = preparedMines[i];
+        if (BB.MapGenerator._distPointToSeg(m.x, m.z, ax, az, bx, bz) <= m.effR) return false;
+      }
+      return true;
+    },
+
+    // Helper: fast line water-clearance check (also checks charted enemy mines when supplied)
+    _lineWaterClear: function (map, ax, az, bx, bz, preparedMines) {
       var steps = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) * 2.2));
       for (var i = 1; i < steps; i++) {
         var t = i / steps;
         if (BB.MapGenerator.isLand(map, ax + (bx - ax) * t, az + (bz - az) * t)) return false;
       }
+      if (preparedMines && !BB.MapGenerator._lineMineClear(ax, az, bx, bz, preparedMines)) return false;
       return true;
     },
 
@@ -784,11 +829,12 @@
     },
 
     // Always finds the closest reachable water point within maxDist toward (tx, tz) — fast straight-line bypass + bounded A*!
-    findClampedWaterPath: function (map, sx, sz, tx, tz, maxDist) {
+    findClampedWaterPath: function (map, sx, sz, tx, tz, maxDist, avoidMines) {
       var N = BB.MAP_SIZE;
       var limit = Math.max(1.0, maxDist || 50);
       var rawTx = BB.clamp(tx, 1.5, N - 1.5);
       var rawTz = BB.clamp(tz, 1.5, N - 1.5);
+      var preparedMines = BB.MapGenerator._prepareAvoidMines(sx, sz, avoidMines);
       var dx = rawTx - sx, dz = rawTz - sz;
       var d = Math.hypot(dx, dz);
       if (d < 0.25) {
@@ -796,7 +842,9 @@
       }
 
       // Fast path 1: direct open water inside range (< 0.05 ms!)
-      if (d <= limit && !BB.MapGenerator.isLand(map, rawTx, rawTz) && BB.MapGenerator._lineWaterClear(map, sx, sz, rawTx, rawTz)) {
+      if (d <= limit && !BB.MapGenerator.isLand(map, rawTx, rawTz) &&
+          !BB.MapGenerator._pointBlockedByMines(rawTx, rawTz, preparedMines) &&
+          BB.MapGenerator._lineWaterClear(map, sx, sz, rawTx, rawTz, preparedMines)) {
         return {
           path: [{ x: sx, z: sz }, { x: rawTx, z: rawTz }],
           dist: d,
@@ -810,7 +858,9 @@
       if (d > limit) {
         var rx = BB.clamp(sx + (dx / d) * limit, 1.5, N - 1.5);
         var rz = BB.clamp(sz + (dz / d) * limit, 1.5, N - 1.5);
-        if (!BB.MapGenerator.isLand(map, rx, rz) && BB.MapGenerator._lineWaterClear(map, sx, sz, rx, rz)) {
+        if (!BB.MapGenerator.isLand(map, rx, rz) &&
+            !BB.MapGenerator._pointBlockedByMines(rx, rz, preparedMines) &&
+            BB.MapGenerator._lineWaterClear(map, sx, sz, rx, rz, preparedMines)) {
           return {
             path: [{ x: sx, z: sz }, { x: rx, z: rz }],
             dist: Math.hypot(rx - sx, rz - sz),
@@ -821,7 +871,7 @@
         }
       }
 
-      // Bounded A* around islands: track best visited node strictly inside gScore <= limit minimizing dist to (rawTx, rawTz)
+      // Bounded A* around islands & charted enemy mines: track best visited node strictly inside gScore <= limit minimizing dist to (rawTx, rawTz)
       var startX = BB.clamp(Math.floor(sx), 1, N - 2);
       var startZ = BB.clamp(Math.floor(sz), 1, N - 2);
       var goalRayX = d > limit ? BB.clamp(sx + (dx / d) * limit, 1.5, N - 1.5) : rawTx;
@@ -829,6 +879,29 @@
       var goalWater = BB.MapGenerator.isLand(map, goalRayX, goalRayZ)
         ? BB.MapGenerator.findNearestWaterTile(map, goalRayX, goalRayZ)
         : { x: goalRayX, z: goalRayZ };
+      if (preparedMines) {
+        for (var gm = 0; gm < preparedMines.length; gm++) {
+          var gMine = preparedMines[gm];
+          var gdx = goalWater.x - gMine.x;
+          var gdz = goalWater.z - gMine.z;
+          var gd = Math.hypot(gdx, gdz);
+          if (gd <= gMine.effR + 0.5) {
+            var dirX, dirZ;
+            if (gd < 0.05) {
+              var sdx = sx - gMine.x, sdz = sz - gMine.z;
+              var sd = Math.hypot(sdx, sdz) || 1.0;
+              dirX = sdx / sd; dirZ = sdz / sd;
+            } else {
+              dirX = gdx / gd; dirZ = gdz / gd;
+            }
+            var pushX = BB.clamp(gMine.x + dirX * (gMine.effR + 1.1), 1.5, N - 1.5);
+            var pushZ = BB.clamp(gMine.z + dirZ * (gMine.effR + 1.1), 1.5, N - 1.5);
+            if (!BB.MapGenerator.isLand(map, pushX, pushZ)) {
+              goalWater = { x: pushX, z: pushZ };
+            }
+          }
+        }
+      }
       var goalX = BB.clamp(Math.floor(goalWater.x), 1, N - 2);
       var goalZ = BB.clamp(Math.floor(goalWater.z), 1, N - 2);
 
@@ -908,6 +981,11 @@
           var nIdx = nz * N + nx;
           if (closed[nIdx] || map.landMask[nIdx]) continue;
           if (dIdx >= 4 && (map.landMask[cz * N + nx] || map.landMask[nz * N + cx])) continue;
+          if (preparedMines) {
+            if (BB.MapGenerator._pointBlockedByMines(nx + 0.5, nz + 0.5, preparedMines)) continue;
+            if (dIdx >= 4 && (BB.MapGenerator._pointBlockedByMines(nx + 0.5, cz + 0.5, preparedMines) ||
+                              BB.MapGenerator._pointBlockedByMines(cx + 0.5, nz + 0.5, preparedMines))) continue;
+          }
           var adjCoast = (map.landMask[nIdx - 1] || map.landMask[nIdx + 1] || map.landMask[nIdx - N] || map.landMask[nIdx + N]) ? 0.18 : 0.0;
           var tentG = curG + dirs[dIdx][2] + adjCoast;
           if (tentG > searchCap) continue;
@@ -933,7 +1011,8 @@
       }
       raw.reverse();
       raw[0] = { x: sx, z: sz };
-      if (endIdx === gIdx && d <= limit && !BB.MapGenerator.isLand(map, rawTx, rawTz)) {
+      if (endIdx === gIdx && d <= limit && !BB.MapGenerator.isLand(map, rawTx, rawTz) &&
+          !BB.MapGenerator._pointBlockedByMines(rawTx, rawTz, preparedMines)) {
         raw[raw.length - 1] = { x: rawTx, z: rawTz };
       }
 
@@ -942,7 +1021,7 @@
       while (anchor < raw.length - 1) {
         var farthest = anchor + 1;
         for (var j = raw.length - 1; j > anchor + 1; j--) {
-          if (BB.MapGenerator._lineWaterClear(map, raw[anchor].x, raw[anchor].z, raw[j].x, raw[j].z)) {
+          if (BB.MapGenerator._lineWaterClear(map, raw[anchor].x, raw[anchor].z, raw[j].x, raw[j].z, preparedMines)) {
             farthest = j;
             break;
           }
@@ -968,8 +1047,8 @@
       };
     },
 
-    findWaterPath: function (map, sx, sz, tx, tz, maxDist) {
-      var res = BB.MapGenerator.findClampedWaterPath(map, sx, sz, tx, tz, maxDist);
+    findWaterPath: function (map, sx, sz, tx, tz, maxDist, avoidMines) {
+      var res = BB.MapGenerator.findClampedWaterPath(map, sx, sz, tx, tz, maxDist, avoidMines);
       if (!res || !res.path || res.path.length < 2) return null;
       return res.path;
     },

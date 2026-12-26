@@ -30,6 +30,7 @@
     return {
       visibleShipIds: {},
       visibleMineIds: {},
+      knownMineIds: {},
       lkps: {},
       bearingClues: [],
       reconZones: [],
@@ -1054,13 +1055,29 @@
       return out;
     },
 
+    getKnownEnemyMines: function (state, side) {
+      if (!state || !state.mines || !state.intel || !state.intel[side]) return [];
+      var intel = state.intel[side];
+      var known = intel.knownMineIds || {};
+      var vis = intel.visibleMineIds || {};
+      var out = [];
+      for (var i = 0; i < state.mines.length; i++) {
+        var mn = state.mines[i];
+        if (mn.side !== side && (known[mn.id] || vis[mn.id])) {
+          out.push(mn);
+        }
+      }
+      return out;
+    },
+
     moveShip: function (state, shipId, tx, tz) {
       var ship = state.ships[shipId];
       if (!ship || ship.sunk) return { ok: false, reason: 'NO_SHIP' };
       var remSpeed = BB.getRemainingMoveRange(ship);
       if (ship.hasMoved || remSpeed < 0.5) return { ok: false, reason: 'ALREADY_MOVED' };
 
-      var plan = BB.MapGenerator.findClampedWaterPath(state.map, ship.x, ship.z, tx, tz, remSpeed);
+      var avoidMines = BB.BattleState.getKnownEnemyMines(state, ship.side);
+      var plan = BB.MapGenerator.findClampedWaterPath(state.map, ship.x, ship.z, tx, tz, remSpeed, avoidMines);
       if (!plan || !plan.path || plan.path.length < 2 || plan.dist < 0.25) {
         return { ok: false, reason: 'OUT_OF_RANGE' };
       }
@@ -1138,9 +1155,24 @@
       ship.sonarActiveThisTurn = true;
       if (state.stats && state.stats.sides && state.stats.sides[ship.side]) state.stats.sides[ship.side].sonarPings++;
 
+      var intel = state.intel[ship.side];
+      if (!intel.knownMineIds) intel.knownMineIds = {};
+      var prevKnown = {};
+      var pkKeys = Object.keys(intel.knownMineIds);
+      for (var pki = 0; pki < pkKeys.length; pki++) prevKnown[pkKeys[pki]] = true;
+
       BB.Sensors.emitEsmBearing(state, ship, 'SONAR');
       BB.Sensors.recomputeVisibility(state, ship.side);
-      return { ok: true };
+
+      var chartedMines = [];
+      var allMines = state.mines || [];
+      for (var mi = 0; mi < allMines.length; mi++) {
+        var mn = allMines[mi];
+        if (mn.side !== ship.side && intel.knownMineIds[mn.id] && !prevKnown[mn.id]) {
+          chartedMines.push({ id: mn.id, x: mn.x, z: mn.z });
+        }
+      }
+      return { ok: true, chartedMines: chartedMines };
     },
 
     deploySatelliteRecon: function (state, side, tx, tz) {
