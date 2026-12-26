@@ -1124,6 +1124,149 @@
       if (shipMeta.carrierFighterRatio) anchors.carrierFighterRatio = shipMeta.carrierFighterRatio;
     }
 
+    if (archetype === 'CARRIER' && anchors.flightDeck) {
+      var cfd = anchors.flightDeck;
+      var hullSpanX = Math.max(1e-4, nMaxX - nMinX);
+      var sc18 = hullSpanX / 18.0;
+      var numBins = 32;
+      var pMinX = nMinX, pSpan = hullSpanX;
+      var islandSign = cfd.islandZ >= cfd.centerZ ? 1 : -1;
+      var bi;
+
+      var islXBins = [];
+      for (bi = 0; bi < numBins; bi++) islXBins.push({ minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, count: 0 });
+      var islHeightThresh = cfd.y + Math.max(0.06, hullSpanX * 0.03);
+      for (var n0 = 0; n0 < nodes.length; n0++) {
+        var sv0 = nodes[n0].smoothVerts;
+        for (var v0 = 0; v0 < sv0.length; v0 += 8) {
+          var ix = sv0[v0], iy = sv0[v0 + 1], iz = sv0[v0 + 2];
+          if (iy > islHeightThresh && ((iz - cfd.centerZ) * islandSign > cfd.width * 0.16) && ix < nMaxX - hullSpanX * 0.06) {
+            var ixb = Math.floor(((ix - pMinX) / pSpan) * numBins);
+            if (ixb >= 0 && ixb < numBins) {
+              var ibin = islXBins[ixb];
+              if (ix < ibin.minX) ibin.minX = ix; if (ix > ibin.maxX) ibin.maxX = ix;
+              if (iz < ibin.minZ) ibin.minZ = iz; if (iz > ibin.maxZ) ibin.maxZ = iz;
+              ibin.count++;
+            }
+          }
+        }
+      }
+      var peakIdx = -1, peakCnt = 0;
+      for (bi = 0; bi < numBins; bi++) {
+        if (islXBins[bi].count > peakCnt) { peakCnt = islXBins[bi].count; peakIdx = bi; }
+      }
+      var iMinX = Infinity, iMaxX = -Infinity, iMinZ = Infinity, iMaxZ = -Infinity, iCnt = 0;
+      if (peakIdx >= 0 && peakCnt > 0) {
+        var thresh = Math.max(20, peakCnt * 0.08);
+        var loB = peakIdx, hiB = peakIdx;
+        while (loB > 0 && islXBins[loB - 1].count >= thresh) loB--;
+        while (hiB < numBins - 1 && islXBins[hiB + 1].count >= thresh) hiB++;
+        for (bi = loB; bi <= hiB; bi++) {
+          var cb = islXBins[bi];
+          if (cb.count <= 0) continue;
+          if (cb.minX < iMinX) iMinX = cb.minX; if (cb.maxX > iMaxX) iMaxX = cb.maxX;
+          if (cb.minZ < iMinZ) iMinZ = cb.minZ; if (cb.maxZ > iMaxZ) iMaxZ = cb.maxZ;
+          iCnt += cb.count;
+        }
+      }
+      var islandBox = iCnt > 0 ? { minX: iMinX, maxX: iMaxX, minZ: iMinZ, maxZ: iMaxZ } : null;
+      var padIX = 0.25 * sc18, padIZ = 0.15 * sc18;
+
+      var binYs = [];
+      for (bi = 0; bi < numBins; bi++) binYs.push([]);
+      var centerBand = Math.max(0.85 * sc18, cfd.width * 0.34);
+      var yFloor = cfd.y - 0.35 * sc18;
+      var yCeil = cfd.y + hullSpanX * 0.055;
+      for (var n1 = 0; n1 < nodes.length; n1++) {
+        var sv1 = nodes[n1].smoothVerts;
+        for (var tiD = 0; tiD < sv1.length; tiD += 24) {
+          var nyAvg = (sv1[tiD + 4] + sv1[tiD + 12] + sv1[tiD + 20]) / 3;
+          if (nyAvg <= 0.68) continue;
+          var tx0 = sv1[tiD], tx1 = sv1[tiD + 8], tx2 = sv1[tiD + 16];
+          var ty0 = sv1[tiD + 1], ty1 = sv1[tiD + 9], ty2 = sv1[tiD + 17];
+          var tz0 = sv1[tiD + 2], tz1 = sv1[tiD + 10], tz2 = sv1[tiD + 18];
+          var txAvg = (tx0 + tx1 + tx2) / 3;
+          var tyAvg = (ty0 + ty1 + ty2) / 3;
+          var tzAvg = (tz0 + tz1 + tz2) / 3;
+          if (Math.abs(tzAvg - cfd.centerZ) >= centerBand) continue;
+          if (tyAvg < yFloor || tyAvg > yCeil) continue;
+          if (islandBox && txAvg >= islandBox.minX - padIX && txAvg <= islandBox.maxX + padIX &&
+              tzAvg >= islandBox.minZ - padIZ && tzAvg <= islandBox.maxZ + padIZ) continue;
+          var tMinX = Math.min(tx0, tx1, tx2), tMaxX = Math.max(tx0, tx1, tx2);
+          var b0 = Math.max(0, Math.floor(((tMinX - pMinX) / pSpan) * numBins));
+          var b1 = Math.min(numBins - 1, Math.floor(((tMaxX - pMinX) / pSpan) * numBins));
+          for (var bk = b0; bk <= b1; bk++) binYs[bk].push(tyAvg);
+        }
+      }
+      var rawProf = [];
+      for (bi = 0; bi < numBins; bi++) {
+        var arrY = binYs[bi];
+        if (arrY.length > 0) {
+          arrY.sort(function (a, b) { return a - b; });
+          rawProf.push(arrY[Math.floor(arrY.length * 0.5)]);
+        } else {
+          rawProf.push(null);
+        }
+      }
+      var deckProfileY = [];
+      for (bi = 0; bi < numBins; bi++) {
+        var pyVal = rawProf[bi];
+        if (pyVal === null) {
+          var lIdx = -1, rIdx = -1;
+          for (var bl = bi - 1; bl >= 0; bl--) { if (rawProf[bl] !== null) { lIdx = bl; break; } }
+          for (var br = bi + 1; br < numBins; br++) { if (rawProf[br] !== null) { rIdx = br; break; } }
+          if (lIdx >= 0 && rIdx >= 0) pyVal = rawProf[lIdx] + (rawProf[rIdx] - rawProf[lIdx]) * ((bi - lIdx) / (rIdx - lIdx));
+          else if (lIdx >= 0) pyVal = rawProf[lIdx];
+          else if (rIdx >= 0) pyVal = rawProf[rIdx];
+          else pyVal = cfd.y - 0.04 * sc18;
+        }
+        deckProfileY.push({ x: pMinX + ((bi + 0.5) / numBins) * pSpan, y: pyVal });
+      }
+      var midBins = deckProfileY.slice(4, 21).map(function (pt) { return pt.y; }).sort(function (a, b) { return a - b; });
+      var deckSurfaceY = midBins.length ? midBins[Math.floor(midBins.length * 0.5)] : (cfd.y - 0.04 * sc18);
+      var bowTipY = Math.max(deckProfileY[numBins - 1].y, deckProfileY[numBins - 2].y);
+      var hasSkiJump = (bowTipY - deckSurfaceY) > hullSpanX * 0.008;
+      if (!hasSkiJump) {
+        for (bi = 0; bi < numBins; bi++) deckProfileY[bi].y = deckSurfaceY;
+      } else {
+        for (bi = 0; bi < numBins; bi++) {
+          if (deckProfileY[bi].y < deckSurfaceY) deckProfileY[bi].y = deckSurfaceY;
+          if (bi > 0 && bi > Math.floor(numBins * 0.70) && deckProfileY[bi].y < deckProfileY[bi - 1].y) {
+            deckProfileY[bi].y = deckProfileY[bi - 1].y;
+          }
+        }
+      }
+      var deckWidths = [];
+      for (bi = 0; bi < numBins; bi++) deckWidths.push({ minZ: Infinity, maxZ: -Infinity, count: 0 });
+      for (var n2 = 0; n2 < nodes.length; n2++) {
+        var sv2 = nodes[n2].smoothVerts;
+        for (var wi = 0; wi < sv2.length; wi += 8) {
+          var wx = sv2[wi], wy = sv2[wi + 1], wz = sv2[wi + 2], wny = sv2[wi + 4];
+          if (wny <= 0.70) continue;
+          var xb = Math.floor(((wx - pMinX) / pSpan) * numBins);
+          if (xb < 0 || xb >= numBins) continue;
+          if (Math.abs(wy - deckProfileY[xb].y) >= 0.35 * sc18) continue;
+          if (islandBox && wx >= islandBox.minX - padIX && wx <= islandBox.maxX + padIX &&
+              (wz - cfd.centerZ) * islandSign >= (islandBox.minZ - cfd.centerZ) * islandSign - padIZ) continue;
+          if (wz < deckWidths[xb].minZ) deckWidths[xb].minZ = wz;
+          if (wz > deckWidths[xb].maxZ) deckWidths[xb].maxZ = wz;
+          deckWidths[xb].count++;
+        }
+      }
+      anchors.deckProfileY = deckProfileY;
+      anchors.deckSurfaceY = deckSurfaceY;
+      anchors.hasSkiJump = hasSkiJump;
+      anchors.islandBox = islandBox;
+      anchors.deckWidthByX = deckWidths.map(function (dw, idx) {
+        return {
+          x: pMinX + ((idx + 0.5) / numBins) * pSpan,
+          minZ: dw.count > 0 ? dw.minZ : (cfd.centerZ - cfd.width * 0.5),
+          maxZ: dw.count > 0 ? dw.maxZ : (cfd.centerZ + cfd.width * 0.5),
+          count: dw.count
+        };
+      });
+    }
+
     return {
       name: filename,
       format: format,

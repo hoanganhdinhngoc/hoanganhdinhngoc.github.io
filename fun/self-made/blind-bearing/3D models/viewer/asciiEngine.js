@@ -218,6 +218,45 @@
     'void main() { gl_FragColor = vColor; }'
   ].join('\n');
 
+  var VS_DECK_MARK = [
+    'attribute vec3 aPos;',
+    'attribute vec4 aColor;',
+    'uniform mat4 uModel;',
+    'uniform mat4 uView;',
+    'uniform mat4 uProj;',
+    'uniform float uDepthNear;',
+    'uniform float uDepthSpan;',
+    'varying vec4 vColor;',
+    'varying float vViewDepth;',
+    'void main() {',
+    '  vec4 viewPos = uView * uModel * vec4(aPos, 1.0);',
+    '  gl_Position = uProj * viewPos;',
+    '  vViewDepth = (-viewPos.z - uDepthNear) / uDepthSpan;',
+    '  vColor = aColor;',
+    '}'
+  ].join('\n');
+
+  var FS_DECK_MARK = [
+    'precision mediump float;',
+    'uniform sampler2D uNorm;',
+    'uniform vec2 uResolution;',
+    'uniform float uDepthTol;',
+    'uniform float uRenderMode;',
+    'varying vec4 vColor;',
+    'varying float vViewDepth;',
+    'void main() {',
+    '  float sceneDepth = texture2D(uNorm, clamp(gl_FragCoord.xy / max(uResolution, vec2(1.0)), 0.001, 0.999)).a;',
+    '  if (sceneDepth >= 0.996) discard;',
+    '  if (vViewDepth > sceneDepth + uDepthTol) discard;',
+    '  vec3 col = vColor.rgb;',
+    '  if (uRenderMode > 0.5 && uRenderMode < 1.5) {',
+    '    float g = dot(col, vec3(0.299, 0.587, 0.114));',
+    '    col = vec3(g);',
+    '  }',
+    '  gl_FragColor = vec4(col, vColor.a);',
+    '}'
+  ].join('\n');
+
   function compileShader(gl, type, src) {
     var sh = gl.createShader(type);
     gl.shaderSource(sh, src);
@@ -349,6 +388,9 @@
     this.nodeGPU = [];
     this.sharedGPU = {};
     this.lineBuf = null;
+    this.deckMarkBuf = null;
+    this.deckMarkRef = null;
+    this.deckMarkCount = 0;
     this.lastVP = null;
     this.lastInvVP = null;
   }
@@ -363,12 +405,14 @@
     this.progNorm  = createProgram(gl, VS_SCENE, FS_NORM);
     this.progAscii = createProgram(gl, VS_QUAD, FS_ASCII);
     this.progLine  = createProgram(gl, VS_LINE, FS_LINE);
+    this.progDeckMark = createProgram(gl, VS_DECK_MARK, FS_DECK_MARK);
     if (!this.progLit || !this.progNorm || !this.progAscii || !this.progLine) return false;
 
     this.locLit   = getLocations(gl, this.progLit, ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan', 'uObjectId', 'uColorClass'], ['aPos', 'aNorm', 'aBank', 'aAccent']);
     this.locNorm  = getLocations(gl, this.progNorm, ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan'], ['aPos', 'aNorm', 'aBank', 'aAccent']);
     this.locAscii = getLocations(gl, this.progAscii, ['uLit', 'uNorm', 'uAtlas', 'uResolution', 'uCellSize', 'uRenderMode', 'uSubmerge'], ['aQuad']);
     this.locLine  = getLocations(gl, this.progLine, ['uMVP'], ['aPos', 'aColor']);
+    this.locDeckMark = this.progDeckMark ? getLocations(gl, this.progDeckMark, ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan', 'uNorm', 'uResolution', 'uDepthTol', 'uRenderMode'], ['aPos', 'aColor']) : null;
 
     this.atlasTex = createGlyphAtlasTexture(gl);
     this.quadVBO = gl.createBuffer();
@@ -376,6 +420,7 @@
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
 
     this.lineBuf = gl.createBuffer();
+    this.deckMarkBuf = gl.createBuffer();
 
     // Upload shared component meshes once
     if (rig && rig.sharedMeshes) {
@@ -420,6 +465,8 @@
       }
     }
     this.nodeGPU = [];
+    this.deckMarkRef = null;
+    this.deckMarkCount = 0;
     this.currentModel = model;
     if (!gl || !model) return;
 
@@ -694,12 +741,49 @@
     gl.vertexAttribPointer(this.locAscii.a.aQuad, 2, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
+    // 3B.2. Depth-Tested Solid Painted Carrier Flight Deck Markings
+    if (frameData.deckMarkTris && frameData.deckMarkTris.length > 0) {
+      this.drawDeckMarkings(frameData.deckMarkTris, shipMatrix, frameData.deckOffsetY || 0, view, proj, depthNear, depthSpan, modeFloat);
+    }
+
     // 3C. Component Vectors, Radar Cone, Jet Vapor Trails & Glide Slope
     if (frameData.lineSegs && frameData.lineSegs.length) {
       this.drawLines(frameData.lineSegs, vp);
     }
 
     gl.disable(gl.BLEND);
+  };
+
+  AsciiEngine.prototype.drawDeckMarkings = function (tris, shipMatrix, deckOffsetY, view, proj, depthNear, depthSpan, modeFloat) {
+    if (!this.progDeckMark || !this.locDeckMark || !this.deckMarkBuf || !tris || !tris.length) return;
+    var gl = this.gl;
+    if (this.deckMarkRef !== tris) {
+      this.deckMarkRef = tris;
+      this.deckMarkCount = tris.length / 7;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.deckMarkBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, tris, gl.STATIC_DRAW);
+    }
+    var modelMat = deckOffsetY ? M3.multiply(shipMatrix, M3.fromTranslation(0, deckOffsetY, 0)) : shipMatrix;
+    var depthTol = Math.min(0.015, Math.max(0.0045, 0.22 / Math.max(1.0, depthSpan)));
+    var loc = this.locDeckMark;
+    gl.useProgram(this.progDeckMark);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.normFBO.tex);
+    gl.uniform1i(loc.u.uNorm, 1);
+    gl.uniform2f(loc.u.uResolution, this.width, this.height);
+    gl.uniformMatrix4fv(loc.u.uModel, false, modelMat);
+    gl.uniformMatrix4fv(loc.u.uView, false, view);
+    gl.uniformMatrix4fv(loc.u.uProj, false, proj);
+    gl.uniform1f(loc.u.uDepthNear, depthNear);
+    gl.uniform1f(loc.u.uDepthSpan, depthSpan);
+    gl.uniform1f(loc.u.uDepthTol, depthTol);
+    gl.uniform1f(loc.u.uRenderMode, modeFloat);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.deckMarkBuf);
+    gl.enableVertexAttribArray(loc.a.aPos);
+    gl.vertexAttribPointer(loc.a.aPos, 3, gl.FLOAT, false, 28, 0);
+    gl.enableVertexAttribArray(loc.a.aColor);
+    gl.vertexAttribPointer(loc.a.aColor, 4, gl.FLOAT, false, 28, 12);
+    gl.drawArrays(gl.TRIANGLES, 0, this.deckMarkCount);
   };
 
   AsciiEngine.prototype.drawLines = function (segs, vp) {

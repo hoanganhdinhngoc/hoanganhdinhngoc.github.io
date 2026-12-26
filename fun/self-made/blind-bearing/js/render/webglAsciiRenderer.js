@@ -924,8 +924,11 @@
         ox: parts.radarDish.ox, oy: parts.radarDish.oy, oz: parts.radarDish.oz,
         secIdx: parts.radarDish.secIdx
       };
-      var dm = (clsId === 'CV' && BB.MeshLibrary.buildCarrierDeckMarkings)
-        ? this.uploadDeckMarkings(BB.MeshLibrary.buildCarrierDeckMarkings(parts))
+      var dmUFN = (clsId === 'CV' && BB.MeshLibrary.buildCarrierDeckMarkings)
+        ? this.uploadDeckMarkings(BB.MeshLibrary.buildCarrierDeckMarkings({ shipMeta: parts.shipMeta, bounds: parts.bounds, faction: 'UFN' }))
+        : null;
+      var dmCRN = (clsId === 'CV' && BB.MeshLibrary.buildCarrierDeckMarkings)
+        ? this.uploadDeckMarkings(BB.MeshLibrary.buildCarrierDeckMarkings({ shipMeta: parts.shipMeta, bounds: parts.bounds, faction: 'CRN' }))
         : null;
       this.shipPartCache[clsId] = {
         sections: secItems,
@@ -935,7 +938,9 @@
         radarDish: rdrItem,
         shipMeta: parts.shipMeta || null,
         bounds: parts.bounds || null,
-        deckMarkings: dm,
+        deckMarkings: null,
+        deckMarkingsUFN: dmUFN,
+        deckMarkingsCRN: dmCRN,
         proceduralScale: (cls ? cls.length : 6.8) / (parts.baseProcLength || 3.2),
         customOverride: null
       };
@@ -1009,12 +1014,14 @@
       };
     }, this);
 
+    var cvFaction = /^CRN_/i.test(slotKey) ? 'CRN' : 'UFN';
     var deckMarkings = (/_CV$/i.test(slotKey) && BB.MeshLibrary.buildCarrierDeckMarkings)
-      ? this.uploadDeckMarkings(BB.MeshLibrary.buildCarrierDeckMarkings({ shipMeta: parsed.shipMeta, bounds: parsed.bounds }))
+      ? this.uploadDeckMarkings(BB.MeshLibrary.buildCarrierDeckMarkings({ shipMeta: parsed.shipMeta, bounds: parsed.bounds, faction: cvFaction }))
       : null;
 
     this.factionModelCache[slotKey] = {
       isGlb: true,
+      faction: cvFaction,
       sections: secItems,
       secCenters: secCenters,
       turrets: turretItems,
@@ -1754,8 +1761,9 @@
         }
 
         // Queue painted carrier flight deck runway markings for depth-tested post-ASCII composite
-        if (s.classId === 'CV' && parts.deckMarkings) {
-          this.visibleCarrierDeckDraws.push({ hullMat: hullMat, deckMarkings: parts.deckMarkings, alpha: 1.0 });
+        if (s.classId === 'CV') {
+          var dmUse = parts.deckMarkings || (sFac === 'CRN' ? parts.deckMarkingsCRN : parts.deckMarkingsUFN);
+          if (dmUse) this.visibleCarrierDeckDraws.push({ hullMat: hullMat, deckMarkings: dmUse, alpha: 1.0 });
         }
 
         // Idle Carrier Jets parked strictly off-runway on flight deck apron; 100% hidden when flight ops are active!
@@ -1768,7 +1776,7 @@
             var fighterModelLen = fRig.modelLength || ((BB.getUnitTargetLength && BB.getUnitTargetLength('UFN_FIGHTER')) || 1.404);
             var fighterLocalScale = (carSpan * (BB.AIRCRAFT_TO_CV_RATIO || 0.078)) / Math.max(0.1, fighterModelLen);
             var parkedSpots = (BB.MeshLibrary && BB.MeshLibrary.computeCarrierParkedSpots)
-              ? BB.MeshLibrary.computeCarrierParkedSpots(parts)
+              ? BB.MeshLibrary.computeCarrierParkedSpots({ shipMeta: parts.shipMeta, bounds: parts.bounds, faction: sFac })
               : [
                 { x: -carSpan * 0.25, y: 0.95, z: -0.65, yaw: 0.22 },
                 { x:  0.0,            y: 0.95, z: -0.65, yaw: 0.20 },
@@ -2366,8 +2374,8 @@
     var camDist = this.camera.distance;
     var depthNear = Math.max(0.06, camDist * 0.12);
     var depthSpan = Math.max(55.0, camDist * 2.40);
-    var depthTol = Math.min(0.014, Math.max(0.0045, 0.48 / depthSpan));
-    var distAlpha = camDist <= 145 ? 1.0 : Math.max(0.55, 1.0 - (camDist - 145) / 360);
+    var depthTol = Math.min(0.015, Math.max(0.0045, 0.55 / depthSpan));
+    var distAlpha = camDist <= 145 ? 1.0 : Math.max(0.42, 1.0 - (camDist - 145) / 260);
 
     var loc = this.deckMarkLoc;
     gl.useProgram(this.deckMarkProg);

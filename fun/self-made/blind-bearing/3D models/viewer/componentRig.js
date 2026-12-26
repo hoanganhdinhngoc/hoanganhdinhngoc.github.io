@@ -304,6 +304,8 @@
     this.activeProjectiles = [];
     this.activePlumes = [];
     this.simTime = 0;
+    this.cachedDeckModelRef = null;
+    this.cachedDeckMarkTris = null;
   }
 
   ComponentRig.prototype.setCarrierFighterModel = function (model) {
@@ -339,6 +341,8 @@
     this.submergeMode = false;
     this.shipDepthY = 0;
     this.torpedoAutoSalvo = false;
+    this.cachedDeckModelRef = null;
+    this.cachedDeckMarkTris = null;
 
     // ZERO default radar & turrets on any model!
     this.radarMode = 'OFF';
@@ -613,6 +617,312 @@
     }
   }
 
+  function buildViewerCarrierDeckMarkings(model) {
+    var anchors = model && model.anchors;
+    var fd = anchors && anchors.flightDeck;
+    if (!fd) return new Float32Array(0);
+    var bounds = model.normBounds || {
+      min: [fd.minX, 0, fd.centerZ - (fd.width || 0.3) * 0.5],
+      max: [fd.maxX, fd.y + 0.5, fd.centerZ + (fd.width || 0.3) * 0.5]
+    };
+    var profile = (anchors.deckProfileY && anchors.deckProfileY.length >= 2) ? anchors.deckProfileY : null;
+    var baseDeckY = (anchors.deckSurfaceY !== undefined) ? anchors.deckSurfaceY : fd.y;
+    var hasSkiJump = !!anchors.hasSkiJump;
+    var isCRN = /^CRN/i.test(model.name || '') || hasSkiJump;
+
+    var minX = bounds.min[0], maxX = bounds.max[0];
+    var L = Math.max(0.5, maxX - minX);
+    var s = L / 18.0;
+    var halfB = Math.max(0.5 * s, Math.max(Math.abs(bounds.min[2]), Math.abs(bounds.max[2])));
+    var stbdSign = (fd.islandZ >= fd.centerZ) ? 1 : -1;
+
+    function pt(u, zFrac) { return [minX + u * L, stbdSign * zFrac * halfB]; }
+    function sampleDeckY(x) {
+      if (!hasSkiJump || !profile) return baseDeckY;
+      if (x <= profile[0].x) return profile[0].y;
+      var last = profile[profile.length - 1];
+      if (x >= last.x) return last.y;
+      for (var i = 0; i < profile.length - 1; i++) {
+        var a = profile[i], b = profile[i + 1];
+        if (x >= a.x && x <= b.x) return a.y + (b.y - a.y) * ((x - a.x) / Math.max(1e-5, b.x - a.x));
+      }
+      return baseDeckY;
+    }
+
+    var tarmacData = [];
+    function pushTri(p0, p1, p2, col) {
+      tarmacData.push(p0[0], p0[1], p0[2], col[0], col[1], col[2], col[3]);
+      tarmacData.push(p1[0], p1[1], p1[2], col[0], col[1], col[2], col[3]);
+      tarmacData.push(p2[0], p2[1], p2[2], col[0], col[1], col[2], col[3]);
+    }
+    function addRibbon(x0, z0, x1, z1, width, col, yLayer, maxSegLen) {
+      var dx = x1 - x0, dz = z1 - z0;
+      var segLen = Math.hypot(dx, dz);
+      if (segLen < 1e-4) return;
+      var nx = -dz / segLen, nz = dx / segLen;
+      var hw = width * 0.5;
+      var yOff = (yLayer !== undefined ? yLayer : 0.032) * s;
+      var skiX = minX + L * 0.68;
+      var stepMax = maxSegLen || ((hasSkiJump && Math.max(x0, x1) > skiX) ? (0.32 * s) : (2.2 * s));
+      var segs = Math.max(1, Math.ceil(segLen / stepMax));
+      for (var k = 0; k < segs; k++) {
+        var t0 = k / segs, t1 = (k + 1) / segs;
+        var cx0 = x0 + dx * t0, cz0 = z0 + dz * t0;
+        var cx1 = x0 + dx * t1, cz1 = z0 + dz * t1;
+        var xl0 = cx0 - nx * hw, zl0 = cz0 - nz * hw;
+        var xr0 = cx0 + nx * hw, zr0 = cz0 + nz * hw;
+        var xl1 = cx1 - nx * hw, zl1 = cz1 - nz * hw;
+        var xr1 = cx1 + nx * hw, zr1 = cz1 + nz * hw;
+        pushTri([xl0, sampleDeckY(xl0) + yOff, zl0], [xr0, sampleDeckY(xr0) + yOff, zr0], [xr1, sampleDeckY(xr1) + yOff, zr1], col);
+        pushTri([xl0, sampleDeckY(xl0) + yOff, zl0], [xr1, sampleDeckY(xr1) + yOff, zr1], [xl1, sampleDeckY(xl1) + yOff, zl1], col);
+      }
+    }
+    function addDashedRibbon(x0, z0, x1, z1, width, dashLen, gapLen, col, yLayer) {
+      var dx = x1 - x0, dz = z1 - z0, total = Math.hypot(dx, dz);
+      if (total < 1e-4) return;
+      var ux = dx / total, uz = dz / total, period = Math.max(1e-4, dashLen + gapLen);
+      for (var d = 0; d < total; d += period) {
+        var dEnd = Math.min(total, d + dashLen);
+        if (dEnd - d < 0.01 * s) break;
+        addRibbon(x0 + ux * d, z0 + uz * d, x0 + ux * dEnd, z0 + uz * dEnd, width, col, yLayer);
+      }
+    }
+    function addAlternatingRibbon(x0, z0, x1, z1, width, segLen, colA, colB, yLayer) {
+      var dx = x1 - x0, dz = z1 - z0, total = Math.hypot(dx, dz);
+      if (total < 1e-4) return;
+      var ux = dx / total, uz = dz / total;
+      var count = Math.max(1, Math.ceil(total / Math.max(1e-4, segLen)));
+      var actualSeg = total / count;
+      for (var i = 0; i < count; i++) {
+        var d0 = i * actualSeg, d1 = (i + 1) * actualSeg;
+        addRibbon(x0 + ux * d0, z0 + uz * d0, x0 + ux * d1, z0 + uz * d1, width, (i % 2 === 0) ? colA : colB, yLayer);
+      }
+    }
+    function addLadderRail(x0, z0, x1, z1, railGap, railW, rungSpacing, rungW, col, yLayer, capStart, capEnd) {
+      var dx = x1 - x0, dz = z1 - z0, total = Math.hypot(dx, dz);
+      if (total < 1e-4) return;
+      var ux = dx / total, uz = dz / total, nx = -uz, nz = ux, ho = railGap * 0.5;
+      addRibbon(x0 + nx * ho, z0 + nz * ho, x1 + nx * ho, z1 + nz * ho, railW, col, yLayer);
+      addRibbon(x0 - nx * ho, z0 - nz * ho, x1 - nx * ho, z1 - nz * ho, railW, col, yLayer);
+      var span = ho + railW * 0.5;
+      if (capStart !== false) addRibbon(x0 - nx * span, z0 - nz * span, x0 + nx * span, z0 + nz * span, rungW, col, yLayer);
+      if (capEnd !== false) addRibbon(x1 - nx * span, z1 - nz * span, x1 + nx * span, z1 + nz * span, rungW, col, yLayer);
+      var nRungs = Math.floor(total / Math.max(0.1 * s, rungSpacing));
+      for (var r = 1; r < nRungs; r++) {
+        var dist = (r / nRungs) * total, rx = x0 + ux * dist, rz = z0 + uz * dist;
+        addRibbon(rx - nx * span, rz - nz * span, rx + nx * span, rz + nz * span, rungW, col, yLayer);
+      }
+    }
+    function addFilledRect(cx, cz, lenX, lenZ, yaw, col, yLayer) {
+      var ca = Math.cos(yaw || 0), sa = Math.sin(yaw || 0), hx = lenX * 0.5;
+      addRibbon(cx - ca * hx, cz - sa * hx, cx + ca * hx, cz + sa * hx, lenZ, col, yLayer);
+    }
+    function addRectOutline(cx, cz, lenX, lenZ, yaw, borderW, col, yLayer) {
+      var ca = Math.cos(yaw || 0), sa = Math.sin(yaw || 0), hx = lenX * 0.5, hz = lenZ * 0.5, bh = borderW * 0.5;
+      var c0 = [cx - ca * hx + sa * hz, cz - sa * hx - ca * hz];
+      var c1 = [cx + ca * hx + sa * hz, cz + sa * hx - ca * hz];
+      var c2 = [cx + ca * hx - sa * hz, cz + sa * hx + ca * hz];
+      var c3 = [cx - ca * hx - sa * hz, cz - sa * hx + ca * hz];
+      addRibbon(c0[0], c0[1], c1[0], c1[1], borderW, col, yLayer);
+      addRibbon(c1[0] - sa * bh, c1[1] + ca * bh, c2[0] + sa * bh, c2[1] - ca * bh, borderW, col, yLayer);
+      addRibbon(c2[0], c2[1], c3[0], c3[1], borderW, col, yLayer);
+      addRibbon(c3[0] + sa * bh, c3[1] - ca * bh, c0[0] - sa * bh, c0[1] + ca * bh, borderW, col, yLayer);
+    }
+    function addPolylineAlternating(pts, width, segLen, colA, colB, yLayer) {
+      var parity = 0;
+      for (var i = 0; i < pts.length - 1; i++) {
+        var a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], total = Math.hypot(dx, dz);
+        if (total < 1e-4) continue;
+        var ux = dx / total, uz = dz / total;
+        for (var d = 0; d < total; d += segLen) {
+          var dEnd = Math.min(total, d + segLen);
+          if (dEnd - d < 0.01 * s) break;
+          addRibbon(a[0] + ux * d, a[1] + uz * d, a[0] + ux * dEnd, a[1] + uz * dEnd, width, (parity % 2 === 0) ? colA : colB, yLayer);
+          parity++;
+        }
+      }
+    }
+    function addPolylineDashed(pts, width, dashLen, gapLen, col, yLayer) {
+      var period = Math.max(1e-3 * s, dashLen + gapLen), eps = 1e-4 * s, carry = 0;
+      for (var i = 0; i < pts.length - 1; i++) {
+        var a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], total = Math.hypot(dx, dz);
+        if (total < 1e-4) continue;
+        var ux = dx / total, uz = dz / total, pos = 0, guard = 0;
+        while (pos < total - eps && guard++ < 512) {
+          var phase = carry - Math.floor(carry / period) * period;
+          if (phase >= period - eps) phase = 0;
+          if (phase < dashLen - eps) {
+            var step = Math.min(total - pos, dashLen - phase);
+            if (step > 0.01 * s) addRibbon(a[0] + ux * pos, a[1] + uz * pos, a[0] + ux * (pos + step), a[1] + uz * (pos + step), width, col, yLayer);
+            pos += Math.max(eps, step); carry += Math.max(eps, step);
+          } else {
+            var gStep = Math.min(total - pos, period - phase);
+            pos += Math.max(eps, gStep); carry += Math.max(eps, gStep);
+          }
+        }
+      }
+    }
+    function addCircleRing(cx, cz, radius, strokeW, segs, col, yLayer) {
+      var n = Math.max(12, segs || 24);
+      for (var i = 0; i < n; i++) {
+        var a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+        addRibbon(cx + Math.cos(a0) * radius, cz + Math.sin(a0) * radius, cx + Math.cos(a1) * radius, cz + Math.sin(a1) * radius, strokeW, col, yLayer);
+      }
+    }
+    function addBowNumeral16(uBase, uTop, zCenter1, zCenter6, charW, strokeW, col, yLayer) {
+      var xBot = minX + uBase * L, xTop = minX + uTop * L, xMid = (xBot + xTop) * 0.50;
+      var hw = charW * 0.5, maxSeg = 0.22 * s, z1 = stbdSign * zCenter1 * halfB, z6 = stbdSign * zCenter6 * halfB, sg = stbdSign;
+      var o1 = hw * 0.36;
+      addRibbon(xBot, z1 - sg * o1, xTop, z1 - sg * o1, strokeW, col, yLayer, maxSeg);
+      addRibbon(xBot, z1 + sg * o1, xTop, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
+      addRibbon(xTop, z1 - sg * o1, xTop, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
+      addRibbon(xBot, z1 - sg * o1, xBot, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
+      addRibbon(xBot, z1 - sg * (o1 + 0.14 * charW), xBot, z1 + sg * (o1 + 0.14 * charW), strokeW * 0.85, col, yLayer, maxSeg);
+      addRibbon(xTop - 0.16 * (xTop - xBot), z1 - sg * (o1 + 0.16 * charW), xTop, z1 - sg * o1, strokeW * 0.85, col, yLayer, maxSeg);
+      var l6 = z6 - sg * hw, r6 = z6 + sg * hw;
+      addRibbon(xBot, l6, xTop, l6, strokeW, col, yLayer, maxSeg);
+      addRibbon(xTop, l6, xTop, r6, strokeW, col, yLayer, maxSeg);
+      addRibbon(xMid, l6, xMid, r6, strokeW, col, yLayer, maxSeg);
+      addRibbon(xBot, l6, xBot, r6, strokeW, col, yLayer, maxSeg);
+      addRibbon(xBot, r6, xMid, r6, strokeW, col, yLayer, maxSeg);
+      addRibbon(xTop - 0.22 * (xTop - xBot), r6, xTop, r6, strokeW, col, yLayer, maxSeg);
+    }
+
+    var TARMAC = [0.02, 0.03, 0.05, 0.34], WHITE = [0.98, 0.99, 1.00, 0.95], YELLOW = [1.00, 0.85, 0.14, 0.95];
+    var RED = [0.95, 0.21, 0.19, 0.95], CAT_DARK = [0.13, 0.16, 0.20, 0.88], CAT_RIM = [0.66, 0.72, 0.78, 0.80];
+    var JBD_PAD = [0.11, 0.14, 0.17, 0.90], SOFT_YELLOW = [0.96, 0.82, 0.22, 0.65];
+
+    if (!isCRN) {
+      var p0 = pt(0.02, 0.07), p1 = pt(0.71, -0.57);
+      var adx = p1[0] - p0[0], adz = p1[1] - p0[1], alen = Math.hypot(adx, adz) || 1;
+      var aux = adx / alen, auz = adz / alen, nSide = (stbdSign > 0) ? 1 : -1;
+      var anx = -auz * nSide, anz = aux * nSide, rw = 0.245 * halfB, rwyYaw = Math.atan2(adz, adx);
+
+      addRibbon(p0[0], p0[1], p1[0], p1[1], rw * 2.55, TARMAC, 0.018);
+      var bowT0 = pt(0.60, 0.02), bowT1 = pt(0.98, 0.02);
+      addRibbon(bowT0[0], bowT0[1], bowT1[0], bowT1[1], halfB * 0.78, TARMAC, 0.018);
+      addAlternatingRibbon(p0[0], p0[1], p1[0], p1[1], 0.115 * s, alen / 7.0, YELLOW, WHITE, 0.033);
+      addLadderRail(p0[0] + anx * rw, p0[1] + anz * rw, p0[0] + adx * 1.01 + anx * rw, p0[1] + adz * 1.01 + anz * rw, 0.14 * s, 0.048 * s, 0.95 * s, 0.044 * s, WHITE, 0.032, true, true);
+      addLadderRail(p0[0] - anx * rw, p0[1] - anz * rw, p0[0] + adx * 0.93 - anx * rw, p0[1] + adz * 0.93 - anz * rw, 0.14 * s, 0.048 * s, 0.95 * s, 0.044 * s, WHITE, 0.032, true, true);
+      var peA = pt(0.735, -0.43), peB = pt(0.655, -0.82);
+      addRibbon(peA[0], peA[1], peB[0], peB[1], 0.056 * s, WHITE, 0.032);
+
+      var sbFoulOff = rw + 0.27 * s;
+      var sbFoulPts = [
+        [p0[0] + anx * sbFoulOff, p0[1] + anz * sbFoulOff],
+        [p0[0] + adx * 0.21 + anx * sbFoulOff, p0[1] + adz * 0.21 + anz * sbFoulOff],
+        pt(0.22, 0.305), pt(0.275, 0.295),
+        [p0[0] + adx * 0.39 + anx * sbFoulOff, p0[1] + adz * 0.39 + anz * sbFoulOff],
+        [p0[0] + adx * 0.99 + anx * sbFoulOff, p0[1] + adz * 0.99 + anz * sbFoulOff]
+      ];
+      var ib = anchors.islandBox;
+      if (ib) {
+        for (var fpI = 0; fpI < sbFoulPts.length; fpI++) {
+          var fp = sbFoulPts[fpI];
+          if (fp[0] >= ib.minX - 0.55 * s && fp[0] <= ib.maxX + 0.55 * s) {
+            var safeLim = ib.minZ - stbdSign * (0.14 * s);
+            if (stbdSign > 0 && fp[1] > safeLim) fp[1] = safeLim;
+            if (stbdSign < 0 && fp[1] < safeLim) fp[1] = safeLim;
+          }
+        }
+      }
+      addPolylineAlternating(sbFoulPts, 0.056 * s, 0.38 * s, RED, WHITE, 0.032);
+      var ptFoulOff = -(rw + 0.27 * s);
+      addAlternatingRibbon(p0[0] + adx * 0.03 + anx * ptFoulOff, p0[1] + adz * 0.03 + anz * ptFoulOff, p0[0] + adx * 0.90 + anx * ptFoulOff, p0[1] + adz * 0.90 + anz * ptFoulOff, 0.056 * s, 0.38 * s, RED, WHITE, 0.032);
+
+      function addCat(a, b, jc, yaw) {
+        addRibbon(a[0], a[1], b[0], b[1], 0.175 * s, CAT_RIM, 0.036);
+        addRibbon(a[0], a[1], b[0], b[1], 0.115 * s, CAT_DARK, 0.039);
+        addRectOutline(jc[0], jc[1], 0.34 * s, 0.44 * s, yaw, 0.044 * s, YELLOW, 0.044);
+        addFilledRect(jc[0], jc[1], 0.26 * s, 0.36 * s, yaw, JBD_PAD, 0.038);
+      }
+      var c1a = pt(0.645, 0.27), c1b = pt(0.975, 0.19);
+      addCat(c1a, c1b, pt(0.605, 0.275), Math.atan2(c1b[1] - c1a[1], c1b[0] - c1a[0]));
+      var c2a = pt(0.645, -0.23), c2b = pt(0.975, -0.17);
+      addCat(c2a, c2b, pt(0.605, -0.23), Math.atan2(c2b[1] - c2a[1], c2b[0] - c2a[0]));
+      var br1a = pt(0.62, 0.115), br1b = pt(0.97, 0.08), br2a = pt(0.62, -0.09), br2b = pt(0.97, -0.065);
+      addAlternatingRibbon(br1a[0], br1a[1], br1b[0], br1b[1], 0.052 * s, 0.34 * s, RED, WHITE, 0.033);
+      addAlternatingRibbon(br2a[0], br2a[1], br2b[0], br2b[1], 0.052 * s, 0.34 * s, RED, WHITE, 0.033);
+      var sfA = pt(0.61, 0.69), sfB = pt(0.755, 0.50);
+      addAlternatingRibbon(sfA[0], sfA[1], sfB[0], sfB[1], 0.052 * s, 0.34 * s, RED, WHITE, 0.033);
+      addCat(pt(0.37, -0.36), pt(0.69, -0.58), pt(0.315, -0.33), rwyYaw);
+      addCat(pt(0.32, -0.59), pt(0.64, -0.73), pt(0.265, -0.56), rwyYaw);
+
+      function addElev(uA, uB, zEdgeF, zInF) {
+        var so = zEdgeF >= 0 ? 1 : -1, du = (uB - uA) * 0.14;
+        addPolylineDashed([pt(uA, zEdgeF), pt(uA + du, zInF), pt(uB - du, zInF), pt(uB, zEdgeF)], 0.044 * s, 0.24 * s, 0.18 * s, YELLOW, 0.033);
+        addPolylineDashed([pt(uA + 0.009, zEdgeF), pt(uA + du + 0.009, zInF + so * 0.042), pt(uB - du - 0.009, zInF + so * 0.042), pt(uB - 0.009, zEdgeF)], 0.044 * s, 0.22 * s, 0.20 * s, RED, 0.034);
+      }
+      addElev(0.48, 0.56, 0.78, 0.52);
+      addElev(0.28, 0.36, 0.78, 0.52);
+      addElev(0.14, 0.22, -0.77, -0.51);
+    } else {
+      var cp0 = pt(0.025, 0.01), cp1 = pt(0.635, -0.585);
+      var cdx = cp1[0] - cp0[0], cdz = cp1[1] - cp0[1], clen = Math.hypot(cdx, cdz) || 1;
+      var cux = cdx / clen, cuz = cdz / clen, cnSide = (stbdSign > 0) ? 1 : -1;
+      var cnx = -cuz * cnSide, cnz = cux * cnSide, crw = 0.245 * halfB, cYaw = Math.atan2(cdz, cdx);
+
+      addRibbon(cp0[0], cp0[1], cp1[0], cp1[1], crw * 2.75, TARMAC, 0.018);
+      var sjT0 = pt(0.66, 0.04), sjT1 = pt(0.985, 0.04);
+      addRibbon(sjT0[0], sjT0[1], sjT1[0], sjT1[1], halfB * 0.66, TARMAC, 0.018, 0.30 * s);
+      addBowNumeral16(0.922, 0.980, -0.15, 0.16, 0.24 * halfB, 0.065 * s, WHITE, 0.036);
+      var bEdgePA = pt(0.72, -0.36), bEdgePB = pt(0.985, -0.30), bEdgeSA = pt(0.72, 0.44), bEdgeSB = pt(0.985, 0.37);
+      addRibbon(bEdgePA[0], bEdgePA[1], bEdgePB[0], bEdgePB[1], 0.042 * s, WHITE, 0.033, 0.28 * s);
+      addRibbon(bEdgeSA[0], bEdgeSA[1], bEdgeSB[0], bEdgeSB[1], 0.042 * s, WHITE, 0.033, 0.28 * s);
+
+      var t1a = pt(0.60, 0.33), t1b = pt(0.915, 0.07), jbd1 = pt(0.585, 0.34);
+      var jbd1Ang = Math.atan2(t1b[1] - t1a[1], t1b[0] - t1a[0]);
+      addDashedRibbon(t1a[0], t1a[1], t1b[0], t1b[1], 0.075 * s, 0.30 * s, 0.22 * s, YELLOW, 0.035);
+      addRectOutline(jbd1[0], jbd1[1], 0.45 * s, 0.37 * s, jbd1Ang, 0.032 * s, CAT_RIM, 0.039);
+      addFilledRect(jbd1[0], jbd1[1], 0.42 * s, 0.34 * s, jbd1Ang, JBD_PAD, 0.040);
+
+      var t3a = pt(0.295, -0.43), t2m = pt(0.59, -0.20), t2b = pt(0.915, -0.02);
+      var jbd2Ang = Math.atan2(t2b[1] - t2m[1], t2b[0] - t2m[0]);
+      addPolylineDashed([t3a, t2m, t2b], 0.075 * s, 0.30 * s, 0.22 * s, YELLOW, 0.035);
+      addRectOutline(t2m[0], t2m[1], 0.45 * s, 0.37 * s, jbd2Ang, 0.032 * s, CAT_RIM, 0.039);
+      addFilledRect(t2m[0], t2m[1], 0.42 * s, 0.34 * s, jbd2Ang, JBD_PAD, 0.040);
+      addRectOutline(t3a[0], t3a[1], 0.45 * s, 0.37 * s, cYaw, 0.032 * s, CAT_RIM, 0.039);
+      addFilledRect(t3a[0], t3a[1], 0.42 * s, 0.34 * s, cYaw, JBD_PAD, 0.040);
+
+      addDashedRibbon(cp0[0], cp0[1], cp1[0], cp1[1], 0.088 * s, 0.34 * s, 0.24 * s, WHITE, 0.034);
+      addLadderRail(cp0[0] + cnx * crw, cp0[1] + cnz * crw, cp1[0] + cnx * crw, cp1[1] + cnz * crw, 0.13 * s, 0.044 * s, 0.90 * s, 0.042 * s, WHITE, 0.033, true, true);
+      addLadderRail(cp0[0] - cnx * crw, cp0[1] - cnz * crw, cp1[0] - cnx * crw, cp1[1] - cnz * crw, 0.13 * s, 0.044 * s, 0.90 * s, 0.042 * s, WHITE, 0.033, true, true);
+
+      var rOff = crw + 0.145 * s;
+      addRibbon(cp0[0] + cnx * rOff, cp0[1] + cnz * rOff, cp1[0] + cnx * rOff, cp1[1] + cnz * rOff, 0.064 * s, RED, 0.033);
+      addRibbon(cp0[0] - cnx * rOff, cp0[1] - cnz * rOff, cp1[0] - cnx * rOff, cp1[1] - cnz * rOff, 0.064 * s, RED, 0.033);
+
+      var spot3 = pt(0.435, -0.41);
+      addCircleRing(spot3[0], spot3[1], 0.24 * s, 0.036 * s, 24, YELLOW, 0.036);
+      addRibbon(spot3[0] - 0.10 * s, spot3[1], spot3[0] + 0.10 * s, spot3[1], 0.030 * s, YELLOW, 0.036);
+      addRibbon(spot3[0], spot3[1] - 0.10 * s, spot3[0], spot3[1] + 0.10 * s, 0.030 * s, YELLOW, 0.036);
+
+      addPolylineDashed([pt(0.575, 0.78), pt(0.575, 0.24), pt(0.48, 0.03), pt(0.285, 0.13), pt(0.03, 0.48)], 0.052 * s, 0.26 * s, 0.22 * s, RED, 0.033);
+      var tdSpots = [pt(0.54, 0.62), pt(0.17, 0.58), pt(0.10, 0.54)];
+      for (var tdi = 0; tdi < tdSpots.length; tdi++) {
+        var td = tdSpots[tdi];
+        addRibbon(td[0] - 0.20 * s, td[1], td[0] + 0.20 * s, td[1], 0.028 * s, SOFT_YELLOW, 0.031);
+        addRibbon(td[0], td[1] - 0.20 * s, td[0], td[1] + 0.20 * s, 0.028 * s, SOFT_YELLOW, 0.031);
+      }
+    }
+    return new Float32Array(tarmacData);
+  }
+
+  function computeViewerParkedSpots(model, fd) {
+    var bounds = model.normBounds || { min: [fd.minX, 0, -0.5], max: [fd.maxX, fd.y + 0.5, 0.5] };
+    var minX = bounds.min[0], maxX = bounds.max[0];
+    var L = Math.max(0.5, maxX - minX);
+    var halfB = Math.max(0.15, Math.max(Math.abs(bounds.min[2]), Math.abs(bounds.max[2])));
+    var stbdSign = (fd.islandZ >= fd.centerZ) ? 1 : -1;
+    var isCRN = /^CRN/i.test(model.name || '') || !!(model.anchors && model.anchors.hasSkiJump);
+    var pref = isCRN
+      ? [{ u: 0.58, zF: 0.62, yaw: -0.26 }, { u: 0.21, zF: 0.58, yaw: -0.24 }, { u: 0.07, zF: 0.54, yaw: -0.20 }]
+      : [{ u: 0.42, zF: 0.56, yaw: -0.26 }, { u: 0.59, zF: 0.58, yaw: -0.26 }, { u: 0.08, zF: 0.52, yaw: -0.20 }];
+    return pref.map(function (pr) {
+      return { x: minX + pr.u * L, z: stbdSign * pr.zF * halfB, yaw: stbdSign > 0 ? pr.yaw : -pr.yaw };
+    });
+  }
+
   ComponentRig.prototype.buildFrameData = function (model, modelHasNative, normalMode) {
     var drawItems = [];
     var lineSegs = [];
@@ -839,7 +1149,8 @@
       drawItems.push({ verts: this.sharedMeshes.splash, matrix: pMat, objId: 0.91, colorClass: 0.85 });
     }
 
-    // 6. Carrier Runway Markings (always visible on CARRIER) & Air Wing Ops (Real fighter.glb + STRICT CLEAR RUNWAY during Takeoff/Landing!)
+    // 6. Carrier Runway Markings (depth-tested solid ribbons matching main game) & Air Wing Ops
+    var deckMarkTris = null;
     if (!isAir && (model.archetype === 'CARRIER' || this.deckJetsVisible || this.airMode !== 'PARKED')) {
       var fd = {
         minX: anchors.flightDeck.minX,
@@ -854,62 +1165,14 @@
       var dW = Math.max(0.25, fd.width);
       var portSign = fd.islandZ >= fd.centerZ ? -1 : 1;
       var stbdSign = -portSign;
-      var mkY = fd.y + 0.03;
-      var colW = [0.97, 0.99, 1.0, 0.95];
-      var colA = [1.0, 0.84, 0.36, 0.92];
-      var colSW = [0.82, 0.92, 0.98, 0.72];
-      var pushMark = function (x0, z0, x1, z1, col, dy0, dy1) {
-        lineSegs.push({
-          a: M3.transformPoint(shipMatrix, [x0, mkY + (dy0 || 0), z0]),
-          b: M3.transformPoint(shipMatrix, [x1, mkY + (dy1 || 0), z1]),
-          col: col
-        });
-      };
 
-      // Angled landing deck borders, foul lines, dashed centerline, piano keys & arresting wires
-      var ax0 = fd.minX + dL * 0.03, az0 = fd.centerZ;
-      var ax1 = fd.minX + dL * 0.65, az1 = fd.centerZ + portSign * dW * 0.30;
-      var angDx = ax1 - ax0, angDz = az1 - az0, angLen = Math.hypot(angDx, angDz) || 1;
-      var nx = -angDz / angLen, nz = angDx / angLen;
-      var rw = dW * 0.19, foul = rw + dW * 0.032;
-      pushMark(ax0 + nx * rw, az0 + nz * rw, ax1 + nx * rw, az1 + nz * rw, colW);
-      pushMark(ax0 - nx * rw, az0 - nz * rw, ax1 - nx * rw, az1 - nz * rw, colW);
-      pushMark(ax0 + nx * foul, az0 + nz * foul, ax1 + nx * foul, az1 + nz * foul, colA);
-      pushMark(ax0 - nx * foul, az0 - nz * foul, ax1 - nx * foul, az1 - nz * foul, colA);
-      for (var dd = 0; dd < 9; dd++) {
-        var t0 = 0.11 + (dd / 9) * 0.84;
-        var t1 = t0 + 0.056;
-        pushMark(ax0 + angDx * t0, az0 + angDz * t0, ax0 + angDx * t1, az0 + angDz * t1, colW);
-      }
-      // Stern threshold piano keys + bar
-      pushMark(ax0 + angDx * 0.02 - nx * rw, az0 + angDz * 0.02 - nz * rw, ax0 + angDx * 0.02 + nx * rw, az0 + angDz * 0.02 + nz * rw, colW);
-      for (var pkKey = -2; pkKey <= 2; pkKey++) {
-        var o = pkKey * (rw * 0.34);
-        pushMark(ax0 + angDx * 0.025 + nx * o, az0 + angDz * 0.025 + nz * o, ax0 + angDx * 0.085 + nx * o, az0 + angDz * 0.085 + nz * o, colW);
-      }
-      // 4 arresting wires
-      var wireTs = [0.14, 0.21, 0.28, 0.35];
-      for (var wtI = 0; wtI < wireTs.length; wtI++) {
-        var wt = wireTs[wtI];
-        pushMark(ax0 + angDx * wt - nx * rw * 0.88, az0 + angDz * wt - nz * rw * 0.88, ax0 + angDx * wt + nx * rw * 0.88, az0 + angDz * wt + nz * rw * 0.88, colA);
-      }
-      // Dual bow catapult / launch tracks
-      var bx0 = fd.minX + dL * 0.56, bx1 = fd.maxX - dL * 0.03;
-      var catZs = [fd.centerZ - dW * 0.13, fd.centerZ + dW * 0.13];
-      for (var ctI = 0; ctI < catZs.length; ctI++) {
-        var cz = catZs[ctI];
-        pushMark(bx0, cz, bx1, cz, colA);
-        pushMark(bx0 - dL * 0.02, cz - dW * 0.04, bx0 - dL * 0.02, cz + dW * 0.04, [1.0, 0.44, 0.34, 0.84]);
-        for (var tk = 0.15; tk <= 0.85; tk += 0.20) {
-          var txT = bx0 + (bx1 - bx0) * tk;
-          pushMark(txT, cz - dW * 0.025, txT, cz + dW * 0.025, colW);
+      if (model.archetype === 'CARRIER') {
+        if (this.cachedDeckModelRef !== model) {
+          this.cachedDeckModelRef = model;
+          this.cachedDeckMarkTris = buildViewerCarrierDeckMarkings(model);
         }
+        deckMarkTris = this.cachedDeckMarkTris;
       }
-      // Starboard apron line + bow chevron
-      var apronLineZ = fd.centerZ + stbdSign * dW * 0.27;
-      pushMark(fd.minX + dL * 0.06, apronLineZ, fd.maxX - dL * 0.08, apronLineZ, colSW);
-      pushMark(bx1 - dL * 0.045, fd.centerZ - dW * 0.07, bx1, fd.centerZ, colW);
-      pushMark(bx1 - dL * 0.045, fd.centerZ + dW * 0.07, bx1, fd.centerZ, colW);
 
       if (this.deckJetsVisible || this.airMode !== 'PARKED') {
         var hasRealFighter = !!this.carrierFighterSmooth;
@@ -962,16 +1225,11 @@
 
         if (this.airMode === 'PARKED') {
           this.airPhaseKey = 'phase_parked';
-          // 3 proportional jets parked strictly off-runway on the starboard open apron
-          var apronZ = fd.centerZ + stbdSign * dW * 0.35;
-          var noseYaw = stbdSign > 0 ? -0.30 : 0.30;
-          var parkSpots = [
-            { x: fd.minX + dL * 0.24, z: apronZ, yaw: noseYaw },
-            { x: fd.minX + dL * 0.44, z: apronZ, yaw: noseYaw * 0.85 },
-            { x: fd.minX + dL * 0.64, z: apronZ, yaw: noseYaw * 0.70 }
-          ];
+          // 3 proportional jets parked cleanly on the open starboard apron bays (clear of island, runway & launch tracks)
+          var parkSpots = computeViewerParkedSpots(model, fd);
+          var parkY = (anchors.deckSurfaceY !== undefined ? anchors.deckSurfaceY : anchors.flightDeck.y) + deckOff + 0.04;
           for (var pk = 0; pk < parkSpots.length; pk++) {
-            addJetFromPose({ x: parkSpots[pk].x, y: fd.y, z: parkSpots[pk].z, yaw: parkSpots[pk].yaw, pitch: 0.02, roll: 0 }, pk);
+            addJetFromPose({ x: parkSpots[pk].x, y: parkY, z: parkSpots[pk].z, yaw: parkSpots[pk].yaw, pitch: 0.02, roll: 0 }, pk);
           }
         } else if (this.airMode === 'TAKEOFF') {
           var u1 = (this.airTime % 8.5) / 8.5;
@@ -1016,6 +1274,8 @@
       shipMatrix: shipMatrix,
       drawItems: drawItems,
       lineSegs: lineSegs,
+      deckMarkTris: deckMarkTris,
+      deckOffsetY: deckOff,
       phaseKey: this.airPhaseKey
     };
   };

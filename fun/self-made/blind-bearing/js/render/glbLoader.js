@@ -629,24 +629,74 @@
         if (isCarrierOpt || shipMeta.flightDeck) {
           var cfd = shipMeta.flightDeck;
           if (!shipMeta.carrierFighterRatio) shipMeta.carrierFighterRatio = 0.078;
-          var numBins = 16;
-          var pMinX = cfd.minX;
+          var hullSpanX = Math.max(1e-4, nMaxX - nMinX);
+          var sc18 = hullSpanX / 18.0;
+          var numBins = 32;
+          var pMinX = nMinX;
           var pMaxX = nMaxX;
-          var pSpan = Math.max(1e-4, pMaxX - pMinX);
-          var binYs = [];
+          var pSpan = hullSpanX;
           var bi;
+
+          // 1. Detect islandBox FIRST using scale-proportional height threshold so it works at any normalization scale
+          var islandSign = cfd.islandZ >= cfd.centerZ ? 1 : -1;
+          var islXBins = [];
+          for (bi = 0; bi < numBins; bi++) {
+            islXBins.push({ minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, count: 0 });
+          }
+          var islHeightThresh = cfd.y + Math.max(0.18, hullSpanX * 0.03);
+          for (var wi0 = 0; wi0 < out.length; wi0 += 8) {
+            var ix = out[wi0], iy = out[wi0 + 1], iz = out[wi0 + 2];
+            if (iy > islHeightThresh && ((iz - cfd.centerZ) * islandSign > cfd.width * 0.16) && ix < nMaxX - hullSpanX * 0.06) {
+              var ixb = Math.floor(((ix - pMinX) / pSpan) * numBins);
+              if (ixb >= 0 && ixb < numBins) {
+                var ibin = islXBins[ixb];
+                if (ix < ibin.minX) ibin.minX = ix; if (ix > ibin.maxX) ibin.maxX = ix;
+                if (iz < ibin.minZ) ibin.minZ = iz; if (iz > ibin.maxZ) ibin.maxZ = iz;
+                ibin.count++;
+              }
+            }
+          }
+          // Keep only the densest contiguous island cluster (ignores thin distant masts/antennas)
+          var peakIdx = -1, peakCnt = 0;
+          for (bi = 0; bi < numBins; bi++) {
+            if (islXBins[bi].count > peakCnt) { peakCnt = islXBins[bi].count; peakIdx = bi; }
+          }
+          var iMinX = Infinity, iMaxX = -Infinity, iMinZ = Infinity, iMaxZ = -Infinity, iCnt = 0;
+          if (peakIdx >= 0 && peakCnt > 0) {
+            var thresh = Math.max(20, peakCnt * 0.08);
+            var loB = peakIdx, hiB = peakIdx;
+            while (loB > 0 && islXBins[loB - 1].count >= thresh) loB--;
+            while (hiB < numBins - 1 && islXBins[hiB + 1].count >= thresh) hiB++;
+            for (bi = loB; bi <= hiB; bi++) {
+              var cb = islXBins[bi];
+              if (cb.count <= 0) continue;
+              if (cb.minX < iMinX) iMinX = cb.minX; if (cb.maxX > iMaxX) iMaxX = cb.maxX;
+              if (cb.minZ < iMinZ) iMinZ = cb.minZ; if (cb.maxZ > iMaxZ) iMaxZ = cb.maxZ;
+              iCnt += cb.count;
+            }
+          }
+          var islandBox = iCnt > 0 ? { minX: iMinX, maxX: iMaxX, minZ: iMinZ, maxZ: iMaxZ } : null;
+          var padIX = 0.25 * sc18, padIZ = 0.15 * sc18;
+
+          // 2. Compute clean 32-bin median deckProfileY strictly OUTSIDE islandBox (nMinX .. nMaxX)
+          var binYs = [];
           for (bi = 0; bi < numBins; bi++) binYs.push([]);
-          var centerBand = Math.max(0.7, cfd.width * 0.36);
+          var centerBand = Math.max(0.85 * sc18, cfd.width * 0.34);
+          var yFloor = cfd.y - 0.35 * sc18;
+          var yCeil = cfd.y + hullSpanX * 0.055;
           for (var tiD = 0; tiD < out.length; tiD += 24) {
             var nyAvg = (out[tiD + 4] + out[tiD + 12] + out[tiD + 20]) / 3;
-            if (nyAvg <= 0.70) continue;
-            var tz0 = out[tiD + 2], tz1 = out[tiD + 10], tz2 = out[tiD + 18];
-            var tMinZ = Math.min(tz0, tz1, tz2), tMaxZ = Math.max(tz0, tz1, tz2);
-            if (tMaxZ < cfd.centerZ - centerBand || tMinZ > cfd.centerZ + centerBand) continue;
-            var ty0 = out[tiD + 1], ty1 = out[tiD + 9], ty2 = out[tiD + 17];
-            var tyAvg = (ty0 + ty1 + ty2) / 3;
-            if (tyAvg < cfd.y - 0.32 || tyAvg > cfd.y + 0.85) continue;
+            if (nyAvg <= 0.68) continue;
             var tx0 = out[tiD], tx1 = out[tiD + 8], tx2 = out[tiD + 16];
+            var ty0 = out[tiD + 1], ty1 = out[tiD + 9], ty2 = out[tiD + 17];
+            var tz0 = out[tiD + 2], tz1 = out[tiD + 10], tz2 = out[tiD + 18];
+            var txAvg = (tx0 + tx1 + tx2) / 3;
+            var tyAvg = (ty0 + ty1 + ty2) / 3;
+            var tzAvg = (tz0 + tz1 + tz2) / 3;
+            if (Math.abs(tzAvg - cfd.centerZ) >= centerBand) continue;
+            if (tyAvg < yFloor || tyAvg > yCeil) continue;
+            if (islandBox && txAvg >= islandBox.minX - padIX && txAvg <= islandBox.maxX + padIX &&
+                tzAvg >= islandBox.minZ - padIZ && tzAvg <= islandBox.maxZ + padIZ) continue;
             var tMinX = Math.min(tx0, tx1, tx2), tMaxX = Math.max(tx0, tx1, tx2);
             var b0 = Math.max(0, Math.floor(((tMinX - pMinX) / pSpan) * numBins));
             var b1 = Math.min(numBins - 1, Math.floor(((tMaxX - pMinX) / pSpan) * numBins));
@@ -659,7 +709,7 @@
             var arrY = binYs[bi];
             if (arrY.length > 0) {
               arrY.sort(function (a, b) { return a - b; });
-              rawProf.push(arrY[Math.floor((arrY.length - 1) * 0.90)]);
+              rawProf.push(arrY[Math.floor(arrY.length * 0.5)]);
             } else {
               rawProf.push(null);
             }
@@ -680,62 +730,52 @@
               } else if (rIdx >= 0) {
                 pyVal = rawProf[rIdx];
               } else {
-                pyVal = cfd.y - 0.04;
+                pyVal = cfd.y - 0.04 * sc18;
               }
             }
             deckProfileY.push({ x: pMinX + ((bi + 0.5) / numBins) * pSpan, y: pyVal });
           }
-          var midBins = deckProfileY.slice(0, 10).map(function (pt) { return pt.y; }).sort(function (a, b) { return a - b; });
-          var deckSurfaceY = midBins.length ? midBins[Math.floor(midBins.length * 0.5)] : (cfd.y - 0.04);
-          var hasSkiJump = (deckProfileY[deckProfileY.length - 1].y - deckSurfaceY) > 0.14;
 
-          var islandSign = cfd.islandZ >= cfd.centerZ ? 1 : -1;
-          var islXBins = [];
-          for (bi = 0; bi < numBins; bi++) {
-            islXBins.push({ minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, count: 0 });
+          var midBins = deckProfileY.slice(4, 21).map(function (pt) { return pt.y; }).sort(function (a, b) { return a - b; });
+          var deckSurfaceY = midBins.length ? midBins[Math.floor(midBins.length * 0.5)] : (cfd.y - 0.04 * sc18);
+          var bowTipY = Math.max(deckProfileY[numBins - 1].y, deckProfileY[numBins - 2].y);
+          var hasSkiJump = (bowTipY - deckSurfaceY) > hullSpanX * 0.008;
+
+          // Keep flat-deck carriers strictly level; on ski-jump carriers clamp minor seam dips to deckSurfaceY
+          if (!hasSkiJump) {
+            for (bi = 0; bi < numBins; bi++) {
+              deckProfileY[bi].y = deckSurfaceY;
+            }
+          } else {
+            for (bi = 0; bi < numBins; bi++) {
+              if (deckProfileY[bi].y < deckSurfaceY) deckProfileY[bi].y = deckSurfaceY;
+              if (bi > 0 && bi > Math.floor(numBins * 0.70) && deckProfileY[bi].y < deckProfileY[bi - 1].y) {
+                deckProfileY[bi].y = deckProfileY[bi - 1].y;
+              }
+            }
           }
+
+          // 3. Compute 32-bin deckWidthByX excluding islandBox
           var deckWidths = [];
           for (bi = 0; bi < numBins; bi++) deckWidths.push({ minZ: Infinity, maxZ: -Infinity, count: 0 });
           for (var wi = 0; wi < out.length; wi += 8) {
             var wx = out[wi], wy = out[wi + 1], wz = out[wi + 2], wny = out[wi + 4];
+            if (wny <= 0.70) continue;
             var xb = Math.floor(((wx - pMinX) / pSpan) * numBins);
-            if (wy > deckSurfaceY + 0.55 && ((wz - cfd.centerZ) * islandSign > cfd.width * 0.18) && wx < cfd.maxX - 0.3) {
-              if (xb >= 0 && xb < numBins) {
-                var ibin = islXBins[xb];
-                if (wx < ibin.minX) ibin.minX = wx; if (wx > ibin.maxX) ibin.maxX = wx;
-                if (wz < ibin.minZ) ibin.minZ = wz; if (wz > ibin.maxZ) ibin.maxZ = wz;
-                ibin.count++;
-              }
-            }
-            if (wny > 0.70 && Math.abs(wy - deckSurfaceY) < 0.35 && xb >= 0 && xb < numBins) {
-              if (wz < deckWidths[xb].minZ) deckWidths[xb].minZ = wz;
-              if (wz > deckWidths[xb].maxZ) deckWidths[xb].maxZ = wz;
-              deckWidths[xb].count++;
-            }
+            if (xb < 0 || xb >= numBins) continue;
+            var binRefY = deckProfileY[xb].y;
+            if (Math.abs(wy - binRefY) >= 0.35 * sc18) continue;
+            if (islandBox && wx >= islandBox.minX - padIX && wx <= islandBox.maxX + padIX &&
+                (wz - cfd.centerZ) * islandSign >= (islandBox.minZ - cfd.centerZ) * islandSign - padIZ) continue;
+            if (wz < deckWidths[xb].minZ) deckWidths[xb].minZ = wz;
+            if (wz > deckWidths[xb].maxZ) deckWidths[xb].maxZ = wz;
+            deckWidths[xb].count++;
           }
-          // Keep only the densest contiguous island cluster (ignores tiny distant masts/antennas)
-          var peakIdx = -1, peakCnt = 0;
-          for (bi = 0; bi < numBins; bi++) {
-            if (islXBins[bi].count > peakCnt) { peakCnt = islXBins[bi].count; peakIdx = bi; }
-          }
-          var iMinX = Infinity, iMaxX = -Infinity, iMinZ = Infinity, iMaxZ = -Infinity, iCnt = 0;
-          if (peakIdx >= 0 && peakCnt > 0) {
-            var thresh = Math.max(25, peakCnt * 0.08);
-            var loB = peakIdx, hiB = peakIdx;
-            while (loB > 0 && islXBins[loB - 1].count >= thresh) loB--;
-            while (hiB < numBins - 1 && islXBins[hiB + 1].count >= thresh) hiB++;
-            for (bi = loB; bi <= hiB; bi++) {
-              var cb = islXBins[bi];
-              if (cb.count <= 0) continue;
-              if (cb.minX < iMinX) iMinX = cb.minX; if (cb.maxX > iMaxX) iMaxX = cb.maxX;
-              if (cb.minZ < iMinZ) iMinZ = cb.minZ; if (cb.maxZ > iMaxZ) iMaxZ = cb.maxZ;
-              iCnt += cb.count;
-            }
-          }
+
           shipMeta.deckProfileY = deckProfileY;
           shipMeta.deckSurfaceY = deckSurfaceY;
           shipMeta.hasSkiJump = hasSkiJump;
-          shipMeta.islandBox = iCnt > 0 ? { minX: iMinX, maxX: iMaxX, minZ: iMinZ, maxZ: iMaxZ } : null;
+          shipMeta.islandBox = islandBox;
           shipMeta.deckWidthByX = deckWidths.map(function (dw, idx) {
             return {
               x: pMinX + ((idx + 0.5) / numBins) * pSpan,

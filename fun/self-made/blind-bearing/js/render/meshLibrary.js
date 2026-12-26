@@ -1744,12 +1744,28 @@
       var meta = parts && parts.shipMeta;
       var fd = meta && meta.flightDeck;
       if (!fd) return { tarmac: new Float32Array(0), lines: new Float32Array(0) };
-      var bounds = parts.bounds || { min: [fd.minX, 0, fd.centerZ - fd.width * 0.5], max: [fd.maxX, fd.y + 1.0, fd.centerZ + fd.width * 0.5] };
+      var bounds = parts.bounds || {
+        min: [fd.minX, 0, fd.centerZ - fd.width * 0.5],
+        max: [fd.maxX, fd.y + 1.0, fd.centerZ + fd.width * 0.5]
+      };
       var profile = (meta.deckProfileY && meta.deckProfileY.length >= 2) ? meta.deckProfileY : null;
       var baseDeckY = (meta.deckSurfaceY !== undefined) ? meta.deckSurfaceY : fd.y;
+      var hasSkiJump = !!meta.hasSkiJump;
+      var faction = (parts && parts.faction) ? String(parts.faction).toUpperCase() : (hasSkiJump ? 'CRN' : 'UFN');
+      var useCRN = (faction === 'CRN') || hasSkiJump;
+
+      var minX = bounds.min[0], maxX = bounds.max[0];
+      var L = Math.max(1.0, maxX - minX);
+      var s = L / 18.0;
+      var halfB = Math.max(0.5 * s, Math.max(Math.abs(bounds.min[2]), Math.abs(bounds.max[2])));
+      var stbdSign = (fd.islandZ >= fd.centerZ) ? 1 : -1;
+
+      function pt(u, zFrac) {
+        return [minX + u * L, stbdSign * zFrac * halfB];
+      }
 
       function sampleDeckY(x) {
-        if (!profile) return baseDeckY;
+        if (!hasSkiJump || !profile) return baseDeckY;
         if (x <= profile[0].x) return profile[0].y;
         var last = profile[profile.length - 1];
         if (x >= last.x) return last.y;
@@ -1764,144 +1780,428 @@
         return baseDeckY;
       }
 
-      var L = Math.max(1.0, fd.maxX - fd.minX);
-      var W = Math.max(0.5, fd.width);
-      var portSign = (fd.islandZ >= fd.centerZ) ? -1 : 1;
-      var stbdSign = -portSign;
-
       var tarmacData = [];
-      function pushTarmacTri(p0, p1, p2, col) {
+      function pushTri(p0, p1, p2, col) {
         tarmacData.push(p0[0], p0[1], p0[2], col[0], col[1], col[2], col[3]);
         tarmacData.push(p1[0], p1[1], p1[2], col[0], col[1], col[2], col[3]);
         tarmacData.push(p2[0], p2[1], p2[2], col[0], col[1], col[2], col[3]);
       }
-      function addTarmacStrip(x0, z0, x1, z1, halfW, segs, col) {
+
+      function addRibbon(x0, z0, x1, z1, width, col, yLayer, maxSegLen) {
         var dx = x1 - x0, dz = z1 - z0;
-        var segLen = Math.hypot(dx, dz) || 1;
+        var segLen = Math.hypot(dx, dz);
+        if (segLen < 1e-4) return;
         var nx = -dz / segLen, nz = dx / segLen;
-        for (var s = 0; s < segs; s++) {
-          var t0 = s / segs, t1 = (s + 1) / segs;
+        var hw = width * 0.5;
+        var yOff = (yLayer !== undefined ? yLayer : 0.032) * s;
+        var skiX = minX + L * 0.68;
+        var stepMax = maxSegLen || ((hasSkiJump && Math.max(x0, x1) > skiX) ? (0.32 * s) : (2.2 * s));
+        var segs = Math.max(1, Math.ceil(segLen / stepMax));
+        for (var k = 0; k < segs; k++) {
+          var t0 = k / segs, t1 = (k + 1) / segs;
           var cx0 = x0 + dx * t0, cz0 = z0 + dz * t0;
           var cx1 = x0 + dx * t1, cz1 = z0 + dz * t1;
-          var xl0 = cx0 - nx * halfW, zl0 = cz0 - nz * halfW;
-          var xr0 = cx0 + nx * halfW, zr0 = cz0 + nz * halfW;
-          var xl1 = cx1 - nx * halfW, zl1 = cz1 - nz * halfW;
-          var xr1 = cx1 + nx * halfW, zr1 = cz1 + nz * halfW;
-          var yl0 = sampleDeckY(xl0) + 0.024, yr0 = sampleDeckY(xr0) + 0.024;
-          var yl1 = sampleDeckY(xl1) + 0.024, yr1 = sampleDeckY(xr1) + 0.024;
-          pushTarmacTri([xl0, yl0, zl0], [xr0, yr0, zr0], [xr1, yr1, zr1], col);
-          pushTarmacTri([xl0, yl0, zl0], [xr1, yr1, zr1], [xl1, yl1, zl1], col);
+          var xl0 = cx0 - nx * hw, zl0 = cz0 - nz * hw;
+          var xr0 = cx0 + nx * hw, zr0 = cz0 + nz * hw;
+          var xl1 = cx1 - nx * hw, zl1 = cz1 - nz * hw;
+          var xr1 = cx1 + nx * hw, zr1 = cz1 + nz * hw;
+          var yl0 = sampleDeckY(xl0) + yOff, yr0 = sampleDeckY(xr0) + yOff;
+          var yl1 = sampleDeckY(xl1) + yOff, yr1 = sampleDeckY(xr1) + yOff;
+          pushTri([xl0, yl0, zl0], [xr0, yr0, zr0], [xr1, yr1, zr1], col);
+          pushTri([xl0, yl0, zl0], [xr1, yr1, zr1], [xl1, yl1, zl1], col);
         }
       }
 
-      var lb = new LineBuilder();
-      function addDeckSeg(x0, z0, x1, z1, col, subSteps) {
-        var n = Math.max(1, subSteps || 1);
-        for (var s = 0; s < n; s++) {
-          var t0 = s / n, t1 = (s + 1) / n;
-          var px0 = x0 + (x1 - x0) * t0, pz0 = z0 + (z1 - z0) * t0;
-          var px1 = x0 + (x1 - x0) * t1, pz1 = z0 + (z1 - z0) * t1;
-          lb.addLine([px0, sampleDeckY(px0) + 0.044, pz0], [px1, sampleDeckY(px1) + 0.044, pz1], col);
-        }
-      }
-      function addThickLine(x0, z0, x1, z1, widthOff, col, subSteps) {
+      function addDashedRibbon(x0, z0, x1, z1, width, dashLen, gapLen, col, yLayer) {
         var dx = x1 - x0, dz = z1 - z0;
-        var ln = Math.hypot(dx, dz) || 1;
-        var nx = -dz / ln, nz = dx / ln;
-        addDeckSeg(x0 + nx * widthOff, z0 + nz * widthOff, x1 + nx * widthOff, z1 + nz * widthOff, col, subSteps);
-        addDeckSeg(x0 - nx * widthOff, z0 - nz * widthOff, x1 - nx * widthOff, z1 - nz * widthOff, col, subSteps);
-      }
-
-      var WHITE = [0.97, 0.99, 1.00, 0.96];
-      var AMBER = [1.00, 0.84, 0.36, 0.94];
-      var SOFT_WHITE = [0.82, 0.92, 0.98, 0.76];
-      var RED_WARN = [1.00, 0.44, 0.34, 0.84];
-      var TARMAC = [0.03, 0.06, 0.10, 0.46];
-      var boldOff = Math.max(0.012, 0.004 * L);
-
-      // 1. Angled Landing Runway
-      var ax0 = fd.minX + L * 0.03, az0 = fd.centerZ + portSign * W * 0.00;
-      var ax1 = fd.minX + L * 0.65, az1 = fd.centerZ + portSign * W * 0.33;
-      var angDx = ax1 - ax0, angDz = az1 - az0;
-      var angLen = Math.hypot(angDx, angDz) || 1;
-      var anx = -angDz / angLen, anz = angDx / angLen;
-      var rw = W * 0.20;
-      var foulOff = rw + W * 0.035;
-
-      addTarmacStrip(ax0, az0, ax1, az1, W * 0.24, 10, TARMAC);
-
-      // Twin bold white solid edge borders
-      addThickLine(ax0 + anx * rw, az0 + anz * rw, ax1 + anx * rw, az1 + anz * rw, boldOff, WHITE, 4);
-      addThickLine(ax0 - anx * rw, az0 - anz * rw, ax1 - anx * rw, az1 - anz * rw, boldOff, WHITE, 4);
-      // Flanking amber foul/safety lines
-      addDeckSeg(ax0 + anx * foulOff, az0 + anz * foulOff, ax1 + anx * foulOff, az1 + anz * foulOff, AMBER, 4);
-      addDeckSeg(ax0 - anx * foulOff, az0 - anz * foulOff, ax1 - anx * foulOff, az1 - anz * foulOff, AMBER, 4);
-      // Bold dashed white centerline (9 dashes from t=0.11..0.95)
-      for (var d = 0; d < 9; d++) {
-        var dt0 = 0.11 + (d / 9) * 0.84;
-        var dt1 = Math.min(0.95, dt0 + 0.056);
-        addThickLine(ax0 + angDx * dt0, az0 + angDz * dt0, ax0 + angDx * dt1, az0 + angDz * dt1, boldOff * 0.85, WHITE, 1);
-      }
-      // Stern threshold bar & 5 piano key stripes
-      addDeckSeg(ax0 + angDx * 0.02 - anx * rw, az0 + angDz * 0.02 - anz * rw, ax0 + angDx * 0.02 + anx * rw, az0 + angDz * 0.02 + anz * rw, WHITE, 1);
-      for (var pk = -2; pk <= 2; pk++) {
-        var pOff = pk * (rw * 0.34);
-        addThickLine(
-          ax0 + angDx * 0.025 + anx * pOff, az0 + angDz * 0.025 + anz * pOff,
-          ax0 + angDx * 0.085 + anx * pOff, az0 + angDz * 0.085 + anz * pOff,
-          boldOff * 0.7, WHITE, 1
-        );
-      }
-      // 4 arresting gear cross-wires
-      var wireTs = [0.14, 0.21, 0.28, 0.35];
-      for (var wi = 0; wi < wireTs.length; wi++) {
-        var wt = wireTs[wi];
-        addThickLine(
-          ax0 + angDx * wt - anx * rw * 0.88, az0 + angDz * wt - anz * rw * 0.88,
-          ax0 + angDx * wt + anx * rw * 0.88, az0 + angDz * wt + anz * rw * 0.88,
-          boldOff * 0.5, AMBER, 1
-        );
-      }
-
-      // 2. Forward Bow Catapult / Ski-Jump Launch Tracks
-      var bx0 = fd.minX + L * 0.56;
-      var bx1 = meta.hasSkiJump ? Math.min(bounds.max[0] - L * 0.03, fd.maxX + L * 0.13) : (fd.maxX - L * 0.03);
-      var bowSteps = meta.hasSkiJump ? 8 : 2;
-      addTarmacStrip(bx0, fd.centerZ, bx1, fd.centerZ, W * 0.25, 6, TARMAC);
-
-      var catZs = [fd.centerZ - W * 0.13, fd.centerZ + W * 0.13];
-      for (var ci = 0; ci < catZs.length; ci++) {
-        var cz = catZs[ci];
-        addThickLine(bx0, cz, bx1, cz, boldOff * 0.85, AMBER, bowSteps);
-        // Jet Blast Deflector (JBD) bar behind each track
-        addThickLine(bx0 - L * 0.02, cz - W * 0.045, bx0 - L * 0.02, cz + W * 0.045, boldOff * 0.65, RED_WARN, 1);
-        for (var tk = 0.16; tk <= 0.88; tk += 0.18) {
-          var tx = bx0 + (bx1 - bx0) * tk;
-          addDeckSeg(tx, cz - W * 0.028, tx, cz + W * 0.028, WHITE, 1);
+        var total = Math.hypot(dx, dz);
+        if (total < 1e-4) return;
+        var ux = dx / total, uz = dz / total;
+        var period = Math.max(1e-4, dashLen + gapLen);
+        for (var d = 0; d < total; d += period) {
+          var dEnd = Math.min(total, d + dashLen);
+          if (dEnd - d < 0.01 * s) break;
+          addRibbon(x0 + ux * d, z0 + uz * d, x0 + ux * dEnd, z0 + uz * dEnd, width, col, yLayer);
         }
       }
-      // Bow aiming chevron
-      addThickLine(bx1 - L * 0.048, fd.centerZ - W * 0.075, bx1, fd.centerZ, boldOff * 0.7, WHITE, 2);
-      addThickLine(bx1 - L * 0.048, fd.centerZ + W * 0.075, bx1, fd.centerZ, boldOff * 0.7, WHITE, 2);
 
-      // 3. Starboard Parking Apron Foul Line (split cleanly outside islandBox) & Deck-End Safety Stripes
-      var apronZ = fd.centerZ + stbdSign * W * 0.27;
-      var ib = meta.islandBox;
-      var apStart = fd.minX + L * 0.05;
-      var apEnd = fd.maxX - L * 0.07;
-      if (ib && ib.maxX > apStart && ib.minX < apEnd && apronZ >= ib.minZ - W * 0.08 && apronZ <= ib.maxZ + W * 0.08) {
-        if (ib.minX - L * 0.02 > apStart) addDeckSeg(apStart, apronZ, ib.minX - L * 0.02, apronZ, SOFT_WHITE, 2);
-        if (ib.maxX + L * 0.02 < apEnd) addDeckSeg(ib.maxX + L * 0.02, apronZ, apEnd, apronZ, SOFT_WHITE, 2);
-      } else {
-        addDeckSeg(apStart, apronZ, apEnd, apronZ, SOFT_WHITE, 4);
+      function addAlternatingRibbon(x0, z0, x1, z1, width, segLen, colA, colB, yLayer) {
+        var dx = x1 - x0, dz = z1 - z0;
+        var total = Math.hypot(dx, dz);
+        if (total < 1e-4) return;
+        var ux = dx / total, uz = dz / total;
+        var count = Math.max(1, Math.ceil(total / Math.max(1e-4, segLen)));
+        var actualSeg = total / count;
+        for (var i = 0; i < count; i++) {
+          var d0 = i * actualSeg, d1 = (i + 1) * actualSeg;
+          addRibbon(x0 + ux * d0, z0 + uz * d0, x0 + ux * d1, z0 + uz * d1, width, (i % 2 === 0) ? colA : colB, yLayer);
+        }
       }
-      // Stern & bow transverse deck-end safety stripes
-      addDeckSeg(fd.minX + L * 0.015, fd.centerZ - W * 0.36, fd.minX + L * 0.015, fd.centerZ + W * 0.36, AMBER, 1);
-      addDeckSeg(bx1, fd.centerZ - W * 0.22, bx1, fd.centerZ + W * 0.22, WHITE, 1);
+
+      function addLadderRail(x0, z0, x1, z1, railGap, railW, rungSpacing, rungW, col, yLayer, capStart, capEnd) {
+        var dx = x1 - x0, dz = z1 - z0;
+        var total = Math.hypot(dx, dz);
+        if (total < 1e-4) return;
+        var ux = dx / total, uz = dz / total;
+        var nx = -uz, nz = ux;
+        var ho = railGap * 0.5;
+        addRibbon(x0 + nx * ho, z0 + nz * ho, x1 + nx * ho, z1 + nz * ho, railW, col, yLayer);
+        addRibbon(x0 - nx * ho, z0 - nz * ho, x1 - nx * ho, z1 - nz * ho, railW, col, yLayer);
+        var span = ho + railW * 0.5;
+        if (capStart !== false) {
+          addRibbon(x0 - nx * span, z0 - nz * span, x0 + nx * span, z0 + nz * span, rungW, col, yLayer);
+        }
+        if (capEnd !== false) {
+          addRibbon(x1 - nx * span, z1 - nz * span, x1 + nx * span, z1 + nz * span, rungW, col, yLayer);
+        }
+        var nRungs = Math.floor(total / Math.max(0.1 * s, rungSpacing));
+        for (var r = 1; r < nRungs; r++) {
+          var dist = (r / nRungs) * total;
+          var rx = x0 + ux * dist, rz = z0 + uz * dist;
+          addRibbon(rx - nx * span, rz - nz * span, rx + nx * span, rz + nz * span, rungW, col, yLayer);
+        }
+      }
+
+      function addFilledRect(cx, cz, lenX, lenZ, yaw, col, yLayer) {
+        var ca = Math.cos(yaw || 0), sa = Math.sin(yaw || 0);
+        var hx = lenX * 0.5;
+        addRibbon(cx - ca * hx, cz - sa * hx, cx + ca * hx, cz + sa * hx, lenZ, col, yLayer);
+      }
+
+      function addRectOutline(cx, cz, lenX, lenZ, yaw, borderW, col, yLayer) {
+        var ca = Math.cos(yaw || 0), sa = Math.sin(yaw || 0);
+        var hx = lenX * 0.5, hz = lenZ * 0.5;
+        var c0 = [cx - ca * hx + sa * hz, cz - sa * hx - ca * hz];
+        var c1 = [cx + ca * hx + sa * hz, cz + sa * hx - ca * hz];
+        var c2 = [cx + ca * hx - sa * hz, cz + sa * hx + ca * hz];
+        var c3 = [cx - ca * hx - sa * hz, cz - sa * hx + ca * hz];
+        var bh = borderW * 0.5;
+        addRibbon(c0[0], c0[1], c1[0], c1[1], borderW, col, yLayer);
+        addRibbon(c1[0] - sa * bh, c1[1] + ca * bh, c2[0] + sa * bh, c2[1] - ca * bh, borderW, col, yLayer);
+        addRibbon(c2[0], c2[1], c3[0], c3[1], borderW, col, yLayer);
+        addRibbon(c3[0] + sa * bh, c3[1] - ca * bh, c0[0] - sa * bh, c0[1] + ca * bh, borderW, col, yLayer);
+      }
+
+      function addPolylineAlternating(pts, width, segLen, colA, colB, yLayer) {
+        var parity = 0;
+        for (var i = 0; i < pts.length - 1; i++) {
+          var a = pts[i], b = pts[i + 1];
+          var dx = b[0] - a[0], dz = b[1] - a[1];
+          var total = Math.hypot(dx, dz);
+          if (total < 1e-4) continue;
+          var ux = dx / total, uz = dz / total;
+          for (var d = 0; d < total; d += segLen) {
+            var dEnd = Math.min(total, d + segLen);
+            if (dEnd - d < 0.01 * s) break;
+            addRibbon(a[0] + ux * d, a[1] + uz * d, a[0] + ux * dEnd, a[1] + uz * dEnd, width, (parity % 2 === 0) ? colA : colB, yLayer);
+            parity++;
+          }
+        }
+      }
+
+      function addPolylineDashed(pts, width, dashLen, gapLen, col, yLayer) {
+        var period = Math.max(1e-3 * s, dashLen + gapLen);
+        var eps = 1e-4 * s;
+        var carry = 0;
+        for (var i = 0; i < pts.length - 1; i++) {
+          var a = pts[i], b = pts[i + 1];
+          var dx = b[0] - a[0], dz = b[1] - a[1];
+          var total = Math.hypot(dx, dz);
+          if (total < 1e-4) continue;
+          var ux = dx / total, uz = dz / total;
+          var pos = 0;
+          var guard = 0;
+          while (pos < total - eps && guard++ < 512) {
+            var phase = carry - Math.floor(carry / period) * period;
+            if (phase >= period - eps) phase = 0;
+            if (phase < dashLen - eps) {
+              var step = Math.min(total - pos, dashLen - phase);
+              if (step > 0.01 * s) {
+                addRibbon(a[0] + ux * pos, a[1] + uz * pos, a[0] + ux * (pos + step), a[1] + uz * (pos + step), width, col, yLayer);
+              }
+              pos += Math.max(eps, step);
+              carry += Math.max(eps, step);
+            } else {
+              var gStep = Math.min(total - pos, period - phase);
+              pos += Math.max(eps, gStep);
+              carry += Math.max(eps, gStep);
+            }
+          }
+        }
+      }
+
+      function addCircleRing(cx, cz, radius, strokeW, segs, col, yLayer) {
+        var n = Math.max(12, segs || 24);
+        for (var i = 0; i < n; i++) {
+          var a0 = (i / n) * Math.PI * 2;
+          var a1 = ((i + 1) / n) * Math.PI * 2;
+          addRibbon(
+            cx + Math.cos(a0) * radius, cz + Math.sin(a0) * radius,
+            cx + Math.cos(a1) * radius, cz + Math.sin(a1) * radius,
+            strokeW, col, yLayer
+          );
+        }
+      }
+
+      function addBowNumeral16(uBase, uTop, zCenter1, zCenter6, charW, strokeW, col, yLayer) {
+        // Upright when standing at the stern looking forward toward the bow:
+        // '1' sits on port (negative zFrac), '6' sits on starboard (positive zFrac)
+        var xBot = minX + uBase * L;
+        var xTop = minX + uTop * L;
+        var xMid = (xBot + xTop) * 0.50;
+        var hw = charW * 0.5;
+        var maxSeg = 0.22 * s;
+        var z1 = stbdSign * zCenter1 * halfB;
+        var z6 = stbdSign * zCenter6 * halfB;
+        var sg = stbdSign;
+
+        // Digit '1' — bold hollow rectangular bar with small serif at upper-port
+        var o1 = hw * 0.36;
+        addRibbon(xBot, z1 - sg * o1, xTop, z1 - sg * o1, strokeW, col, yLayer, maxSeg);
+        addRibbon(xBot, z1 + sg * o1, xTop, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
+        addRibbon(xTop, z1 - sg * o1, xTop, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
+        addRibbon(xBot, z1 - sg * o1, xBot, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
+        addRibbon(xBot, z1 - sg * (o1 + 0.14 * charW), xBot, z1 + sg * (o1 + 0.14 * charW), strokeW * 0.85, col, yLayer, maxSeg);
+        addRibbon(xTop - 0.16 * (xTop - xBot), z1 - sg * (o1 + 0.16 * charW), xTop, z1 - sg * o1, strokeW * 0.85, col, yLayer, maxSeg);
+
+        // Digit '6' — crisp block 6 (closed loop toward stern xBot..xMid, curved top toward bow xTop)
+        var l6 = z6 - sg * hw;
+        var r6 = z6 + sg * hw;
+        addRibbon(xBot, l6, xTop, l6, strokeW, col, yLayer, maxSeg);           // left spine
+        addRibbon(xTop, l6, xTop, r6, strokeW, col, yLayer, maxSeg);           // top bar
+        addRibbon(xMid, l6, xMid, r6, strokeW, col, yLayer, maxSeg);           // mid bar
+        addRibbon(xBot, l6, xBot, r6, strokeW, col, yLayer, maxSeg);           // bottom bar
+        addRibbon(xBot, r6, xMid, r6, strokeW, col, yLayer, maxSeg);           // lower right loop wall
+        addRibbon(xTop - 0.22 * (xTop - xBot), r6, xTop, r6, strokeW, col, yLayer, maxSeg); // top hook tip
+      }
+
+      // High-contrast authentic naval aviation paint palette
+      var TARMAC      = [0.02, 0.03, 0.05, 0.34];
+      var WHITE       = [0.98, 0.99, 1.00, 0.95];
+      var YELLOW      = [1.00, 0.85, 0.14, 0.95];
+      var RED         = [0.95, 0.21, 0.19, 0.95];
+      var CAT_DARK    = [0.13, 0.16, 0.20, 0.88];
+      var CAT_RIM     = [0.66, 0.72, 0.78, 0.80];
+      var JBD_PAD     = [0.11, 0.14, 0.17, 0.90];
+      var SOFT_YELLOW = [0.96, 0.82, 0.22, 0.65];
+
+      if (!useCRN) {
+        // ============================================================
+        // UFN CARRIER (Ford / Nimitz CATOBAR) — Reference Image 1
+        // ============================================================
+        var p0 = pt(0.02, 0.07);
+        var p1 = pt(0.71, -0.57);
+        var adx = p1[0] - p0[0], adz = p1[1] - p0[1];
+        var alen = Math.hypot(adx, adz) || 1;
+        var aux = adx / alen, auz = adz / alen;
+        // Normal pointing starboard (+Z when stbdSign = +1)
+        var nSide = (stbdSign > 0) ? 1 : -1;
+        var anx = -auz * nSide, anz = aux * nSide;
+        var rw = 0.245 * halfB;
+        var rwyYaw = Math.atan2(adz, adx);
+
+        // 1. Subtle tarmac underlay (landing corridor + forward bow cats)
+        addRibbon(p0[0], p0[1], p1[0], p1[1], rw * 2.55, TARMAC, 0.018);
+        var bowT0 = pt(0.60, 0.02), bowT1 = pt(0.98, 0.02);
+        addRibbon(bowT0[0], bowT0[1], bowT1[0], bowT1[1], halfB * 0.78, TARMAC, 0.018);
+
+        // 2. Bold alternating YELLOW / WHITE centerline (4), starting YELLOW at stern threshold
+        var clSegLen = alen / 7.0;
+        addAlternatingRibbon(p0[0], p0[1], p1[0], p1[1], 0.115 * s, clSegLen, YELLOW, WHITE, 0.033);
+
+        // 3. Twin White Ladder Edge Strips (Starboard slightly longer, Port trimmed to oblique bow overhang)
+        var sbExt0 = p0[0] + anx * rw, sbExt1 = p0[1] + anz * rw;
+        var sbEnd0 = p0[0] + adx * 1.01 + anx * rw, sbEnd1 = p0[1] + adz * 1.01 + anz * rw;
+        addLadderRail(sbExt0, sbExt1, sbEnd0, sbEnd1, 0.14 * s, 0.048 * s, 0.95 * s, 0.044 * s, WHITE, 0.032, true, true);
+
+        var ptExt0 = p0[0] - anx * rw, ptExt1 = p0[1] - anz * rw;
+        var ptEnd0 = p0[0] + adx * 0.93 - anx * rw, ptEnd1 = p0[1] + adz * 0.93 - anz * rw;
+        addLadderRail(ptExt0, ptExt1, ptEnd0, ptEnd1, 0.14 * s, 0.048 * s, 0.95 * s, 0.044 * s, WHITE, 0.032, true, true);
+
+        // Port angled overhang white edge trim
+        var peA = pt(0.735, -0.43), peB = pt(0.655, -0.82);
+        addRibbon(peA[0], peA[1], peB[0], peB[1], 0.056 * s, WHITE, 0.032);
+
+        // 4. Starboard Red/White Alternating Dashed Foul Line with smooth island curve/jog (2)
+        var sbFoulOff = rw + 0.27 * s;
+        var sbFoulPts = [
+          [p0[0] + anx * sbFoulOff, p0[1] + anz * sbFoulOff],
+          [p0[0] + adx * 0.21 + anx * sbFoulOff, p0[1] + adz * 0.21 + anz * sbFoulOff],
+          pt(0.22, 0.305),
+          pt(0.275, 0.295),
+          [p0[0] + adx * 0.39 + anx * sbFoulOff, p0[1] + adz * 0.39 + anz * sbFoulOff],
+          [p0[0] + adx * 0.99 + anx * sbFoulOff, p0[1] + adz * 0.99 + anz * sbFoulOff]
+        ];
+        // Ensure starboard foul stays strictly inboard of islandBox
+        var ib = meta.islandBox;
+        if (ib) {
+          for (var fpI = 0; fpI < sbFoulPts.length; fpI++) {
+            var fp = sbFoulPts[fpI];
+            if (fp[0] >= ib.minX - 0.55 * s && fp[0] <= ib.maxX + 0.55 * s) {
+              var safeLim = ib.minZ - stbdSign * (0.14 * s);
+              if (stbdSign > 0 && fp[1] > safeLim) fp[1] = safeLim;
+              if (stbdSign < 0 && fp[1] < safeLim) fp[1] = safeLim;
+            }
+          }
+        }
+        addPolylineAlternating(sbFoulPts, 0.056 * s, 0.38 * s, RED, WHITE, 0.032);
+
+        // Port Red/White Alternating Dashed Foul Line
+        var ptFoulOff = -(rw + 0.27 * s);
+        var pf0 = [p0[0] + adx * 0.03 + anx * ptFoulOff, p0[1] + adz * 0.03 + anz * ptFoulOff];
+        var pf1 = [p0[0] + adx * 0.90 + anx * ptFoulOff, p0[1] + adz * 0.90 + anz * ptFoulOff];
+        addAlternatingRibbon(pf0[0], pf0[1], pf1[0], pf1[1], 0.056 * s, 0.38 * s, RED, WHITE, 0.032);
+
+        // 5. Four Catapults + Yellow JBD Outline Boxes + Bow Red/White Foul Lines (1)
+        function addCatapult(a, b, jbdCenter, yaw) {
+          addRibbon(a[0], a[1], b[0], b[1], 0.175 * s, CAT_RIM, 0.036);
+          addRibbon(a[0], a[1], b[0], b[1], 0.115 * s, CAT_DARK, 0.039);
+          addRectOutline(jbdCenter[0], jbdCenter[1], 0.34 * s, 0.44 * s, yaw, 0.044 * s, YELLOW, 0.044);
+          addFilledRect(jbdCenter[0], jbdCenter[1], 0.26 * s, 0.36 * s, yaw, JBD_PAD, 0.038);
+        }
+        var c1a = pt(0.645, 0.27), c1b = pt(0.975, 0.19);
+        addCatapult(c1a, c1b, pt(0.605, 0.275), Math.atan2(c1b[1] - c1a[1], c1b[0] - c1a[0]));
+        var c2a = pt(0.645, -0.23), c2b = pt(0.975, -0.17);
+        addCatapult(c2a, c2b, pt(0.605, -0.23), Math.atan2(c2b[1] - c2a[1], c2b[0] - c2a[0]));
+
+        // Twin red/white alternating dashed foul lines between Bow Cat 1 & Cat 2 (1)
+        var br1a = pt(0.62, 0.115), br1b = pt(0.97, 0.08);
+        var br2a = pt(0.62, -0.09), br2b = pt(0.97, -0.065);
+        addAlternatingRibbon(br1a[0], br1a[1], br1b[0], br1b[1], 0.052 * s, 0.34 * s, RED, WHITE, 0.033);
+        addAlternatingRibbon(br2a[0], br2a[1], br2b[0], br2b[1], 0.052 * s, 0.34 * s, RED, WHITE, 0.033);
+
+        // Starboard bow flare red/white dashed line (forward of Elevator #1)
+        var sfA = pt(0.61, 0.69), sfB = pt(0.755, 0.50);
+        addAlternatingRibbon(sfA[0], sfA[1], sfB[0], sfB[1], 0.052 * s, 0.34 * s, RED, WHITE, 0.033);
+
+        // Waist Cat 3 & Cat 4 on the angled port deck
+        var c3a = pt(0.37, -0.36), c3b = pt(0.69, -0.58);
+        addCatapult(c3a, c3b, pt(0.315, -0.33), rwyYaw);
+        var c4a = pt(0.32, -0.59), c4b = pt(0.64, -0.73);
+        addCatapult(c4a, c4b, pt(0.265, -0.56), rwyYaw);
+
+        // 6. Three Aircraft Elevator Safety Cutouts (3): double parallel Yellow (outer) + Red (inner) dashed lines
+        function addElevatorHazard(uA, uB, zEdgeFrac, zInFrac) {
+          var signOut = zEdgeFrac >= 0 ? 1 : -1;
+          var du = (uB - uA) * 0.14;
+          var outerPts = [
+            pt(uA, zEdgeFrac),
+            pt(uA + du, zInFrac),
+            pt(uB - du, zInFrac),
+            pt(uB, zEdgeFrac)
+          ];
+          var innerPts = [
+            pt(uA + 0.009, zEdgeFrac),
+            pt(uA + du + 0.009, zInFrac + signOut * 0.042),
+            pt(uB - du - 0.009, zInFrac + signOut * 0.042),
+            pt(uB - 0.009, zEdgeFrac)
+          ];
+          addPolylineDashed(outerPts, 0.044 * s, 0.24 * s, 0.18 * s, YELLOW, 0.033);
+          addPolylineDashed(innerPts, 0.044 * s, 0.22 * s, 0.20 * s, RED, 0.034);
+        }
+        addElevatorHazard(0.48, 0.56, 0.78, 0.52);   // Starboard Forward Elevator #1
+        addElevatorHazard(0.28, 0.36, 0.78, 0.52);   // Starboard Mid-Aft Elevator #2
+        addElevatorHazard(0.14, 0.22, -0.77, -0.51); // Port Aft Elevator #3
+      } else {
+        // ============================================================
+        // CRN CARRIER (Liaoning CV-16 / Shandong STOBAR) — Reference Image 2
+        // ============================================================
+        var cp0 = pt(0.025, 0.01);
+        var cp1 = pt(0.635, -0.585);
+        var cdx = cp1[0] - cp0[0], cdz = cp1[1] - cp0[1];
+        var clen = Math.hypot(cdx, cdz) || 1;
+        var cux = cdx / clen, cuz = cdz / clen;
+        var cnSide = (stbdSign > 0) ? 1 : -1;
+        var cnx = -cuz * cnSide, cnz = cux * cnSide;
+        var crw = 0.245 * halfB;
+        var cYaw = Math.atan2(cdz, cdx);
+
+        // 1. Subtle tarmac underlay (angled landing corridor + ski-jump ramp)
+        addRibbon(cp0[0], cp0[1], cp1[0], cp1[1], crw * 2.75, TARMAC, 0.018);
+        var sjT0 = pt(0.66, 0.04), sjT1 = pt(0.985, 0.04);
+        addRibbon(sjT0[0], sjT0[1], sjT1[0], sjT1[1], halfB * 0.66, TARMAC, 0.018, 0.30 * s);
+
+        // 2. Bow Ski-Jump Hull Numeral '16' + crisp white bow ramp edge trim
+        addBowNumeral16(0.922, 0.980, -0.15, 0.16, 0.24 * halfB, 0.065 * s, WHITE, 0.036);
+        var bEdgePA = pt(0.72, -0.36), bEdgePB = pt(0.985, -0.30);
+        var bEdgeSA = pt(0.72, 0.44),  bEdgeSB = pt(0.985, 0.37);
+        addRibbon(bEdgePA[0], bEdgePA[1], bEdgePB[0], bEdgePB[1], 0.042 * s, WHITE, 0.033, 0.28 * s);
+        addRibbon(bEdgeSA[0], bEdgeSA[1], bEdgeSB[0], bEdgeSB[1], 0.042 * s, WHITE, 0.033, 0.28 * s);
+
+        // 3. Converging YELLOW DASHED Ski-Jump Takeoff Tramlines (3 Launch Positions)
+        var t1a = pt(0.60, 0.33), t1b = pt(0.915, 0.07);
+        var jbd1Ang = Math.atan2(t1b[1] - t1a[1], t1b[0] - t1a[0]);
+        addDashedRibbon(t1a[0], t1a[1], t1b[0], t1b[1], 0.075 * s, 0.30 * s, 0.22 * s, YELLOW, 0.035);
+        var jbd1 = pt(0.585, 0.34);
+        addRectOutline(jbd1[0], jbd1[1], 0.45 * s, 0.37 * s, jbd1Ang, 0.032 * s, CAT_RIM, 0.039);
+        addFilledRect(jbd1[0], jbd1[1], 0.42 * s, 0.34 * s, jbd1Ang, JBD_PAD, 0.040);
+
+        // Long continuous diagonal track: Port-Aft JBD #3 -> Port-Forward JBD #2 -> Bow Apex
+        var t3a = pt(0.295, -0.43), t2m = pt(0.59, -0.20), t2b = pt(0.915, -0.02);
+        addPolylineDashed([t3a, t2m, t2b], 0.075 * s, 0.30 * s, 0.22 * s, YELLOW, 0.035);
+        var jbd2Ang = Math.atan2(t2b[1] - t2m[1], t2b[0] - t2m[0]);
+        addRectOutline(t2m[0], t2m[1], 0.45 * s, 0.37 * s, jbd2Ang, 0.032 * s, CAT_RIM, 0.039);
+        addFilledRect(t2m[0], t2m[1], 0.42 * s, 0.34 * s, jbd2Ang, JBD_PAD, 0.040);
+        addRectOutline(t3a[0], t3a[1], 0.45 * s, 0.37 * s, cYaw, 0.032 * s, CAT_RIM, 0.039);
+        addFilledRect(t3a[0], t3a[1], 0.42 * s, 0.34 * s, cYaw, JBD_PAD, 0.040);
+
+        // 4. CRN Angled Landing Runway
+        // Bold WHITE DASHED centerline
+        addDashedRibbon(cp0[0], cp0[1], cp1[0], cp1[1], 0.088 * s, 0.34 * s, 0.24 * s, WHITE, 0.034);
+
+        // Twin White Ladder Edge Strips (Starboard & Port)
+        addLadderRail(
+          cp0[0] + cnx * crw, cp0[1] + cnz * crw,
+          cp1[0] + cnx * crw, cp1[1] + cnz * crw,
+          0.13 * s, 0.044 * s, 0.90 * s, 0.042 * s, WHITE, 0.033, true, true
+        );
+        addLadderRail(
+          cp0[0] - cnx * crw, cp0[1] - cnz * crw,
+          cp1[0] - cnx * crw, cp1[1] - cnz * crw,
+          0.13 * s, 0.044 * s, 0.90 * s, 0.042 * s, WHITE, 0.033, true, true
+        );
+
+        // CONTINUOUS SOLID RED Outer Borders (CRN signature!)
+        var rOff = crw + 0.145 * s;
+        addRibbon(
+          cp0[0] + cnx * rOff, cp0[1] + cnz * rOff,
+          cp1[0] + cnx * rOff, cp1[1] + cnz * rOff,
+          0.064 * s, RED, 0.033
+        );
+        addRibbon(
+          cp0[0] - cnx * rOff, cp0[1] - cnz * rOff,
+          cp1[0] - cnx * rOff, cp1[1] - cnz * rOff,
+          0.064 * s, RED, 0.033
+        );
+
+        // Yellow Landing Spot Circle (3) mid-runway with cross-ticks
+        var spot3 = pt(0.435, -0.41);
+        addCircleRing(spot3[0], spot3[1], 0.24 * s, 0.036 * s, 24, YELLOW, 0.036);
+        addRibbon(spot3[0] - 0.10 * s, spot3[1], spot3[0] + 0.10 * s, spot3[1], 0.030 * s, YELLOW, 0.036);
+        addRibbon(spot3[0], spot3[1] - 0.10 * s, spot3[0], spot3[1] + 0.10 * s, 0.030 * s, YELLOW, 0.036);
+
+        // 5. Starboard Parking Apron RED DASHED Foul Line curving cleanly past the island
+        var apronPts = [
+          pt(0.575, 0.78),
+          pt(0.575, 0.24),
+          pt(0.48, 0.03),
+          pt(0.285, 0.13),
+          pt(0.03, 0.48)
+        ];
+        addPolylineDashed(apronPts, 0.052 * s, 0.26 * s, 0.22 * s, RED, 0.033);
+
+        // Subtle yellow tie-down T-crosses on forward & aft starboard parking bays
+        var tdSpots = [pt(0.54, 0.62), pt(0.17, 0.58), pt(0.10, 0.54)];
+        for (var tdi = 0; tdi < tdSpots.length; tdi++) {
+          var td = tdSpots[tdi];
+          addRibbon(td[0] - 0.20 * s, td[1], td[0] + 0.20 * s, td[1], 0.028 * s, SOFT_YELLOW, 0.031);
+          addRibbon(td[0], td[1] - 0.20 * s, td[0], td[1] + 0.20 * s, 0.028 * s, SOFT_YELLOW, 0.031);
+        }
+      }
 
       return {
         tarmac: new Float32Array(tarmacData),
-        lines: lb.toFloat32()
+        lines: new Float32Array(0)
       };
     },
 
@@ -1915,22 +2215,36 @@
           { x: 1.6, y: 0.46, z: 0.38, yaw: -0.14 }
         ];
       }
-      var L = Math.max(1.0, fd.maxX - fd.minX);
-      var W = Math.max(0.5, fd.width);
-      var portSign = (fd.islandZ >= fd.centerZ) ? -1 : 1;
-      var stbdSign = -portSign;
-      var deckY = (meta.deckSurfaceY !== undefined ? meta.deckSurfaceY : fd.y) + 0.015;
+      var bounds = parts.bounds || { min: [fd.minX, 0, fd.centerZ - fd.width * 0.5], max: [fd.maxX, fd.y + 1.0, fd.centerZ + fd.width * 0.5] };
+      var minX = bounds.min[0], maxX = bounds.max[0];
+      var L = Math.max(1.0, maxX - minX);
+      var s = L / 18.0;
+      var halfB = Math.max(0.5 * s, Math.max(Math.abs(bounds.min[2]), Math.abs(bounds.max[2])));
+      var stbdSign = (fd.islandZ >= fd.centerZ) ? 1 : -1;
+      var hasSkiJump = !!meta.hasSkiJump;
+      var isCRN = ((parts && parts.faction) ? String(parts.faction).toUpperCase() === 'CRN' : false) || hasSkiJump;
+      var deckY = (meta.deckSurfaceY !== undefined ? meta.deckSurfaceY : fd.y) + 0.015 * s;
       var ib = meta.islandBox;
       var widths = meta.deckWidthByX;
-      var ax0 = fd.minX + L * 0.03, az0 = fd.centerZ + portSign * W * 0.02;
-      var ax1 = fd.minX + L * 0.67, az1 = fd.centerZ + portSign * W * 0.44;
-      var adx = ax1 - ax0, adz = az1 - az0, alen2 = adx * adx + adz * adz || 1;
-      var rwClear = W * 0.23 + W * 0.14;
-      var wingPad = Math.max(0.18, L * 0.032);
-      var minSep = Math.max(0.95, L * 0.115);
+      var wingPad = Math.max(0.24 * s, halfB * 0.14);
+      var minSep = Math.max(1.25 * s, L * 0.12);
 
+      // Keep clear of the angled runway centerline + starboard apron track/catapult #1
+      var rwy0 = isCRN ? [minX + 0.025 * L, stbdSign * 0.01 * halfB] : [minX + 0.02 * L, stbdSign * 0.07 * halfB];
+      var rwy1 = isCRN ? [minX + 0.635 * L, -stbdSign * 0.585 * halfB] : [minX + 0.71 * L, -stbdSign * 0.57 * halfB];
+      var rdx = rwy1[0] - rwy0[0], rdz = rwy1[1] - rwy0[1], rlen2 = rdx * rdx + rdz * rdz || 1;
+      var rwClear = 0.245 * halfB + 0.34 * s;
+
+      var cat0 = isCRN ? [minX + 0.58 * L, stbdSign * 0.34 * halfB] : [minX + 0.60 * L, stbdSign * 0.275 * halfB];
+      var cat1 = isCRN ? [minX + 0.915 * L, stbdSign * 0.07 * halfB] : [minX + 0.975 * L, stbdSign * 0.19 * halfB];
+      var cdx = cat1[0] - cat0[0], cdz = cat1[1] - cat0[1], clen2 = cdx * cdx + cdz * cdz || 1;
+
+      function distToSeg(x, z, ax, az, dx, dz, len2) {
+        var t = BB.clamp(((x - ax) * dx + (z - az) * dz) / len2, 0, 1);
+        return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+      }
       function getDeckExtentAt(x) {
-        if (!widths || !widths.length) return { minZ: fd.centerZ - W * 0.5, maxZ: fd.centerZ + W * 0.5 };
+        if (!widths || !widths.length) return { minZ: fd.centerZ - halfB * 0.75, maxZ: fd.centerZ + halfB * 0.75 };
         var best = widths[0], bestD = Infinity;
         for (var i = 0; i < widths.length; i++) {
           if (widths[i].count <= 0) continue;
@@ -1939,49 +2253,61 @@
         }
         return best;
       }
-      function distToRunway(x, z) {
-        var t = BB.clamp(((x - ax0) * adx + (z - az0) * adz) / alen2, 0, 1);
-        var px = ax0 + adx * t, pz = az0 + adz * t;
-        return Math.hypot(x - px, z - pz);
-      }
       function clearOfIsland(x, z) {
         if (!ib) return true;
-        var padX = Math.max(0.32, L * 0.048);
-        var padZ = Math.max(0.28, W * 0.14);
+        var padX = Math.max(0.38 * s, L * 0.032);
+        var padZ = Math.max(0.32 * s, halfB * 0.15);
         return (x < ib.minX - padX || x > ib.maxX + padX || z < ib.minZ - padZ || z > ib.maxZ + padZ);
       }
 
+      var preferred = isCRN
+        ? [
+          { u: 0.58, zF: 0.62, yaw: -0.26 },
+          { u: 0.21, zF: 0.58, yaw: -0.24 },
+          { u: 0.07, zF: 0.54, yaw: -0.20 },
+          { u: 0.66, zF: 0.54, yaw: -0.26 },
+          { u: 0.13, zF: 0.56, yaw: -0.22 }
+        ]
+        : [
+          { u: 0.42, zF: 0.56, yaw: -0.26 },
+          { u: 0.59, zF: 0.58, yaw: -0.26 },
+          { u: 0.08, zF: 0.52, yaw: -0.20 },
+          { u: 0.34, zF: 0.44, yaw: -0.24 },
+          { u: 0.52, zF: 0.46, yaw: -0.24 }
+        ];
+
       var spots = [];
-      // Pass 1: starboard open apron (preferred authentic carrier parking spot)
-      // Prefer aft and forward open stretches cleanly clear of the island & runway centerline
-      var fracs = [0.76, 0.64, 0.52, 0.40, 0.28, 0.16, 0.84, 0.70, 0.58, 0.46, 0.34, 0.22, 0.10];
-      var zMults = [0.34, 0.30, 0.38, 0.26, 0.42];
-      for (var zm = 0; zm < zMults.length && spots.length < 3; zm++) {
-        for (var fi = 0; fi < fracs.length && spots.length < 3; fi++) {
-          var cx = fd.minX + fracs[fi] * L;
-          var ext = getDeckExtentAt(cx);
-          var cz = fd.centerZ + stbdSign * W * zMults[zm];
-          if (cz < ext.minZ + wingPad || cz > ext.maxZ - wingPad) continue;
-          if (!clearOfIsland(cx, cz)) continue;
-          if (distToRunway(cx, cz) < rwClear) continue;
-          var tooClose = false;
-          for (var s = 0; s < spots.length; s++) {
-            if (Math.hypot(cx - spots[s].x, cz - spots[s].z) < minSep) { tooClose = true; break; }
-          }
-          if (tooClose) continue;
-          spots.push({ x: cx, y: deckY, z: cz, yaw: stbdSign > 0 ? -0.24 : 0.24 });
+      for (var pi = 0; pi < preferred.length && spots.length < 3; pi++) {
+        var pr = preferred[pi];
+        var cx = minX + pr.u * L;
+        var cz = stbdSign * pr.zF * halfB;
+        var ext = getDeckExtentAt(cx);
+        if (cz < ext.minZ + wingPad * 0.5 || cz > ext.maxZ - wingPad * 0.5) continue;
+        if (!clearOfIsland(cx, cz)) continue;
+        if (distToSeg(cx, cz, rwy0[0], rwy0[1], rdx, rdz, rlen2) < rwClear) continue;
+        if (distToSeg(cx, cz, cat0[0], cat0[1], cdx, cdz, clen2) < 0.34 * s) continue;
+        var tooClose = false;
+        for (var si = 0; si < spots.length; si++) {
+          if (Math.hypot(cx - spots[si].x, cz - spots[si].z) < minSep) { tooClose = true; break; }
         }
+        if (tooClose) continue;
+        spots.push({ x: cx, y: deckY, z: cz, yaw: stbdSign > 0 ? pr.yaw : -pr.yaw });
       }
-      // Fallback: if very wide island leaves <3 starboard spots, place remaining spots neatly along deck edge
-      var fallbackFracs = [0.18, 0.36, 0.56];
-      while (spots.length < 3) {
-        var idx = spots.length;
-        var fx = fd.minX + fallbackFracs[idx] * L;
-        var fExt = getDeckExtentAt(fx);
-        var fz = stbdSign > 0
-          ? Math.max(fExt.minZ + wingPad, Math.min(fExt.maxZ - wingPad, fd.centerZ + stbdSign * W * 0.30))
-          : Math.min(fExt.maxZ - wingPad, Math.max(fExt.minZ + wingPad, fd.centerZ + stbdSign * W * 0.30));
-        spots.push({ x: fx, y: deckY, z: fz, yaw: stbdSign > 0 ? -0.22 : 0.22 });
+      // Fallback scan across open starboard deck
+      var scanUs = [0.60, 0.44, 0.22, 0.08, 0.52, 0.32];
+      var scanZFs = [0.60, 0.50, 0.40, 0.66];
+      for (var zm = 0; zm < scanZFs.length && spots.length < 3; zm++) {
+        for (var fi = 0; fi < scanUs.length && spots.length < 3; fi++) {
+          var sx = minX + scanUs[fi] * L;
+          var sz = stbdSign * scanZFs[zm] * halfB;
+          if (!clearOfIsland(sx, sz)) continue;
+          if (distToSeg(sx, sz, rwy0[0], rwy0[1], rdx, rdz, rlen2) < rwClear * 0.85) continue;
+          var dup = false;
+          for (var sj = 0; sj < spots.length; sj++) {
+            if (Math.hypot(sx - spots[sj].x, sz - spots[sj].z) < minSep * 0.78) { dup = true; break; }
+          }
+          if (!dup) spots.push({ x: sx, y: deckY, z: sz, yaw: stbdSign > 0 ? -0.24 : 0.24 });
+        }
       }
       return spots;
     }
