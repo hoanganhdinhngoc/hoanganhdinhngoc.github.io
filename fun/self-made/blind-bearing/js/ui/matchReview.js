@@ -690,6 +690,7 @@
           updateTimelineHover(nearestTlIndex(svg, e.clientX), e.clientX, e.clientY, false);
         });
         svg.addEventListener('click', function (e) {
+          if (BB.Audio && BB.Audio.playSelect) BB.Audio.playSelect();
           var idx = nearestTlIndex(svg, e.clientX);
           if (tlState.pinnedIdx === idx) {
             tlState.pinnedIdx = null;
@@ -712,6 +713,7 @@
       var tlModeBtns = rootEl.querySelectorAll('[data-tl-mode]');
       for (var tmb = 0; tmb < tlModeBtns.length; tmb++) {
         tlModeBtns[tmb].addEventListener('click', function () {
+          if (BB.Audio && BB.Audio.playClick) BB.Audio.playClick();
           tlState.mode = this.dataset.tlMode || 'hp';
           for (var j = 0; j < tlModeBtns.length; j++) tlModeBtns[j].classList.toggle('active', tlModeBtns[j] === this);
           rerenderTimeline();
@@ -724,6 +726,7 @@
           var other = key === 'blue' ? 'red' : 'blue';
           // Prevent hiding both series at once
           if (!tlState.hidden[key] && tlState.hidden[other]) return;
+          if (BB.Audio && BB.Audio.playClick) BB.Audio.playClick();
           tlState.hidden[key] = !tlState.hidden[key];
           this.classList.toggle('off', tlState.hidden[key]);
           rerenderTimeline();
@@ -781,6 +784,7 @@
       var wpnModeBtns = rootEl.querySelectorAll('[data-wpn-mode]');
       for (var wmb = 0; wmb < wpnModeBtns.length; wmb++) {
         wpnModeBtns[wmb].addEventListener('click', function () {
+          if (BB.Audio && BB.Audio.playClick) BB.Audio.playClick();
           wpnMode = this.dataset.wpnMode || 'raw';
           for (var j = 0; j < wpnModeBtns.length; j++) wpnModeBtns[j].classList.toggle('active', wpnModeBtns[j] === this);
           if (wpnHost) {
@@ -887,6 +891,7 @@
 
         for (var fb = 0; fb < filterBtns.length; fb++) {
           filterBtns[fb].addEventListener('click', function () {
+            if (BB.Audio && BB.Audio.playClick) BB.Audio.playClick();
             ledgerState.filter = this.dataset.filter || 'ALL';
             for (var j = 0; j < filterBtns.length; j++) filterBtns[j].classList.toggle('active', filterBtns[j] === this);
             renderLedger();
@@ -894,6 +899,7 @@
         }
         for (var shI = 0; shI < sortThs.length; shI++) {
           sortThs[shI].addEventListener('click', function () {
+            if (BB.Audio && BB.Audio.playClick) BB.Audio.playClick();
             var sk = this.dataset.sort;
             if (ledgerState.sortKey === sk) {
               ledgerState.sortDir = ledgerState.sortDir === 'asc' ? 'desc' : 'asc';
@@ -908,6 +914,7 @@
           tbody.addEventListener('click', function (e) {
             var row = e.target.closest ? e.target.closest('tr.rv-ship-row') : null;
             if (!row || !row.dataset.shipId) return;
+            if (BB.Audio && BB.Audio.playSelect) BB.Audio.playSelect();
             var sid = row.dataset.shipId;
             ledgerState.expanded[sid] = !ledgerState.expanded[sid];
             renderLedger();

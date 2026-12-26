@@ -729,14 +729,20 @@
     },
 
     playClick: function () {
-      if (playManifestSfx('click', 0.45)) return;
+      if (playManifestSfx('click', 0.55)) return;
       tone(680, 520, 0.04, 'square', 0.03);
     },
 
     playSelect: function () {
-      if (playManifestSfx('select', 0.52)) return;
+      if (playManifestSfx('select', 0.58)) return;
       tone(520, 780, 0.06, 'triangle', 0.05);
       tone(980, 1180, 0.05, 'sine', 0.04, 0.04);
+    },
+
+    playDecisiveClick: function () {
+      if (playManifestSfx('decisiveClick', 0.78)) return;
+      tone(480, 740, 0.08, 'triangle', 0.065);
+      tone(740, 1080, 0.10, 'sine', 0.055, 0.05);
     },
 
     // Short confirm chime when sweep finishes (do NOT play the long radar loop file here)
