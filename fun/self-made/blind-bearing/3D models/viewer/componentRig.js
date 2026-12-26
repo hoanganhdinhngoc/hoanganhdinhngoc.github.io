@@ -839,113 +839,174 @@
       drawItems.push({ verts: this.sharedMeshes.splash, matrix: pMat, objId: 0.91, colorClass: 0.85 });
     }
 
-    // 6. Carrier Air Wing Ops (Real fighter.glb + STRICT CLEAR RUNWAY during Takeoff/Landing!)
-    if (!isAir && (this.deckJetsVisible || this.airMode !== 'PARKED')) {
+    // 6. Carrier Runway Markings (always visible on CARRIER) & Air Wing Ops (Real fighter.glb + STRICT CLEAR RUNWAY during Takeoff/Landing!)
+    if (!isAir && (model.archetype === 'CARRIER' || this.deckJetsVisible || this.airMode !== 'PARKED')) {
       var fd = {
         minX: anchors.flightDeck.minX,
         maxX: anchors.flightDeck.maxX,
         y: anchors.flightDeck.y + deckOff + 0.04,
         centerZ: anchors.flightDeck.centerZ,
+        width: anchors.flightDeck.width || 0.30,
         islandZ: anchors.flightDeck.islandZ || 0.35
       };
 
-      var catA = M3.transformPoint(shipMatrix, [fd.minX * 0.82, fd.y + 0.02, fd.centerZ]);
-      var catB = M3.transformPoint(shipMatrix, [fd.maxX, fd.y + 0.02, fd.centerZ]);
-      lineSegs.push({ a: catA, b: catB, col: [1.0, 0.86, 0.36, 0.72] });
-
-      var hasRealFighter = !!this.carrierFighterSmooth;
-      var fVerts = hasRealFighter
-        ? (normalMode === 'FLAT' && this.carrierFighterFlat ? this.carrierFighterFlat : this.carrierFighterSmooth)
-        : this.sharedMeshes.jet;
-      var jetScale = hasRealFighter
-        ? ((anchors.carrierFighterRatio && this.carrierFighterLen)
-            ? ((anchors.hullLength * anchors.carrierFighterRatio) / this.carrierFighterLen)
-            : this.carrierFighterScale)
-        : 0.72;
-      var self = this;
-
-      var addJetFromPose = function (pose, jId) {
-        var worldPos = M3.transformPoint(shipMatrix, [pose.x, pose.y, pose.z]);
-        var baseJetMat = M3.fromPosYawPitchRoll(worldPos[0], worldPos[1], worldPos[2], pose.yaw + self.extraYaw, pose.pitch, pose.roll);
-        var jMat = M3.multiply(baseJetMat, M3.fromScale(jetScale, jetScale, jetScale));
-        drawItems.push({ verts: fVerts, matrix: jMat, objId: 0.88 + jId * 0.02, colorClass: 0.26 });
-
-        if (pose.afterburner) {
-          var flPulse = 0.22 + 0.06 * Math.sin(self.simTime * 34.0 + jId);
-          if (hasRealFighter && self.carrierFighterExhausts.length) {
-            for (var ex = 0; ex < self.carrierFighterExhausts.length; ex++) {
-              var ep = self.carrierFighterExhausts[ex];
-              var fM = M3.multiply(jMat, M3.fromTranslation(ep.x, ep.y, ep.z));
-              fM = M3.multiply(fM, M3.fromScale(flPulse / jetScale, 0.14 / jetScale * 0.5, 0.14 / jetScale * 0.5));
-              drawItems.push({ verts: self.sharedMeshes.flame, matrix: fM, objId: 0.94, colorClass: 0.85 });
-            }
-          } else {
-            var fbM = M3.multiply(baseJetMat, M3.fromTranslation(-0.34, 0.02, 0));
-            fbM = M3.multiply(fbM, M3.fromScale(0.28, 0.22, 0.22));
-            drawItems.push({ verts: self.sharedMeshes.flame, matrix: fbM, objId: 0.94, colorClass: 0.85 });
-          }
-        }
-        if (pose.trail) {
-          var bOff = hasRealFighter ? -1.4 : -0.55;
-          var zOff = hasRealFighter ? 2.1 : 0.48;
-          var back1 = M3.transformPoint(jMat, [bOff, 0.2, -zOff]);
-          var back2 = M3.transformPoint(jMat, [bOff, 0.2,  zOff]);
-          var tail1 = M3.transformPoint(jMat, [bOff - (hasRealFighter ? 8.0 : 1.0), 0.2, -zOff]);
-          var tail2 = M3.transformPoint(jMat, [bOff - (hasRealFighter ? 8.0 : 1.0), 0.2,  zOff]);
-          lineSegs.push({ a: back1, b: tail1, col: [0.65, 0.96, 1.0, 0.55] });
-          lineSegs.push({ a: back2, b: tail2, col: [0.65, 0.96, 1.0, 0.55] });
-        }
-        if (pose.wireSpark) {
-          var spPos = M3.transformPoint(shipMatrix, [pose.x, fd.y + 0.06, fd.centerZ]);
-          lineSegs.push({ a: [spPos[0] - 0.35, spPos[1], spPos[2] - 0.35], b: [spPos[0] + 0.35, spPos[1], spPos[2] + 0.35], col: [1, 0.72, 0.25, 0.95] });
-          lineSegs.push({ a: [spPos[0] - 0.35, spPos[1], spPos[2] + 0.35], b: [spPos[0] + 0.35, spPos[1], spPos[2] - 0.35], col: [1, 0.72, 0.25, 0.95] });
-        }
+      var dL = Math.max(0.5, fd.maxX - fd.minX);
+      var dW = Math.max(0.25, fd.width);
+      var portSign = fd.islandZ >= fd.centerZ ? -1 : 1;
+      var stbdSign = -portSign;
+      var mkY = fd.y + 0.03;
+      var colW = [0.97, 0.99, 1.0, 0.95];
+      var colA = [1.0, 0.84, 0.36, 0.92];
+      var colSW = [0.82, 0.92, 0.98, 0.72];
+      var pushMark = function (x0, z0, x1, z1, col, dy0, dy1) {
+        lineSegs.push({
+          a: M3.transformPoint(shipMatrix, [x0, mkY + (dy0 || 0), z0]),
+          b: M3.transformPoint(shipMatrix, [x1, mkY + (dy1 || 0), z1]),
+          col: col
+        });
       };
 
-      if (this.airMode === 'PARKED') {
-        this.airPhaseKey = 'phase_parked';
-        // Off-runway apron parking spots so catapult centerline remains clear
-        var apronZ = fd.islandZ >= 0 ? -0.34 : 0.34;
-        var parkSpots = [
-          { x: fd.maxX * 0.35, z: apronZ, yaw: fd.islandZ >= 0 ? 0.32 : -0.32 },
-          { x: fd.minX * 0.28, z: apronZ, yaw: fd.islandZ >= 0 ? 0.28 : -0.28 }
-        ];
-        for (var pk = 0; pk < parkSpots.length; pk++) {
-          addJetFromPose({ x: parkSpots[pk].x, y: fd.y, z: parkSpots[pk].z, yaw: parkSpots[pk].yaw, pitch: 0.02, roll: 0 }, pk);
+      // Angled landing deck borders, foul lines, dashed centerline, piano keys & arresting wires
+      var ax0 = fd.minX + dL * 0.03, az0 = fd.centerZ;
+      var ax1 = fd.minX + dL * 0.65, az1 = fd.centerZ + portSign * dW * 0.30;
+      var angDx = ax1 - ax0, angDz = az1 - az0, angLen = Math.hypot(angDx, angDz) || 1;
+      var nx = -angDz / angLen, nz = angDx / angLen;
+      var rw = dW * 0.19, foul = rw + dW * 0.032;
+      pushMark(ax0 + nx * rw, az0 + nz * rw, ax1 + nx * rw, az1 + nz * rw, colW);
+      pushMark(ax0 - nx * rw, az0 - nz * rw, ax1 - nx * rw, az1 - nz * rw, colW);
+      pushMark(ax0 + nx * foul, az0 + nz * foul, ax1 + nx * foul, az1 + nz * foul, colA);
+      pushMark(ax0 - nx * foul, az0 - nz * foul, ax1 - nx * foul, az1 - nz * foul, colA);
+      for (var dd = 0; dd < 9; dd++) {
+        var t0 = 0.11 + (dd / 9) * 0.84;
+        var t1 = t0 + 0.056;
+        pushMark(ax0 + angDx * t0, az0 + angDz * t0, ax0 + angDx * t1, az0 + angDz * t1, colW);
+      }
+      // Stern threshold piano keys + bar
+      pushMark(ax0 + angDx * 0.02 - nx * rw, az0 + angDz * 0.02 - nz * rw, ax0 + angDx * 0.02 + nx * rw, az0 + angDz * 0.02 + nz * rw, colW);
+      for (var pkKey = -2; pkKey <= 2; pkKey++) {
+        var o = pkKey * (rw * 0.34);
+        pushMark(ax0 + angDx * 0.025 + nx * o, az0 + angDz * 0.025 + nz * o, ax0 + angDx * 0.085 + nx * o, az0 + angDz * 0.085 + nz * o, colW);
+      }
+      // 4 arresting wires
+      var wireTs = [0.14, 0.21, 0.28, 0.35];
+      for (var wtI = 0; wtI < wireTs.length; wtI++) {
+        var wt = wireTs[wtI];
+        pushMark(ax0 + angDx * wt - nx * rw * 0.88, az0 + angDz * wt - nz * rw * 0.88, ax0 + angDx * wt + nx * rw * 0.88, az0 + angDz * wt + nz * rw * 0.88, colA);
+      }
+      // Dual bow catapult / launch tracks
+      var bx0 = fd.minX + dL * 0.56, bx1 = fd.maxX - dL * 0.03;
+      var catZs = [fd.centerZ - dW * 0.13, fd.centerZ + dW * 0.13];
+      for (var ctI = 0; ctI < catZs.length; ctI++) {
+        var cz = catZs[ctI];
+        pushMark(bx0, cz, bx1, cz, colA);
+        pushMark(bx0 - dL * 0.02, cz - dW * 0.04, bx0 - dL * 0.02, cz + dW * 0.04, [1.0, 0.44, 0.34, 0.84]);
+        for (var tk = 0.15; tk <= 0.85; tk += 0.20) {
+          var txT = bx0 + (bx1 - bx0) * tk;
+          pushMark(txT, cz - dW * 0.025, txT, cz + dW * 0.025, colW);
         }
-      } else if (this.airMode === 'TAKEOFF') {
-        // ZERO parked planes blocking the runway! Jet 2 spawns ONLY after Jet 1 cleared bow (u1 > 0.42)
-        var u1 = (this.airTime % 8.5) / 8.5;
-        var p1 = sampleJetTakeoff(u1, fd, fd.centerZ);
-        this.airPhaseKey = p1.phase;
-        addJetFromPose(p1, 0);
-        if (u1 > 0.42) {
-          addJetFromPose(sampleJetTakeoff((u1 - 0.42), fd, fd.centerZ), 1);
-        }
-      } else if (this.airMode === 'LANDING') {
-        // 100% clear flight deck! Zero stationary parked planes on runway!
-        var gs0 = M3.transformPoint(shipMatrix, [fd.minX * 0.55, fd.y + 0.02, fd.centerZ]);
-        var gs1 = M3.transformPoint(shipMatrix, [fd.minX - 4.0, fd.y + 1.95, fd.centerZ]);
-        lineSegs.push({ a: gs0, b: gs1, col: [0.42, 1.0, 0.72, 0.62] });
+      }
+      // Starboard apron line + bow chevron
+      var apronLineZ = fd.centerZ + stbdSign * dW * 0.27;
+      pushMark(fd.minX + dL * 0.06, apronLineZ, fd.maxX - dL * 0.08, apronLineZ, colSW);
+      pushMark(bx1 - dL * 0.045, fd.centerZ - dW * 0.07, bx1, fd.centerZ, colW);
+      pushMark(bx1 - dL * 0.045, fd.centerZ + dW * 0.07, bx1, fd.centerZ, colW);
 
-        var ul1 = (this.airTime % 8.0) / 8.0;
-        var pl1 = sampleJetLanding(ul1, fd, fd.centerZ);
-        this.airPhaseKey = pl1.phase;
-        addJetFromPose(pl1, 0);
-      } else { // CYCLE
-        var uc = (this.airTime % 16.0) / 16.0;
-        if (uc < 0.5) {
-          var pT = sampleJetTakeoff(uc * 2.0, fd, fd.centerZ);
-          this.airPhaseKey = pT.phase;
-          addJetFromPose(pT, 0);
-        } else {
-          var gsA = M3.transformPoint(shipMatrix, [fd.minX * 0.55, fd.y + 0.02, fd.centerZ]);
-          var gsB = M3.transformPoint(shipMatrix, [fd.minX - 4.0, fd.y + 1.95, fd.centerZ]);
-          lineSegs.push({ a: gsA, b: gsB, col: [0.42, 1.0, 0.72, 0.62] });
-          var pL = sampleJetLanding((uc - 0.5) * 2.0, fd, fd.centerZ);
-          this.airPhaseKey = pL.phase;
-          addJetFromPose(pL, 0);
+      if (this.deckJetsVisible || this.airMode !== 'PARKED') {
+        var hasRealFighter = !!this.carrierFighterSmooth;
+        var fVerts = hasRealFighter
+          ? (normalMode === 'FLAT' && this.carrierFighterFlat ? this.carrierFighterFlat : this.carrierFighterSmooth)
+          : this.sharedMeshes.jet;
+        var jetRatio = 0.078;
+        var jetScale = hasRealFighter
+          ? (this.carrierFighterLen ? ((anchors.hullLength * jetRatio) / this.carrierFighterLen) : this.carrierFighterScale)
+          : 0.62;
+        var self = this;
+
+        var addJetFromPose = function (pose, jId) {
+          var worldPos = M3.transformPoint(shipMatrix, [pose.x, pose.y, pose.z]);
+          var baseJetMat = M3.fromPosYawPitchRoll(worldPos[0], worldPos[1], worldPos[2], pose.yaw + self.extraYaw, pose.pitch, pose.roll);
+          var jMat = M3.multiply(baseJetMat, M3.fromScale(jetScale, jetScale, jetScale));
+          drawItems.push({ verts: fVerts, matrix: jMat, objId: 0.88 + jId * 0.02, colorClass: 0.26 });
+
+          if (pose.afterburner) {
+            var flPulse = 0.22 + 0.06 * Math.sin(self.simTime * 34.0 + jId);
+            if (hasRealFighter && self.carrierFighterExhausts.length) {
+              for (var ex = 0; ex < self.carrierFighterExhausts.length; ex++) {
+                var ep = self.carrierFighterExhausts[ex];
+                var fM = M3.multiply(jMat, M3.fromTranslation(ep.x, ep.y, ep.z));
+                fM = M3.multiply(fM, M3.fromScale(flPulse / jetScale, 0.14 / jetScale * 0.5, 0.14 / jetScale * 0.5));
+                drawItems.push({ verts: self.sharedMeshes.flame, matrix: fM, objId: 0.94, colorClass: 0.85 });
+              }
+            } else {
+              var fbM = M3.multiply(baseJetMat, M3.fromTranslation(-0.34, 0.02, 0));
+              fbM = M3.multiply(fbM, M3.fromScale(0.28, 0.22, 0.22));
+              drawItems.push({ verts: self.sharedMeshes.flame, matrix: fbM, objId: 0.94, colorClass: 0.85 });
+            }
+          }
+          if (pose.trail) {
+            var bOff = hasRealFighter ? -1.4 : -0.55;
+            var zOff = hasRealFighter ? 2.1 : 0.48;
+            var back1 = M3.transformPoint(jMat, [bOff, 0.2, -zOff]);
+            var back2 = M3.transformPoint(jMat, [bOff, 0.2,  zOff]);
+            var tail1 = M3.transformPoint(jMat, [bOff - (hasRealFighter ? 8.0 : 1.0), 0.2, -zOff]);
+            var tail2 = M3.transformPoint(jMat, [bOff - (hasRealFighter ? 8.0 : 1.0), 0.2,  zOff]);
+            lineSegs.push({ a: back1, b: tail1, col: [0.65, 0.96, 1.0, 0.55] });
+            lineSegs.push({ a: back2, b: tail2, col: [0.65, 0.96, 1.0, 0.55] });
+          }
+          if (pose.wireSpark) {
+            var spPos = M3.transformPoint(shipMatrix, [pose.x, fd.y + 0.06, fd.centerZ]);
+            lineSegs.push({ a: [spPos[0] - 0.35, spPos[1], spPos[2] - 0.35], b: [spPos[0] + 0.35, spPos[1], spPos[2] + 0.35], col: [1, 0.72, 0.25, 0.95] });
+            lineSegs.push({ a: [spPos[0] - 0.35, spPos[1], spPos[2] + 0.35], b: [spPos[0] + 0.35, spPos[1], spPos[2] - 0.35], col: [1, 0.72, 0.25, 0.95] });
+          }
+        };
+
+        if (this.airMode === 'PARKED') {
+          this.airPhaseKey = 'phase_parked';
+          // 3 proportional jets parked strictly off-runway on the starboard open apron
+          var apronZ = fd.centerZ + stbdSign * dW * 0.35;
+          var noseYaw = stbdSign > 0 ? -0.30 : 0.30;
+          var parkSpots = [
+            { x: fd.minX + dL * 0.24, z: apronZ, yaw: noseYaw },
+            { x: fd.minX + dL * 0.44, z: apronZ, yaw: noseYaw * 0.85 },
+            { x: fd.minX + dL * 0.64, z: apronZ, yaw: noseYaw * 0.70 }
+          ];
+          for (var pk = 0; pk < parkSpots.length; pk++) {
+            addJetFromPose({ x: parkSpots[pk].x, y: fd.y, z: parkSpots[pk].z, yaw: parkSpots[pk].yaw, pitch: 0.02, roll: 0 }, pk);
+          }
+        } else if (this.airMode === 'TAKEOFF') {
+          var u1 = (this.airTime % 8.5) / 8.5;
+          var p1 = sampleJetTakeoff(u1, fd, fd.centerZ);
+          this.airPhaseKey = p1.phase;
+          addJetFromPose(p1, 0);
+          if (u1 > 0.42) {
+            addJetFromPose(sampleJetTakeoff((u1 - 0.42), fd, fd.centerZ), 1);
+          }
+        } else if (this.airMode === 'LANDING') {
+          var gs0 = M3.transformPoint(shipMatrix, [fd.minX * 0.55, fd.y + 0.02, fd.centerZ]);
+          var gs1 = M3.transformPoint(shipMatrix, [fd.minX - 4.0, fd.y + 1.95, fd.centerZ]);
+          lineSegs.push({ a: gs0, b: gs1, col: [0.42, 1.0, 0.72, 0.62] });
+
+          var ul1 = (this.airTime % 8.0) / 8.0;
+          var pl1 = sampleJetLanding(ul1, fd, fd.centerZ);
+          this.airPhaseKey = pl1.phase;
+          addJetFromPose(pl1, 0);
+        } else { // CYCLE
+          var uc = (this.airTime % 16.0) / 16.0;
+          if (uc < 0.5) {
+            var pT = sampleJetTakeoff(uc * 2.0, fd, fd.centerZ);
+            this.airPhaseKey = pT.phase;
+            addJetFromPose(pT, 0);
+          } else {
+            var gsA = M3.transformPoint(shipMatrix, [fd.minX * 0.55, fd.y + 0.02, fd.centerZ]);
+            var gsB = M3.transformPoint(shipMatrix, [fd.minX - 4.0, fd.y + 1.95, fd.centerZ]);
+            lineSegs.push({ a: gsA, b: gsB, col: [0.42, 1.0, 0.72, 0.62] });
+            var pL = sampleJetLanding((uc - 0.5) * 2.0, fd, fd.centerZ);
+            this.airPhaseKey = pL.phase;
+            addJetFromPose(pL, 0);
+          }
         }
+      } else {
+        this.airPhaseKey = 'phase_standby';
       }
     } else if (!isAir) {
       this.airPhaseKey = 'phase_standby';

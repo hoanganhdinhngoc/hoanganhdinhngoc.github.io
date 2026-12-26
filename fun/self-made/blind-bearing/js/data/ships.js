@@ -251,9 +251,9 @@
       id: 'CV',
       code: 'CV',
       nameKey: 'class_cv',
-      length: 10.80,
-      beam: 2.76,
-      closeUpDist: 19.5,
+      length: 18.00,
+      beam: 4.85,
+      closeUpDist: 30.5,
       turretSlewRad: 1.85,
       canSubmerge: false,
       sectionSpecs: [
@@ -292,9 +292,9 @@
       id: 'BB',
       code: 'BB',
       nameKey: 'class_bb',
-      length: 9.80,
-      beam: 2.12,
-      closeUpDist: 17.5,
+      length: 13.80,
+      beam: 2.65,
+      closeUpDist: 24.0,
       turretSlewRad: 1.35,
       canSubmerge: false,
       sectionSpecs: [
@@ -331,9 +331,9 @@
       id: 'CA',
       code: 'CA',
       nameKey: 'class_ca',
-      length: 7.80,
-      beam: 1.56,
-      closeUpDist: 14.5,
+      length: 10.00,
+      beam: 1.85,
+      closeUpDist: 18.2,
       turretSlewRad: 2.15,
       canSubmerge: false,
       sectionSpecs: [
@@ -368,9 +368,9 @@
       id: 'DD',
       code: 'DD',
       nameKey: 'class_dd',
-      length: 6.40,
-      beam: 1.28,
-      closeUpDist: 12.2,
+      length: 6.80,
+      beam: 1.36,
+      closeUpDist: 13.8,
       turretSlewRad: 2.75,
       canSubmerge: false,
       sectionSpecs: [
@@ -405,8 +405,8 @@
       code: 'FSG',
       nameKey: 'class_fsg',
       length: 4.40,
-      beam: 0.92,
-      closeUpDist: 9.2,
+      beam: 0.95,
+      closeUpDist: 9.5,
       turretSlewRad: 3.25,
       canSubmerge: false,
       sectionSpecs: [
@@ -439,9 +439,9 @@
       id: 'SS',
       code: 'SS',
       nameKey: 'class_ss',
-      length: 5.80,
+      length: 5.50,
       beam: 1.00,
-      closeUpDist: 11.2,
+      closeUpDist: 11.5,
       turretSlewRad: 2.0,
       canSubmerge: true,
       sectionSpecs: [
@@ -470,6 +470,29 @@
         }
       }
     }
+  };
+
+  // Canonical visual scale hierarchy preserved automatically across all current & future .glb swaps:
+  // FSG (4.4) < SS (5.5) < DD (6.8) < CA (10.0) < BB (13.8) < CV (18.0)
+  BB.AIRCRAFT_TO_CV_RATIO = 0.078; // ~1.404u fighter on 18.0u CV (~7.8% of supercarrier length)
+  BB.UNIT_VISUAL_LENGTHS = {
+    FSG: 4.40,
+    SS:  5.50,
+    DD:  6.80,
+    CA:  10.00,
+    BB:  13.80,
+    CV:  18.00,
+    FIGHTER: 18.00 * BB.AIRCRAFT_TO_CV_RATIO
+  };
+  BB.getUnitTargetLength = function (unitKeyOrClassId) {
+    var raw = String(unitKeyOrClassId || '').toUpperCase();
+    if (/_FIGHTER$|^FIGHTER$/i.test(raw)) {
+      var cvLen = (BB.CLASSES && BB.CLASSES.CV && BB.CLASSES.CV.length) || BB.UNIT_VISUAL_LENGTHS.CV;
+      return cvLen * (BB.AIRCRAFT_TO_CV_RATIO || 0.078);
+    }
+    var cid = raw.replace(/^(UFN|CRN)_/, '');
+    if (BB.CLASSES && BB.CLASSES[cid] && BB.CLASSES[cid].length) return BB.CLASSES[cid].length;
+    return BB.UNIT_VISUAL_LENGTHS[cid] || 6.80;
   };
 
   BB.getVariant = function (variantId) {

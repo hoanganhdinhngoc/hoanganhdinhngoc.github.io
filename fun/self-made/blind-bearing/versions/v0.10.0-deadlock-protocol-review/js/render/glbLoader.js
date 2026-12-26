@@ -564,9 +564,10 @@
       // Normalize optional gltf.extras.bbShipMeta into model space
       var rawMeta = (jsonChunk.extras && jsonChunk.extras.bbShipMeta) || null;
       var shipMeta = null;
-      if (rawMeta) {
+      var isCarrierOpt = !!(opts && opts.isCarrier);
+      if (rawMeta || isCarrierOpt) {
         shipMeta = {};
-        if (rawMeta.flightDeck) {
+        if (rawMeta && rawMeta.flightDeck) {
           var fd = rawMeta.flightDeck;
           var fdMin = toNormPt([fd.minX, fd.y, fd.centerZ]);
           var fdMax = toNormPt([fd.maxX, fd.y, fd.centerZ]);
@@ -579,23 +580,169 @@
             islandZ: toNormPt([0, fd.y, fd.islandZ || 0.16])[2]
           };
         }
-        if (rawMeta.carrierFighterRatio) shipMeta.carrierFighterRatio = rawMeta.carrierFighterRatio;
-        if (Array.isArray(rawMeta.exhaustAnchors)) {
+        if (rawMeta && rawMeta.carrierFighterRatio) shipMeta.carrierFighterRatio = rawMeta.carrierFighterRatio;
+        if (rawMeta && Array.isArray(rawMeta.exhaustAnchors)) {
           shipMeta.exhaustAnchors = rawMeta.exhaustAnchors.map(function (ea) {
             var ep = toNormPt([ea.x, ea.y, ea.z]);
             return { x: ep[0], y: ep[1], z: ep[2] };
           });
         }
-        if (Array.isArray(rawMeta.missileAnchors)) {
+        if (rawMeta && Array.isArray(rawMeta.missileAnchors)) {
           shipMeta.missileAnchors = rawMeta.missileAnchors.map(function (ma) {
             var mp = toNormPt([ma.x, ma.y, ma.z]);
             return { x: mp[0], y: mp[1], z: mp[2] };
           });
         }
-        if (Array.isArray(rawMeta.torpedoAnchors)) {
+        if (rawMeta && Array.isArray(rawMeta.torpedoAnchors)) {
           shipMeta.torpedoAnchors = rawMeta.torpedoAnchors.map(function (ta) {
             var tp = toNormPt([ta.x, ta.y, ta.z]);
             return { x: tp[0], y: tp[1], z: tp[2], dir: ta.dir || 0 };
+          });
+        }
+
+        // Synthesize flightDeck for future custom carrier .glb files lacking bbShipMeta
+        if (isCarrierOpt && !shipMeta.flightDeck) {
+          var upYs = [];
+          var yLo = nMinY + (nMaxY - nMinY) * 0.25;
+          var yHi = nMinY + (nMaxY - nMinY) * 0.68;
+          for (var sv = 0; sv < out.length; sv += 8) {
+            if (out[sv + 4] > 0.78 && out[sv + 1] >= yLo && out[sv + 1] <= yHi) upYs.push(out[sv + 1]);
+          }
+          upYs.sort(function (a, b) { return a - b; });
+          var synthY = upYs.length ? upYs[Math.floor(upYs.length * 0.5)] : (nMinY + (nMaxY - nMinY) * 0.44);
+          var zSum = 0, zCnt = 0;
+          for (var sv2 = 0; sv2 < out.length; sv2 += 8) {
+            if (out[sv2 + 1] > synthY + 0.55) { zSum += out[sv2 + 2]; zCnt++; }
+          }
+          var spanX = Math.max(1e-4, nMaxX - nMinX);
+          var spanZ = Math.max(1e-4, nMaxZ - nMinZ);
+          shipMeta.flightDeck = {
+            minX: nMinX + spanX * 0.06,
+            maxX: nMaxX - spanX * 0.06,
+            y: synthY,
+            centerZ: (nMinZ + nMaxZ) * 0.5,
+            width: spanZ * 0.65,
+            islandZ: zCnt ? (zSum / zCnt) : (nMaxZ * 0.55)
+          };
+        }
+
+        if (isCarrierOpt || shipMeta.flightDeck) {
+          var cfd = shipMeta.flightDeck;
+          if (!shipMeta.carrierFighterRatio) shipMeta.carrierFighterRatio = 0.078;
+          var numBins = 16;
+          var pMinX = cfd.minX;
+          var pMaxX = nMaxX;
+          var pSpan = Math.max(1e-4, pMaxX - pMinX);
+          var binYs = [];
+          var bi;
+          for (bi = 0; bi < numBins; bi++) binYs.push([]);
+          var centerBand = Math.max(0.7, cfd.width * 0.36);
+          for (var tiD = 0; tiD < out.length; tiD += 24) {
+            var nyAvg = (out[tiD + 4] + out[tiD + 12] + out[tiD + 20]) / 3;
+            if (nyAvg <= 0.70) continue;
+            var tz0 = out[tiD + 2], tz1 = out[tiD + 10], tz2 = out[tiD + 18];
+            var tMinZ = Math.min(tz0, tz1, tz2), tMaxZ = Math.max(tz0, tz1, tz2);
+            if (tMaxZ < cfd.centerZ - centerBand || tMinZ > cfd.centerZ + centerBand) continue;
+            var ty0 = out[tiD + 1], ty1 = out[tiD + 9], ty2 = out[tiD + 17];
+            var tyAvg = (ty0 + ty1 + ty2) / 3;
+            if (tyAvg < cfd.y - 0.32 || tyAvg > cfd.y + 0.85) continue;
+            var tx0 = out[tiD], tx1 = out[tiD + 8], tx2 = out[tiD + 16];
+            var tMinX = Math.min(tx0, tx1, tx2), tMaxX = Math.max(tx0, tx1, tx2);
+            var b0 = Math.max(0, Math.floor(((tMinX - pMinX) / pSpan) * numBins));
+            var b1 = Math.min(numBins - 1, Math.floor(((tMaxX - pMinX) / pSpan) * numBins));
+            for (var bk = b0; bk <= b1; bk++) {
+              binYs[bk].push(tyAvg);
+            }
+          }
+          var rawProf = [];
+          for (bi = 0; bi < numBins; bi++) {
+            var arrY = binYs[bi];
+            if (arrY.length > 0) {
+              arrY.sort(function (a, b) { return a - b; });
+              rawProf.push(arrY[Math.floor((arrY.length - 1) * 0.90)]);
+            } else {
+              rawProf.push(null);
+            }
+          }
+          // Linearly interpolate any empty bins between populated neighbors
+          var deckProfileY = [];
+          for (bi = 0; bi < numBins; bi++) {
+            var pyVal = rawProf[bi];
+            if (pyVal === null) {
+              var lIdx = -1, rIdx = -1;
+              for (var bl = bi - 1; bl >= 0; bl--) { if (rawProf[bl] !== null) { lIdx = bl; break; } }
+              for (var br = bi + 1; br < numBins; br++) { if (rawProf[br] !== null) { rIdx = br; break; } }
+              if (lIdx >= 0 && rIdx >= 0) {
+                var fracLR = (bi - lIdx) / (rIdx - lIdx);
+                pyVal = rawProf[lIdx] + (rawProf[rIdx] - rawProf[lIdx]) * fracLR;
+              } else if (lIdx >= 0) {
+                pyVal = rawProf[lIdx];
+              } else if (rIdx >= 0) {
+                pyVal = rawProf[rIdx];
+              } else {
+                pyVal = cfd.y - 0.04;
+              }
+            }
+            deckProfileY.push({ x: pMinX + ((bi + 0.5) / numBins) * pSpan, y: pyVal });
+          }
+          var midBins = deckProfileY.slice(0, 10).map(function (pt) { return pt.y; }).sort(function (a, b) { return a - b; });
+          var deckSurfaceY = midBins.length ? midBins[Math.floor(midBins.length * 0.5)] : (cfd.y - 0.04);
+          var hasSkiJump = (deckProfileY[deckProfileY.length - 1].y - deckSurfaceY) > 0.14;
+
+          var islandSign = cfd.islandZ >= cfd.centerZ ? 1 : -1;
+          var islXBins = [];
+          for (bi = 0; bi < numBins; bi++) {
+            islXBins.push({ minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, count: 0 });
+          }
+          var deckWidths = [];
+          for (bi = 0; bi < numBins; bi++) deckWidths.push({ minZ: Infinity, maxZ: -Infinity, count: 0 });
+          for (var wi = 0; wi < out.length; wi += 8) {
+            var wx = out[wi], wy = out[wi + 1], wz = out[wi + 2], wny = out[wi + 4];
+            var xb = Math.floor(((wx - pMinX) / pSpan) * numBins);
+            if (wy > deckSurfaceY + 0.55 && ((wz - cfd.centerZ) * islandSign > cfd.width * 0.18) && wx < cfd.maxX - 0.3) {
+              if (xb >= 0 && xb < numBins) {
+                var ibin = islXBins[xb];
+                if (wx < ibin.minX) ibin.minX = wx; if (wx > ibin.maxX) ibin.maxX = wx;
+                if (wz < ibin.minZ) ibin.minZ = wz; if (wz > ibin.maxZ) ibin.maxZ = wz;
+                ibin.count++;
+              }
+            }
+            if (wny > 0.70 && Math.abs(wy - deckSurfaceY) < 0.35 && xb >= 0 && xb < numBins) {
+              if (wz < deckWidths[xb].minZ) deckWidths[xb].minZ = wz;
+              if (wz > deckWidths[xb].maxZ) deckWidths[xb].maxZ = wz;
+              deckWidths[xb].count++;
+            }
+          }
+          // Keep only the densest contiguous island cluster (ignores tiny distant masts/antennas)
+          var peakIdx = -1, peakCnt = 0;
+          for (bi = 0; bi < numBins; bi++) {
+            if (islXBins[bi].count > peakCnt) { peakCnt = islXBins[bi].count; peakIdx = bi; }
+          }
+          var iMinX = Infinity, iMaxX = -Infinity, iMinZ = Infinity, iMaxZ = -Infinity, iCnt = 0;
+          if (peakIdx >= 0 && peakCnt > 0) {
+            var thresh = Math.max(25, peakCnt * 0.08);
+            var loB = peakIdx, hiB = peakIdx;
+            while (loB > 0 && islXBins[loB - 1].count >= thresh) loB--;
+            while (hiB < numBins - 1 && islXBins[hiB + 1].count >= thresh) hiB++;
+            for (bi = loB; bi <= hiB; bi++) {
+              var cb = islXBins[bi];
+              if (cb.count <= 0) continue;
+              if (cb.minX < iMinX) iMinX = cb.minX; if (cb.maxX > iMaxX) iMaxX = cb.maxX;
+              if (cb.minZ < iMinZ) iMinZ = cb.minZ; if (cb.maxZ > iMaxZ) iMaxZ = cb.maxZ;
+              iCnt += cb.count;
+            }
+          }
+          shipMeta.deckProfileY = deckProfileY;
+          shipMeta.deckSurfaceY = deckSurfaceY;
+          shipMeta.hasSkiJump = hasSkiJump;
+          shipMeta.islandBox = iCnt > 0 ? { minX: iMinX, maxX: iMaxX, minZ: iMinZ, maxZ: iMaxZ } : null;
+          shipMeta.deckWidthByX = deckWidths.map(function (dw, idx) {
+            return {
+              x: pMinX + ((idx + 0.5) / numBins) * pSpan,
+              minZ: dw.count > 0 ? dw.minZ : (cfd.centerZ - cfd.width * 0.5),
+              maxZ: dw.count > 0 ? dw.maxZ : (cfd.centerZ + cfd.width * 0.5),
+              count: dw.count
+            };
           });
         }
       }

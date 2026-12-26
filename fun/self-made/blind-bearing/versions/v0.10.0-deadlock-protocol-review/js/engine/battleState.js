@@ -438,13 +438,13 @@
     var span = Math.round(BB.MAP_SIZE * 0.60); // 180 km spread across 300 km front
     var count = Math.max(1, draftIds.length);
     var startX = Math.round((BB.MAP_SIZE - span) * 0.5);
-    var minSep = 18.0;
+    var minSep = 22.0;
 
     for (var i = 0; i < draftIds.length; i++) {
       var frac = count === 1 ? 0.5 : (i / (count - 1));
       var baseX = startX + frac * span + (rng() - 0.5) * 10;
       var baseZ = centerZ + (rng() - 0.5) * 14;
-      var chosen = BB.MapGenerator.findNearestWaterTile(map, baseX, BB.clamp(baseZ, zone.minZ + 3, zone.maxZ - 3));
+      var chosen = BB.MapGenerator.findNearestWaterTile(map, baseX, BB.clamp(baseZ, zone.minZ + 5, zone.maxZ - 5));
       for (var tries = 0; tries < 12; tries++) {
         var tooClose = false;
         for (var j = 0; j < list.length; j++) {
@@ -455,9 +455,9 @@
         }
         if (!tooClose) break;
         var angT = (tries * 2.15) + rng() * 0.4;
-        var radT = 18.0 + tries * 3.5;
+        var radT = 22.0 + tries * 3.8;
         var candX = BB.clamp(baseX + Math.cos(angT) * radT, 14, BB.MAP_SIZE - 14);
-        var candZ = BB.clamp(baseZ + Math.sin(angT) * radT * 0.5, zone.minZ + 3, zone.maxZ - 3);
+        var candZ = BB.clamp(baseZ + Math.sin(angT) * radT * 0.5, zone.minZ + 5, zone.maxZ - 5);
         chosen = BB.MapGenerator.findNearestWaterTile(map, candX, candZ);
       }
       list.push(createShipEntity(side, i, draftIds[i], chosen.x, chosen.z, heading, usedNames));

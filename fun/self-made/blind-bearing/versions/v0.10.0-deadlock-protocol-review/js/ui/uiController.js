@@ -1254,14 +1254,16 @@
         var reader = new FileReader();
         reader.onload = function () {
           try {
+            var targetLen = BB.getUnitTargetLength ? BB.getUnitTargetLength(slotKey) : (isFighter ? 1.404 : (clsDef ? clsDef.length : 6.8));
             var parsed = BB.GLBLoader.parseGLB(reader.result, {
-              targetSize: isFighter ? 0.28 : (clsDef ? clsDef.length : 1.2),
+              targetSize: targetLen,
               sectionCount: clsDef && clsDef.sectionSpecs ? clsDef.sectionSpecs.length : 1,
               normalizeXZ: !isFighter,
               centerY: cidSel === 'SS',
               matBank: cidSel === 'SS' ? 0.25 : 0.08,
               accent: isFighter ? 0.96 : 0.94,
               isAircraft: isFighter,
+              isCarrier: cidSel === 'CV',
               autoAlignForwardX: true
             });
             if (r.setCustomUnitModel) {

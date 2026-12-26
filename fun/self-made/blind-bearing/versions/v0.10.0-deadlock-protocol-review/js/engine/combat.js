@@ -438,9 +438,13 @@
         if (target.side !== foeSide || target.sunk) continue;
         if (target.submerged && (!wpn || !wpn.antiSub)) continue;
 
-        var dt = BB.dist(target.x, target.z, tx, tz);
-        if (dt <= hitRadius + target.length * 0.44) {
-          var relX = (tx - target.x) * Math.cos(target.heading) + (tz - target.z) * Math.sin(target.heading);
+        var cosT = Math.cos(target.heading), sinT = Math.sin(target.heading);
+        var dxT = tx - target.x, dzT = tz - target.z;
+        var relX = dxT * cosT + dzT * sinT;
+        var relZ = -dxT * sinT + dzT * cosT;
+        var halfLenHit = target.length * 0.50 + hitRadius;
+        var halfBeamHit = Math.max((target.beam || 2.0) * 0.65, 2.2) + hitRadius;
+        if (Math.abs(relX) <= halfLenHit && Math.abs(relZ) <= halfBeamHit) {
           var fracFromBow = BB.clamp(0.5 - (relX / Math.max(1.0, target.length)), 0.0, 0.999);
           var secIdx = Math.floor(fracFromBow * target.sections.length);
           var rawDmg = Math.round((wpn ? wpn.sectionDamage : 40) * (pi.aegisDmgMul !== undefined ? pi.aegisDmgMul : 1.0));
