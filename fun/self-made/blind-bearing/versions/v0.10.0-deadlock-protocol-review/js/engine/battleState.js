@@ -702,12 +702,15 @@
         var mv = BB.BattleState.moveShip(state, ship.id, dest.x, dest.z);
         if (mv.ok && mv.path && mv.path.length >= 2) {
           var obsSeg = [];
-          for (var pi = 0; pi < mv.path.length; pi++) {
+          for (var pi = mv.path.length - 1; pi >= 0; pi--) {
             var p = mv.path[pi];
             if (BB.Sensors.isPointObservedBySide(state, 'BLUE', p.x, p.z, { underwater: ship.submerged }).observed) {
               obsSeg.push({ x: p.x, z: p.z });
+            } else {
+              break;
             }
           }
+          obsSeg.reverse();
           if (obsSeg.length >= 2) {
             observedEvents.push({
               type: 'MOVE_OBSERVED',
@@ -724,6 +727,8 @@
           logs.push({ key: 'log_ai_hit_mine', vars: { callsign: ship.callsign, sunk: mv.mineHit.sunk } });
           observedEvents.push({
             type: 'MINE_HIT_OBSERVED',
+            shipId: ship.id,
+            classId: ship.classId,
             x: mv.mineHit.x,
             z: mv.mineHit.z,
             sunk: mv.mineHit.sunk
@@ -1025,10 +1030,12 @@
       }
 
       initMatchShipStats(state);
+      if (state.intel && state.intel.BLUE) state.intel.BLUE.lkps = {};
+      if (state.intel && state.intel.RED) state.intel.RED.lkps = {};
       state.phase = targetPhase || 'DEPLOY';
       state.activeSide = 'BLUE';
-      BB.Sensors.recomputeVisibility(state, 'BLUE');
-      BB.Sensors.recomputeVisibility(state, 'RED');
+      BB.Sensors.recomputeVisibility(state, 'BLUE', null, { recordLkp: false });
+      BB.Sensors.recomputeVisibility(state, 'RED', null, { recordLkp: false });
       return true;
     },
 
@@ -1054,8 +1061,10 @@
       state.activeSide = 'BLUE';
       state.turn = 1;
       state.handoffPending = null;
-      BB.Sensors.recomputeVisibility(state, 'BLUE');
-      BB.Sensors.recomputeVisibility(state, 'RED');
+      if (state.intel && state.intel.BLUE) state.intel.BLUE.lkps = {};
+      if (state.intel && state.intel.RED) state.intel.RED.lkps = {};
+      BB.Sensors.recomputeVisibility(state, 'BLUE', null, { recordLkp: true });
+      BB.Sensors.recomputeVisibility(state, 'RED', null, { recordLkp: false });
       return { ok: true, started: true };
     },
 
@@ -1324,6 +1333,29 @@
       state.activeSide = 'BLUE';
       refreshSideTurnState(state, 'BLUE');
       checkVictory(state);
+      var rawObs = aiOut.observedEvents || [];
+      var filteredObs = [];
+      var lastMoveIdxByShip = {};
+      for (var roi = 0; roi < rawObs.length; roi++) {
+        var roEv = rawObs[roi];
+        if (roEv && roEv.type === 'MOVE_OBSERVED') {
+          var liveShip = state.ships[roEv.shipId];
+          if (!liveShip || liveShip.sunk || !state.intel.BLUE.visibleShipIds[roEv.shipId]) continue;
+          var snappedPath = (roEv.path || []).slice();
+          if (snappedPath.length >= 2) {
+            snappedPath[snappedPath.length - 1] = { x: liveShip.x, z: liveShip.z };
+            var cleanEv = Object.assign({}, roEv, { path: snappedPath });
+            if (lastMoveIdxByShip[roEv.shipId] !== undefined) {
+              filteredObs[lastMoveIdxByShip[roEv.shipId]] = cleanEv;
+            } else {
+              lastMoveIdxByShip[roEv.shipId] = filteredObs.length;
+              filteredObs.push(cleanEv);
+            }
+          }
+        } else if (roEv) {
+          filteredObs.push(roEv);
+        }
+      }
       return {
         ok: true,
         turn: state.turn,
@@ -1332,7 +1364,7 @@
         victoryReason: state.victoryReason,
         deadlockJustActivated: !!evS.deadlockJustActivated,
         aiLogs: aiOut.logs,
-        observedEvents: aiOut.observedEvents
+        observedEvents: filteredObs
       };
     },
 

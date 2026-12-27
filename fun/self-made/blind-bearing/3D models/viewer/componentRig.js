@@ -772,13 +772,9 @@
     function addBowNumeral16(uBase, uTop, zCenter1, zCenter6, charW, strokeW, col, yLayer) {
       var xBot = minX + uBase * L, xTop = minX + uTop * L, xMid = (xBot + xTop) * 0.50;
       var hw = charW * 0.5, maxSeg = 0.22 * s, z1 = stbdSign * zCenter1 * halfB, z6 = stbdSign * zCenter6 * halfB, sg = stbdSign;
-      var o1 = hw * 0.36;
-      addRibbon(xBot, z1 - sg * o1, xTop, z1 - sg * o1, strokeW, col, yLayer, maxSeg);
-      addRibbon(xBot, z1 + sg * o1, xTop, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
-      addRibbon(xTop, z1 - sg * o1, xTop, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
-      addRibbon(xBot, z1 - sg * o1, xBot, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
-      addRibbon(xBot, z1 - sg * (o1 + 0.14 * charW), xBot, z1 + sg * (o1 + 0.14 * charW), strokeW * 0.85, col, yLayer, maxSeg);
-      addRibbon(xTop - 0.16 * (xTop - xBot), z1 - sg * (o1 + 0.16 * charW), xTop, z1 - sg * o1, strokeW * 0.85, col, yLayer, maxSeg);
+      addRibbon(xBot, z1, xTop, z1, strokeW, col, yLayer, maxSeg);
+      addRibbon(xTop - 0.19 * (xTop - xBot), z1 - sg * (0.28 * charW), xTop, z1, strokeW * 0.90, col, yLayer, maxSeg);
+      addRibbon(xBot, z1 - sg * (0.26 * charW), xBot, z1 + sg * (0.26 * charW), strokeW * 0.90, col, yLayer, maxSeg);
       var l6 = z6 - sg * hw, r6 = z6 + sg * hw;
       addRibbon(xBot, l6, xTop, l6, strokeW, col, yLayer, maxSeg);
       addRibbon(xTop, l6, xTop, r6, strokeW, col, yLayer, maxSeg);
@@ -865,7 +861,7 @@
       addRibbon(cp0[0], cp0[1], cp1[0], cp1[1], crw * 2.75, TARMAC, 0.018);
       var sjT0 = pt(0.66, 0.04), sjT1 = pt(0.985, 0.04);
       addRibbon(sjT0[0], sjT0[1], sjT1[0], sjT1[1], halfB * 0.66, TARMAC, 0.018, 0.30 * s);
-      addBowNumeral16(0.922, 0.980, -0.15, 0.16, 0.24 * halfB, 0.065 * s, WHITE, 0.036);
+      addBowNumeral16(0.930, 0.974, -0.10, 0.12, 0.18 * halfB, 0.052 * s, WHITE, 0.036);
       var bEdgePA = pt(0.72, -0.36), bEdgePB = pt(0.985, -0.30), bEdgeSA = pt(0.72, 0.44), bEdgeSB = pt(0.985, 0.37);
       addRibbon(bEdgePA[0], bEdgePA[1], bEdgePB[0], bEdgePB[1], 0.042 * s, WHITE, 0.033, 0.28 * s);
       addRibbon(bEdgeSA[0], bEdgeSA[1], bEdgeSB[0], bEdgeSB[1], 0.042 * s, WHITE, 0.033, 0.28 * s);

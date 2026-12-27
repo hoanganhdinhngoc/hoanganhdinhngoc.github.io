@@ -787,32 +787,110 @@
         }
       }
 
-      // Compute per-section superstructure elevation so fires sit naturally higher on bridge/superstructure sections
+      // Exact 5-ray upward-surface sampler so fire/smoke bases ALWAYS sit flush on real hull/superstructure steel (never floating on thin masts!)
+      function sampleSurfacePoint(vertArr, ax, az, footR, yMaxCap) {
+        if (!vertArr || vertArr.length < 24) return { ok: false };
+        var offsets = [
+          [0, 0],
+          [footR, footR], [footR, -footR],
+          [-footR, footR], [-footR, -footR]
+        ];
+        var best = [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity];
+        var maxCap = (yMaxCap !== undefined) ? yMaxCap : Infinity;
+        for (var ti = 0; ti + 23 < vertArr.length; ti += 24) {
+          var nyAvg = (vertArr[ti + 4] + vertArr[ti + 12] + vertArr[ti + 20]) / 3;
+          if (nyAvg < 0.28) continue;
+          var x0 = vertArr[ti],      y0 = vertArr[ti + 1],  z0 = vertArr[ti + 2];
+          var x1 = vertArr[ti + 8],  y1 = vertArr[ti + 9],  z1 = vertArr[ti + 10];
+          var x2 = vertArr[ti + 16], y2 = vertArr[ti + 17], z2 = vertArr[ti + 18];
+          var denom = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
+          if (Math.abs(denom) < 0.0004) continue;
+          var invD = 1.0 / denom;
+          var tMinX = Math.min(x0, x1, x2), tMaxX = Math.max(x0, x1, x2);
+          var tMinZ = Math.min(z0, z1, z2), tMaxZ = Math.max(z0, z1, z2);
+          if (tMaxX < ax - footR || tMinX > ax + footR || tMaxZ < az - footR || tMinZ > az + footR) continue;
+          for (var ri = 0; ri < 5; ri++) {
+            var qx = ax + offsets[ri][0];
+            var qz = az + offsets[ri][1];
+            if (qx < tMinX || qx > tMaxX || qz < tMinZ || qz > tMaxZ) continue;
+            var w0 = ((z1 - z2) * (qx - x2) + (x2 - x1) * (qz - z2)) * invD;
+            var w1 = ((z2 - z0) * (qx - x2) + (x0 - x2) * (qz - z2)) * invD;
+            var w2 = 1.0 - w0 - w1;
+            if (w0 >= -0.001 && w1 >= -0.001 && w2 >= -0.001) {
+              var hy = w0 * y0 + w1 * y1 + w2 * y2;
+              if (hy <= maxCap && hy > best[ri]) best[ri] = hy;
+            }
+          }
+        }
+        var centerY = best[0];
+        if (!Number.isFinite(centerY)) return { ok: false };
+        var nearHits = [];
+        for (var hi = 0; hi < 5; hi++) {
+          if (Number.isFinite(best[hi]) && Math.abs(best[hi] - centerY) <= 0.45) {
+            nearHits.push(best[hi]);
+          }
+        }
+        if (nearHits.length < 3) return { ok: false };
+        nearHits.sort(function (a, b) { return a - b; });
+        var medY = nearHits[Math.floor(nearHits.length * 0.5)];
+        return { ok: true, y: Math.min(centerY, medY) - 0.04 };
+      }
+
+      // Compute grounded surface-checked fireSlots (4 per ship) + sectionTopYs
+      var nSpanZ = Math.max(1e-4, nMaxZ - nMinZ);
+      var midX = (nMinX + nMaxX) * 0.5;
+      var fireSlots = [];
       var sectionTopYs = [];
       function percentileY(arr, frac) {
         if (!arr.length) return 0.5;
         return arr[Math.min(arr.length - 1, Math.max(0, Math.floor((arr.length - 1) * frac)))];
       }
+      function interpDeckProfile(xVal, fallbackY) {
+        var cProf = shipMeta && shipMeta.deckProfileY;
+        if (!cProf || cProf.length < 2) return fallbackY;
+        if (xVal <= cProf[0].x) return cProf[0].y;
+        if (xVal >= cProf[cProf.length - 1].x) return cProf[cProf.length - 1].y;
+        for (var cp = 0; cp < cProf.length - 1; cp++) {
+          if (xVal >= cProf[cp].x && xVal <= cProf[cp + 1].x) {
+            var sp = Math.max(1e-5, cProf[cp + 1].x - cProf[cp].x);
+            return cProf[cp].y + (cProf[cp + 1].y - cProf[cp].y) * ((xVal - cProf[cp].x) / sp);
+          }
+        }
+        return fallbackY;
+      }
+
       if (isCarrierOpt && shipMeta && shipMeta.deckProfileY && shipMeta.deckProfileY.length >= 2) {
-        var cProf = shipMeta.deckProfileY;
         var cBase = (shipMeta.deckSurfaceY !== undefined) ? shipMeta.deckSurfaceY : (nMaxY * 0.42);
+        var cfdS = shipMeta.flightDeck || { centerZ: 0, width: nSpanZ * 0.65, islandZ: nMaxZ * 0.5 };
+        var islSignS = cfdS.islandZ >= cfdS.centerZ ? 1 : -1;
+        var islBoxS = shipMeta.islandBox;
+        var islMidX = islBoxS ? ((islBoxS.minX + islBoxS.maxX) * 0.5) : midX;
+        var slot0Z = islBoxS
+          ? (islBoxS.minZ > cfdS.centerZ ? islBoxS.minZ - cfdS.width * 0.22 : (islBoxS.maxZ < cfdS.centerZ ? islBoxS.maxZ + cfdS.width * 0.22 : cfdS.centerZ - islSignS * cfdS.width * 0.24))
+          : (cfdS.centerZ - islSignS * cfdS.width * 0.20);
+        var cvCoords = [
+          [islMidX, slot0Z],
+          [midX + nSpanX * 0.26, cfdS.centerZ - islSignS * cfdS.width * 0.08],
+          [midX - nSpanX * 0.26, cfdS.centerZ - islSignS * cfdS.width * 0.06],
+          [midX - nSpanX * 0.06, cfdS.centerZ - islSignS * cfdS.width * 0.28]
+        ];
+        for (var cfi = 0; cfi < cvCoords.length; cfi++) {
+          var cxF = Math.max(nMinX + nSpanX * 0.12, Math.min(nMaxX - nSpanX * 0.12, cvCoords[cfi][0]));
+          var czF = Math.max(nMinZ + nSpanZ * 0.16, Math.min(nMaxZ - nSpanZ * 0.16, cvCoords[cfi][1]));
+          fireSlots.push({ x: cxF, y: interpDeckProfile(cxF, cBase) - 0.04, z: czF });
+        }
         for (var csk = 0; csk < secCount; csk++) {
           var sxCenter = nMaxX - ((csk + 0.5) / secCount) * nSpanX;
-          var syVal = cBase;
-          if (sxCenter <= cProf[0].x) syVal = cProf[0].y;
-          else if (sxCenter >= cProf[cProf.length - 1].x) syVal = cProf[cProf.length - 1].y;
-          else {
-            for (var cp = 0; cp < cProf.length - 1; cp++) {
-              if (sxCenter >= cProf[cp].x && sxCenter <= cProf[cp + 1].x) {
-                var sp = Math.max(1e-5, cProf[cp + 1].x - cProf[cp].x);
-                syVal = cProf[cp].y + (cProf[cp + 1].y - cProf[cp].y) * ((sxCenter - cProf[cp].x) / sp);
-                break;
-              }
-            }
-          }
-          sectionTopYs.push(syVal);
+          sectionTopYs.push(interpDeckProfile(sxCenter, cBase) - 0.04);
         }
       } else if (opts && opts.centerY) {
+        var subXs = [0.06, 0.26, -0.24, -0.08];
+        var subFoot = Math.max(0.08, nSpanZ * 0.18);
+        for (var sfi = 0; sfi < 4; sfi++) {
+          var sxf = midX + subXs[sfi] * nSpanX;
+          var sHit = sampleSurfacePoint(hullVertices, sxf, 0, subFoot, nMaxY + 0.05);
+          fireSlots.push({ x: sxf, y: sHit.ok ? sHit.y : Math.max(0.06, nMaxY * 0.55), z: 0 });
+        }
         for (var ssk = 0; ssk < secCount; ssk++) {
           var ssv = sectionVertices[ssk];
           var sys = [];
@@ -820,34 +898,133 @@
             for (var si0 = 1; si0 < ssv.length; si0 += 8) sys.push(ssv[si0]);
           }
           sys.sort(function (a, b) { return a - b; });
-          sectionTopYs.push(sys.length ? Math.max(0.08, percentileY(sys, 0.80)) : 0.16);
+          var sCtrX = nMaxX - ((ssk + 0.5) / secCount) * nSpanX;
+          var sCtrHit = sampleSurfacePoint(hullVertices, sCtrX, 0, subFoot, nMaxY + 0.05);
+          sectionTopYs.push(sCtrHit.ok ? sCtrHit.y : (sys.length ? Math.max(0.06, percentileY(sys, 0.75)) : 0.14));
         }
-      } else {
-        var bandHalfZ = Math.max(0.25, (nMaxZ - nMinZ) * 0.44);
-        var secP55s = [], secP70s = [], secP88s = [];
-        for (var wsk = 0; wsk < secCount; wsk++) {
-          var wsv = sectionVertices[wsk];
-          var bandYs = [], allYs = [];
-          if (wsv && wsv.length) {
-            for (var wi2 = 0; wi2 < wsv.length; wi2 += 8) {
-              var wy2 = wsv[wi2 + 1], wz2 = wsv[wi2 + 2];
-              allYs.push(wy2);
-              if (Math.abs(wz2) <= bandHalfZ) bandYs.push(wy2);
+      } else if (!(opts && opts.isAircraft)) {
+        var allHullYs = [];
+        for (var hyi = 1; hyi < hullVertices.length; hyi += 8) allHullYs.push(hullVertices[hyi]);
+        allHullYs.sort(function (a, b) { return a - b; });
+        var baseDeckY = allHullYs.length ? Math.max(0.18, percentileY(allHullYs, 0.55)) : Math.max(0.25, nMaxY * 0.35);
+        var ySuperCap = baseDeckY + (nMaxY - baseDeckY) * 0.48;
+        var footR = Math.max(0.08, Math.min(0.28, nSpanZ * 0.10));
+
+        function scanZone(xLo, xHi, zAbsMax, minDistFrom, preferHigh) {
+          var bestPt = null;
+          var bestScore = -Infinity;
+          var nxSteps = 7, nzSteps = 5;
+          for (var ix = 0; ix < nxSteps; ix++) {
+            var qx = xLo + (ix / (nxSteps - 1)) * (xHi - xLo);
+            for (var iz = 0; iz < nzSteps; iz++) {
+              var qz = (nzSteps === 1) ? 0 : (-zAbsMax + (iz / (nzSteps - 1)) * 2.0 * zAbsMax);
+              if (minDistFrom) {
+                var tooClose = false;
+                for (var md = 0; md < minDistFrom.length; md++) {
+                  if (Math.hypot(qx - minDistFrom[md].x, qz - minDistFrom[md].z) < minDistFrom[md].d) {
+                    tooClose = true;
+                    break;
+                  }
+                }
+                if (tooClose) continue;
+              }
+              var res = sampleSurfacePoint(hullVertices, qx, qz, footR, ySuperCap);
+              if (!res.ok) continue;
+              var centerBias = 1.0 - (Math.abs(qz) / Math.max(0.01, zAbsMax));
+              var score = preferHigh ? (res.y + centerBias * 0.12) : (res.y * 0.65 + centerBias * 0.35);
+              if (score > bestScore) {
+                bestScore = score;
+                bestPt = { x: qx, y: res.y, z: qz };
+              }
             }
           }
-          var useYs = bandYs.length >= 12 ? bandYs : allYs;
-          useYs.sort(function (a, b) { return a - b; });
-          secP55s.push(useYs.length ? percentileY(useYs, 0.55) : (nMaxY * 0.30));
-          secP70s.push(useYs.length ? percentileY(useYs, 0.70) : (nMaxY * 0.35));
-          secP88s.push(useYs.length ? percentileY(useYs, 0.88) : (nMaxY * 0.45));
+          return bestPt;
         }
-        var sortedP55 = secP55s.slice().sort(function (a, b) { return a - b; });
-        var baseDeckY = Math.max(0.25, percentileY(sortedP55, 0.50));
-        var maxElevCap = baseDeckY + (nMaxY - baseDeckY) * 0.56;
-        for (var wsk2 = 0; wsk2 < secCount; wsk2++) {
-          var rawElev = secP70s[wsk2] * 0.65 + secP88s[wsk2] * 0.35;
-          sectionTopYs.push(Math.max(baseDeckY * 0.92, Math.min(maxElevCap, rawElev)));
+
+        var slot0 = scanZone(midX - 0.14 * nSpanX, midX + 0.22 * nSpanX, 0.22 * nSpanZ, null, true);
+        if (!slot0) {
+          var r0 = sampleSurfacePoint(hullVertices, midX + 0.04 * nSpanX, 0, footR, ySuperCap);
+          slot0 = { x: midX + 0.04 * nSpanX, y: r0.ok ? r0.y : (baseDeckY - 0.04), z: 0 };
         }
+        var spMin = 0.14 * nSpanX;
+        var slot1 = scanZone(midX + 0.16 * nSpanX, midX + 0.34 * nSpanX, 0.18 * nSpanZ, [{ x: slot0.x, z: slot0.z, d: spMin }], false);
+        if (!slot1) {
+          var r1 = sampleSurfacePoint(hullVertices, midX + 0.25 * nSpanX, 0, footR, ySuperCap);
+          slot1 = { x: midX + 0.25 * nSpanX, y: r1.ok ? r1.y : (baseDeckY - 0.04), z: 0 };
+        }
+        var slot2 = scanZone(midX - 0.34 * nSpanX, midX - 0.10 * nSpanX, 0.20 * nSpanZ, [{ x: slot0.x, z: slot0.z, d: spMin }], false);
+        if (!slot2) {
+          var r2 = sampleSurfacePoint(hullVertices, midX - 0.22 * nSpanX, 0, footR, ySuperCap);
+          slot2 = { x: midX - 0.22 * nSpanX, y: r2.ok ? r2.y : (baseDeckY - 0.04), z: 0 };
+        }
+        var slot3 = scanZone(midX - 0.12 * nSpanX, midX + 0.12 * nSpanX, 0.26 * nSpanZ, [{ x: slot0.x, z: slot0.z, d: 0.12 * nSpanX }], true);
+        if (!slot3) {
+          var fbX3 = midX - 0.08 * nSpanX;
+          var r3 = sampleSurfacePoint(hullVertices, fbX3, 0, footR, ySuperCap);
+          slot3 = { x: fbX3, y: r3.ok ? r3.y : (baseDeckY - 0.04), z: 0 };
+        }
+        fireSlots.push(slot0, slot1, slot2, slot3);
+
+        for (var wsk = 0; wsk < secCount; wsk++) {
+          var sX = nMaxX - ((wsk + 0.5) / secCount) * nSpanX;
+          var secHit = sampleSurfacePoint(hullVertices, sX, 0, footR, ySuperCap);
+          sectionTopYs.push(secHit.ok ? secHit.y : Math.max(0.14, baseDeckY - 0.04));
+        }
+      }
+
+      // Build jagged torn midship split halves (bowHalfVertices / sternHalfVertices) for realistic sinking breakup
+      var splitX = midX;
+      var bowHalfVertices = null;
+      var sternHalfVertices = null;
+      if (!(opts && opts.isAircraft) && hullTris.length > 0) {
+        var jagAmp = nSpanX * 0.052;
+        function jaggedSplitX(y, z) {
+          return splitX + (Math.sin(z * 5.7 + y * 3.1) * 0.52 + Math.cos(y * 7.3 - z * 4.2) * 0.34 + Math.sin((y + z) * 11.4) * 0.14) * jagAmp;
+        }
+        var bowHalfTris = [];
+        var sternHalfTris = [];
+        for (var jti = 0; jti < hullTris.length; jti++) {
+          var jtr = hullTris[jti];
+          var jRaw = [
+            (jtr.p0[0] + jtr.p1[0] + jtr.p2[0]) / 3,
+            (jtr.p0[1] + jtr.p1[1] + jtr.p2[1]) / 3,
+            (jtr.p0[2] + jtr.p1[2] + jtr.p2[2]) / 3
+          ];
+          var jNorm = toNormPt(jRaw);
+          if (jNorm[0] >= jaggedSplitX(jNorm[1], jNorm[2])) bowHalfTris.push(jtr);
+          else sternHalfTris.push(jtr);
+        }
+        // Measure midship cross-section near splitX
+        var csYs = [], csMinZ = Infinity, csMaxZ = -Infinity;
+        var nearBand = nSpanX * 0.14;
+        for (var cvi = 0; cvi + 7 < hullVertices.length; cvi += 8) {
+          var cvx = hullVertices[cvi], cvy = hullVertices[cvi + 1], cvz = hullVertices[cvi + 2];
+          if (Math.abs(cvx - splitX) <= nearBand) {
+            csYs.push(cvy);
+            if (cvz < csMinZ) csMinZ = cvz;
+            if (cvz > csMaxZ) csMaxZ = cvz;
+          }
+        }
+        if (!csYs.length || !Number.isFinite(csMinZ)) {
+          csMinZ = nMinZ * 0.85;
+          csMaxZ = nMaxZ * 0.85;
+        }
+        csYs.sort(function (a, b) { return a - b; });
+        var csMinY = Math.max(nMinY, 0.0);
+        var rawDeckY = csYs.length ? percentileY(csYs, 0.75) : (nMinY + (nMaxY - nMinY) * 0.50);
+        var csDeckY = Math.max(csMinY + 0.35, Math.min(nMinY + (nMaxY - nMinY) * 0.65, rawDeckY));
+        var bankHull = (opts && opts.matBank !== undefined) ? opts.matBank : 0.08;
+
+        var bowBody = packTrisToFloat32(bowHalfTris, null);
+        var sternBody = packTrisToFloat32(sternHalfTris, null);
+        var bowCap = buildJaggedFractureCap(1, splitX, csMinY, csDeckY, csMinZ, csMaxZ, jagAmp, bankHull);
+        var sternCap = buildJaggedFractureCap(-1, splitX, csMinY, csDeckY, csMinZ, csMaxZ, jagAmp, bankHull);
+        bowHalfVertices = new Float32Array(bowBody.length + bowCap.length);
+        bowHalfVertices.set(bowBody, 0);
+        bowHalfVertices.set(bowCap, bowBody.length);
+        sternHalfVertices = new Float32Array(sternBody.length + sternCap.length);
+        sternHalfVertices.set(sternBody, 0);
+        sternHalfVertices.set(sternCap, sternBody.length);
       }
 
       var exhaustAnchors = (shipMeta && shipMeta.exhaustAnchors && shipMeta.exhaustAnchors.length)
@@ -859,6 +1036,10 @@
         hullVertices: hullVertices,
         sectionVertices: sectionVertices,
         sectionTopYs: sectionTopYs,
+        fireSlots: fireSlots,
+        splitX: splitX,
+        bowHalfVertices: bowHalfVertices,
+        sternHalfVertices: sternHalfVertices,
         turrets: turrets,
         radars: radars,
         shipMeta: shipMeta,
@@ -867,6 +1048,131 @@
         autoAlignYaw: autoAlignYaw,
         exhaustAnchors: exhaustAnchors
       };
-    }
+    },
+
+    buildJaggedFractureCap: buildJaggedFractureCap
   };
+
+  function buildJaggedFractureCap(signDir, splitX, minY, deckY, minZ, maxZ, jagAmp, bankCode) {
+    var cols = 6, rows = 5;
+    var h = Math.max(0.25, deckY - minY);
+    var w = Math.max(0.25, maxZ - minZ);
+    var midZ = (minZ + maxZ) * 0.5;
+    var bk = (bankCode !== undefined) ? bankCode : 0.08;
+    var tris = [];
+
+    function jagX(y, z) {
+      return splitX + (Math.sin(z * 5.7 + y * 3.1) * 0.52 + Math.cos(y * 7.3 - z * 4.2) * 0.34 + Math.sin((y + z) * 11.4) * 0.14) * jagAmp;
+    }
+    function roughBump(iy, iz) {
+      return Math.sin(iy * 4.13 + iz * 7.91) * 0.58 + Math.cos(iy * 9.37 - iz * 3.17) * 0.42;
+    }
+    function pushFlatTri(a, b, c, acc) {
+      var ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      var vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      var nx = uy * vz - uz * vy;
+      var ny = uz * vx - ux * vz;
+      var nz = ux * vy - uy * vx;
+      var nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      tris.push(
+        a[0], a[1], a[2], nx, ny, nz, bk, acc,
+        b[0], b[1], b[2], nx, ny, nz, bk, acc,
+        c[0], c[1], c[2], nx, ny, nz, bk, acc
+      );
+    }
+    function pushDoubleSided(a, b, c, acc) {
+      pushFlatTri(a, b, c, acc);
+      pushFlatTri(a, c, b, acc * 0.92);
+    }
+
+    // 1. Subdivided 6x5 rough crumpled steel bulkhead with realistic hull V-taper near keel
+    var grid = [];
+    for (var ry = 0; ry <= rows; ry++) {
+      var vyF = ry / rows;
+      var y = minY + vyF * h;
+      var taper = 0.56 + 0.44 * Math.sqrt(vyF);
+      var rowPts = [];
+      for (var cz = 0; cz <= cols; cz++) {
+        var vzF = cz / cols;
+        var zBase = minZ + vzF * w;
+        var z = midZ + (zBase - midZ) * taper;
+        var bump = roughBump(ry + (signDir > 0 ? 0.3 : 1.9), cz + (signDir > 0 ? 0.7 : 2.3)) * jagAmp * 0.90;
+        var x = jagX(y, z) + bump;
+        rowPts.push([x, y, z]);
+      }
+      grid.push(rowPts);
+    }
+    for (var ry2 = 0; ry2 < rows; ry2++) {
+      for (var cz2 = 0; cz2 < cols; cz2++) {
+        var p00 = grid[ry2][cz2];
+        var p10 = grid[ry2][cz2 + 1];
+        var p01 = grid[ry2 + 1][cz2];
+        var p11 = grid[ry2 + 1][cz2 + 1];
+        var accVal = 0.52 + 0.24 * Math.abs(roughBump(ry2 * 1.7, cz2 * 2.1));
+        if (signDir > 0) {
+          pushDoubleSided(p00, p01, p11, accVal);
+          pushDoubleSided(p00, p11, p10, accVal * 0.95);
+        } else {
+          pushDoubleSided(p00, p11, p01, accVal);
+          pushDoubleSided(p00, p10, p11, accVal * 0.95);
+        }
+      }
+    }
+
+    // 2. 14 large jagged ripped hull-plate teeth / angular steel shards jutting out along deck, sides & interior
+    var numTeeth = 14;
+    for (var ti = 0; ti < numTeeth; ti++) {
+      var hashT = Math.abs(Math.sin(ti * 12.9898 + (signDir > 0 ? 1.7 : 5.3)) * 43758.5453) % 1;
+      var hashT2 = Math.abs(Math.sin(ti * 78.233 + (signDir > 0 ? 3.1 : 8.7)) * 12345.6789) % 1;
+      var baseA, baseB, bendY, bendZ;
+      if (ti < 5) {
+        // Torn deck plate shards jutting along top deck edge
+        var zF0 = ti / 5;
+        var zF1 = Math.min(1, zF0 + 0.14 + hashT * 0.08);
+        var zA = minZ + zF0 * w;
+        var zB = minZ + zF1 * w;
+        baseA = [jagX(deckY, zA), deckY, zA];
+        baseB = [jagX(deckY, zB), deckY, zB];
+        bendY = (hashT2 - 0.35) * h * 0.24;
+        bendZ = (hashT - 0.5) * w * 0.08;
+      } else if (ti < 9) {
+        // Starboard/port hull-plate ripping teeth
+        var sideS = (ti % 2 === 0) ? 1 : -1;
+        var yF0 = 0.12 + ((ti - 5) / 4) * 0.72;
+        var yF1 = Math.min(0.98, yF0 + 0.18 + hashT * 0.12);
+        var yA = minY + yF0 * h, yB = minY + yF1 * h;
+        var tA = 0.56 + 0.44 * Math.sqrt(yF0), tB = 0.56 + 0.44 * Math.sqrt(yF1);
+        var zSA = midZ + sideS * (w * 0.5) * tA;
+        var zSB = midZ + sideS * (w * 0.5) * tB;
+        baseA = [jagX(yA, zSA), yA, zSA];
+        baseB = [jagX(yB, zSB), yB, zSB];
+        bendY = (hashT - 0.5) * h * 0.18;
+        bendZ = sideS * (0.04 + hashT2 * 0.14) * w;
+      } else {
+        // Interior jagged steel bulkhead ribs poking diagonally across the fracture face
+        var rIdx = ti - 9;
+        var ryF = 0.20 + (rIdx / 5) * 0.62;
+        var rzF = 0.18 + ((rIdx * 0.37 + hashT * 0.25) % 0.64);
+        var yR = minY + ryF * h;
+        var tR = 0.56 + 0.44 * Math.sqrt(ryF);
+        var zR = midZ + (minZ + rzF * w - midZ) * tR;
+        var span = 0.12 + hashT2 * 0.12;
+        baseA = [jagX(yR, zR), yR, zR - w * span * 0.5];
+        baseB = [jagX(yR + h * 0.16, zR), yR + h * 0.16, zR + w * span * 0.5];
+        bendY = (hashT - 0.5) * h * 0.20;
+        bendZ = (hashT2 - 0.5) * w * 0.12;
+      }
+      var toothLen = jagAmp * (1.25 + hashT * 1.50);
+      var tip = [
+        (baseA[0] + baseB[0]) * 0.5 - signDir * toothLen,
+        (baseA[1] + baseB[1]) * 0.5 + bendY,
+        (baseA[2] + baseB[2]) * 0.5 + bendZ
+      ];
+      var tAcc = 0.56 + hashT2 * 0.22;
+      pushDoubleSided(baseA, baseB, tip, tAcc);
+    }
+
+    return new Float32Array(tris);
+  }
 })(typeof window !== 'undefined' ? (window.BB = window.BB || {}) : (globalThis.BB = globalThis.BB || {}));

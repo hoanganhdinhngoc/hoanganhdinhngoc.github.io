@@ -180,7 +180,7 @@
     }
     this.dom.btnSatHud.addEventListener('click', function () { self.toggleSatelliteMode(); });
     this.dom.btnEndTurn.addEventListener('click', function () { self.onEndTurn(); });
-    this.dom.btnSkipEnemy.addEventListener('click', function () { BB.Audio.playClick(); self.finishEnemyPlayback(); });
+    this.dom.btnSkipEnemy.addEventListener('click', function () { BB.Audio.playClick(); self.finishEnemyPlayback(true); });
   };
 
   BB.UIController.prototype.updateCrtState = function () {
@@ -852,7 +852,7 @@
     }
   };
 
-  BB.UIController.prototype.finishEnemyPlayback = function () {
+  BB.UIController.prototype.finishEnemyPlayback = function (snapEnemyAnims) {
     this.isPlayingEnemyTurn = false;
     this.playbackHpMasks = null;
     this.enemyPlaybackQueue = [];
@@ -864,6 +864,10 @@
     }
     this.pendingEnemyLogs = [];
     this.syncSanitizedView();
+    if (snapEnemyAnims && this.renderer && this.renderer.snapEnemyMoveAnims) {
+      var vSideSnap = (this.state.mode === 'HOTSEAT') ? this.state.activeSide : (this.state.mode === 'ONLINE' ? (this.state.localSide || 'BLUE') : 'BLUE');
+      this.renderer.snapEnemyMoveAnims(vSideSnap);
+    }
     var sideShips = BB.BattleState.getSideShips(this.state, this.state.activeSide).filter(function (s) { return !s.sunk; });
     if (sideShips.length > 0 && (!this.selectedShipId || !this.state.ships[this.selectedShipId] || this.state.ships[this.selectedShipId].sunk || this.state.ships[this.selectedShipId].side !== this.state.activeSide)) {
       this.selectedShipId = sideShips[0].id;
@@ -953,20 +957,35 @@
 
     var turnRes = BB.BattleState.endTurn(this.state);
     if (this.renderer && this.renderer.forceFowRefresh) this.renderer.forceFowRefresh();
-    var hasShotObs = turnRes.observedEvents && turnRes.observedEvents.some(function (ev) { return ev.type === 'PROJECTILE_OBSERVED'; });
     if (turnRes.observedEvents && turnRes.observedEvents.length > 0 && this.state.mode === 'SKIRMISH') {
-      this.isPlayingEnemyTurn = true;
-      this.playbackHpMasks = hasShotObs ? preEndBlueSnap : null;
-      this.enemyPlaybackQueue = turnRes.observedEvents.slice();
-      this.pendingEnemyLogs = turnRes.aiLogs || [];
-      this.nextPlaybackMs = performance.now() + 200;
+      var immediateMoves = [];
+      var queuedEvents = [];
+      for (var oeI = 0; oeI < turnRes.observedEvents.length; oeI++) {
+        var oe = turnRes.observedEvents[oeI];
+        if (oe.type === 'MOVE_OBSERVED') immediateMoves.push(oe);
+        else queuedEvents.push(oe);
+      }
       this.syncSanitizedView();
-      this.refreshAllUI();
-      return;
+      for (var imI = 0; imI < immediateMoves.length; imI++) {
+        var mvEv = immediateMoves[imI];
+        if (this.sanitizedView && this.sanitizedView.ships && this.sanitizedView.ships[mvEv.shipId] && !this.sanitizedView.ships[mvEv.shipId].sunk) {
+          this.renderer.startShipMoveAnim(mvEv.shipId, mvEv.path, mvEv.classId);
+        }
+      }
+      if (queuedEvents.length > 0) {
+        var hasShotObs = queuedEvents.some(function (ev) { return ev.type === 'PROJECTILE_OBSERVED'; });
+        this.isPlayingEnemyTurn = true;
+        this.playbackHpMasks = hasShotObs ? preEndBlueSnap : null;
+        this.enemyPlaybackQueue = queuedEvents;
+        this.pendingEnemyLogs = turnRes.aiLogs || [];
+        this.nextPlaybackMs = performance.now() + 200;
+        this.refreshAllUI();
+        return;
+      }
     }
 
     this.pendingEnemyLogs = turnRes.aiLogs || [];
-    this.finishEnemyPlayback();
+    this.finishEnemyPlayback(false);
   };
 
   BB.UIController.prototype.onZoomCloseUp = function () {
@@ -2875,7 +2894,9 @@
       var cadence = (this.renderer.getAnimSpeedMode && this.renderer.getAnimSpeedMode() === 'FAST') ? 520 : 1550;
       this.nextPlaybackMs = performance.now() + cadence;
       if (ev.type === 'MOVE_OBSERVED') {
-        this.renderer.startShipMoveAnim(ev.shipId, ev.path, ev.classId);
+        if (this.sanitizedView && this.sanitizedView.ships && this.sanitizedView.ships[ev.shipId] && !this.sanitizedView.ships[ev.shipId].sunk) {
+          this.renderer.startShipMoveAnim(ev.shipId, ev.path, ev.classId);
+        }
       } else if (ev.type === 'MINE_HIT_OBSERVED') {
         if (ev.sunk) {
           if (this.renderer.triggerShipSink) {

@@ -30,6 +30,7 @@
   var pendingEchoTimers = [];
   var activeRadarLoop = null;
   var activeMoveLoops = {};
+  var activeSinkBubbleLoops = {};
   var activeDiveTimer = null;
   var activeDiveLoop = null;
 
@@ -344,6 +345,11 @@
         stopLoopEntry(activeMoveLoops[mKeys[i]], 60);
         delete activeMoveLoops[mKeys[i]];
       }
+      var sbMuteKeys = Object.keys(activeSinkBubbleLoops);
+      for (var sbi = 0; sbi < sbMuteKeys.length; sbi++) {
+        stopLoopEntry(activeSinkBubbleLoops[sbMuteKeys[sbi]], 60);
+        delete activeSinkBubbleLoops[sbMuteKeys[sbi]];
+      }
       return;
     }
     if (activeRadarLoop && !activeRadarLoop.stopped && activeRadarLoop.el && !activeRadarLoop.fadeTimer) {
@@ -357,6 +363,13 @@
       var mv = activeMoveLoops[keys[k]];
       if (mv && !mv.stopped && mv.el && !mv.fadeTimer) {
         try { mv.el.volume = BB.clamp(sfxVol * mv.volScale, 0, 1); } catch (e) {}
+      }
+    }
+    var sbKeys = Object.keys(activeSinkBubbleLoops);
+    for (var sk = 0; sk < sbKeys.length; sk++) {
+      var sb = activeSinkBubbleLoops[sbKeys[sk]];
+      if (sb && !sb.stopped && sb.el && !sb.fadeTimer) {
+        try { sb.el.volume = BB.clamp(sfxVol * sb.volScale, 0, 1); } catch (e) {}
       }
     }
   }
@@ -700,6 +713,33 @@
       }
     },
 
+    startShipSinkBubble: function (shipId) {
+      if (muted || !shipId) return false;
+      if (activeSinkBubbleLoops[shipId]) return true;
+      var url = getSfxBank('sinkBubble');
+      if (!url) return false;
+      var entry = startLoopingClip(url, { pickRandomTimeframe: false, volScale: 0.78 });
+      if (entry) {
+        activeSinkBubbleLoops[shipId] = entry;
+        return true;
+      }
+      return false;
+    },
+
+    stopShipSinkBubble: function (shipId) {
+      if (!shipId || !activeSinkBubbleLoops[shipId]) return;
+      stopLoopEntry(activeSinkBubbleLoops[shipId], 260);
+      delete activeSinkBubbleLoops[shipId];
+    },
+
+    stopAllSinkBubbleLoops: function () {
+      var keys = Object.keys(activeSinkBubbleLoops);
+      for (var i = 0; i < keys.length; i++) {
+        stopLoopEntry(activeSinkBubbleLoops[keys[i]], 200);
+        delete activeSinkBubbleLoops[keys[i]];
+      }
+    },
+
     playSubmarineDive: function () {
       if (muted) return false;
       if (activeDiveTimer) { clearTimeout(activeDiveTimer); activeDiveTimer = null; }
@@ -723,6 +763,7 @@
     stopAllLoops: function () {
       BB.Audio.stopRadarAimLoop();
       BB.Audio.stopAllMoveLoops();
+      BB.Audio.stopAllSinkBubbleLoops();
       cancelPendingEchoes();
       if (activeDiveTimer) { clearTimeout(activeDiveTimer); activeDiveTimer = null; }
       if (activeDiveLoop) { stopLoopEntry(activeDiveLoop, 80); activeDiveLoop = null; }

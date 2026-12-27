@@ -1955,14 +1955,10 @@
         var z6 = stbdSign * zCenter6 * halfB;
         var sg = stbdSign;
 
-        // Digit '1' — bold hollow rectangular bar with small serif at upper-port
-        var o1 = hw * 0.36;
-        addRibbon(xBot, z1 - sg * o1, xTop, z1 - sg * o1, strokeW, col, yLayer, maxSeg);
-        addRibbon(xBot, z1 + sg * o1, xTop, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
-        addRibbon(xTop, z1 - sg * o1, xTop, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
-        addRibbon(xBot, z1 - sg * o1, xBot, z1 + sg * o1, strokeW, col, yLayer, maxSeg);
-        addRibbon(xBot, z1 - sg * (o1 + 0.14 * charW), xBot, z1 + sg * (o1 + 0.14 * charW), strokeW * 0.85, col, yLayer, maxSeg);
-        addRibbon(xTop - 0.16 * (xTop - xBot), z1 - sg * (o1 + 0.16 * charW), xTop, z1 - sg * o1, strokeW * 0.85, col, yLayer, maxSeg);
+        // Digit '1' — uniform single-stroke stem matching digit '6'
+        addRibbon(xBot, z1, xTop, z1, strokeW, col, yLayer, maxSeg);
+        addRibbon(xTop - 0.19 * (xTop - xBot), z1 - sg * (0.28 * charW), xTop, z1, strokeW * 0.90, col, yLayer, maxSeg);
+        addRibbon(xBot, z1 - sg * (0.26 * charW), xBot, z1 + sg * (0.26 * charW), strokeW * 0.90, col, yLayer, maxSeg);
 
         // Digit '6' — crisp block 6 (closed loop toward stern xBot..xMid, curved top toward bow xTop)
         var l6 = z6 - sg * hw;
@@ -2122,7 +2118,7 @@
         addRibbon(sjT0[0], sjT0[1], sjT1[0], sjT1[1], halfB * 0.66, TARMAC, 0.018, 0.30 * s);
 
         // 2. Bow Ski-Jump Hull Numeral '16' + crisp white bow ramp edge trim
-        addBowNumeral16(0.922, 0.980, -0.15, 0.16, 0.24 * halfB, 0.065 * s, WHITE, 0.036);
+        addBowNumeral16(0.930, 0.974, -0.10, 0.12, 0.18 * halfB, 0.052 * s, WHITE, 0.036);
         var bEdgePA = pt(0.72, -0.36), bEdgePB = pt(0.985, -0.30);
         var bEdgeSA = pt(0.72, 0.44),  bEdgeSB = pt(0.985, 0.37);
         addRibbon(bEdgePA[0], bEdgePA[1], bEdgePB[0], bEdgePB[1], 0.042 * s, WHITE, 0.033, 0.28 * s);

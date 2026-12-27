@@ -641,56 +641,60 @@
     '    float n1 = fbm(vec2(wp.x * 3.2 + seed * 7.1, wp.y * 2.8 - uTime * 3.4 + seed * 3.3));',
     '    float n2 = fbm(vec2(wp.x * 6.8 - seed * 5.2, wp.y * 6.2 - uTime * 5.3));',
     '    float turb = n1 * 0.56 + n2 * 0.44;',
-    '    // Rounded irregular fuel-fire base tapering organically into licking tongues',
-    '    float widthAtY = mix(0.86, 0.24, pow(clamp(wp.y, 0.0, 1.0), 0.72));',
+    '    // Rounded irregular fuel-fire base hugging steel deck tightly and tapering into licking tongues',
+    '    float widthAtY = mix(0.88, 0.24, pow(clamp(wp.y, 0.0, 1.0), 0.72));',
     '    float xDist = abs(wp.x) / max(0.10, widthAtY);',
-    '    float baseCut = smoothstep(0.0, 0.16, p.y);',
+    '    float baseCut = smoothstep(0.0, 0.06, p.y);',
     '    float topCut = smoothstep(1.04, 0.14, p.y);',
     '    float shape = (1.0 - smoothstep(0.05, 1.0, xDist)) * baseCut * topCut;',
     '    float erosion = smoothstep(0.24, 0.96, p.y) * (1.0 - n2) * 0.92;',
-    '    float flameVal = shape * 1.05 + (turb - 0.49) * 1.48 * (0.24 + 0.88 * p.y) * baseCut - erosion;',
-    '    float flameAlpha = smoothstep(0.16, 0.34, flameVal) * smoothstep(1.0, 0.74, p.y);',
+    '    float flameVal = shape * 1.08 + (turb - 0.49) * 1.44 * (0.20 + 0.88 * p.y) * baseCut - erosion;',
+    '    float flameAlpha = smoothstep(0.15, 0.32, flameVal) * smoothstep(1.0, 0.74, p.y);',
     '    float t = clamp((flameVal - 0.14) * 1.35 * (1.0 - 0.50 * p.y), 0.0, 1.0);',
-    '    vec3 sootEdge = vec3(0.10, 0.09, 0.10);',
-    '    vec3 rust = vec3(0.36, 0.11, 0.03);',
-    '    vec3 amber = vec3(0.70, 0.28, 0.07);',
-    '    vec3 ochre = vec3(0.86, 0.56, 0.22);',
+    '    vec3 sootEdge = vec3(0.08, 0.07, 0.08);',
+    '    vec3 rust = vec3(0.38, 0.11, 0.03);',
+    '    vec3 amber = vec3(0.74, 0.30, 0.07);',
+    '    vec3 ochre = vec3(0.90, 0.58, 0.22);',
     '    vec3 fireCol = (t < 0.38) ? mix(rust, amber, t / 0.38) : mix(amber, ochre, clamp((t - 0.38) / 0.62, 0.0, 1.0));',
-    '    vec2 coreP = vec2(wp.x * 2.5, (p.y - 0.18) * 4.2);',
+    '    vec2 coreP = vec2(wp.x * 2.5, (p.y - 0.16) * 4.2);',
     '    float core = exp(-dot(coreP, coreP)) * heat * smoothstep(0.12, 0.35, flameVal);',
-    '    fireCol = mix(fireCol, ochre, clamp(core * 0.52, 0.0, 0.52));',
+    '    fireCol = mix(fireCol, ochre, clamp(core * 0.55, 0.0, 0.55));',
     '    // Dark soot blend on licking upper tips transitioning into oil smoke',
     '    float sootMix = smoothstep(0.42, 0.95, p.y) * smoothstep(0.55, 0.16, flameVal);',
-    '    fireCol = mix(fireCol, sootEdge, clamp(sootMix * 0.82, 0.0, 0.82));',
-    '    // Crisp rising ember sparks',
+    '    fireCol = mix(fireCol, sootEdge, clamp(sootMix * 0.84, 0.0, 0.84));',
+    '    // Crisp rising ember sparks (boosted on hotter fires)',
     '    vec2 eGrid = vec2(p.x * 8.5 + sin(uTime * 1.9 + seed) * 0.45, p.y * 7.5 - uTime * 2.5 + seed * 11.0);',
     '    vec2 eCell = floor(eGrid);',
     '    vec2 eF = fract(eGrid) - 0.5;',
     '    float eRnd = hash21(eCell + floor(seed * 23.0));',
     '    vec2 eOff = vec2(hash21(eCell + 3.1) - 0.5, hash21(eCell + 7.7) - 0.5) * 0.48;',
-    '    float emberAlpha = step(0.89, eRnd) * smoothstep(0.20, 0.04, length(eF - eOff)) * smoothstep(0.22, 0.50, p.y) * smoothstep(1.0, 0.58, p.y) * 0.82 * life;',
+    '    float eThresh = heat > 0.72 ? 0.855 : 0.895;',
+    '    float emberAlpha = step(eThresh, eRnd) * smoothstep(0.22, 0.04, length(eF - eOff)) * smoothstep(0.18, 0.46, p.y) * smoothstep(1.0, 0.56, p.y) * 0.86 * life;',
     '    float grain = microAsciiGrain(clamp(0.28 + t * 0.65, 0.0, 0.99), true);',
-    '    col = mix(fireCol * grain, vec3(0.90, 0.54, 0.20), clamp(emberAlpha, 0.0, 0.88));',
-    '    alpha = clamp(flameAlpha * 0.82 * life + emberAlpha, 0.0, 0.88) * depthFade;',
+    '    col = mix(fireCol * grain, vec3(0.96, 0.60, 0.22), clamp(emberAlpha, 0.0, 0.92));',
+    '    alpha = clamp(flameAlpha * 0.86 * life + emberAlpha, 0.0, 0.92) * depthFade;',
     '  } else if (fxType < 1.5) {',
-    '    // Mode 1: High-resolution volumetric billowing diesel/oil smoke',
+    '    // Mode 1: 4-tier smokeStyle ramp (0.62 faint wispy gray -> 1.44 pitch-black thick oil smoke)',
+    '    float smokeStyle = clamp((fxType - 0.55) / 0.90, 0.0, 1.0);',
     '    vec2 sp = (vUV - 0.5) * 2.0;',
     '    float r = length(sp);',
     '    vec2 warp = vec2(fbm(sp * 1.8 + vec2(seed * 5.3, uTime * 0.12)), fbm(sp * 1.8 + vec2(9.2 - seed * 3.7, -uTime * 0.10))) - 0.5;',
     '    float n = fbm(sp * 2.35 + warp * 0.95 + vec2(seed * 4.1, -uTime * 0.16));',
     '    float nTop = fbm((sp + vec2(-0.10, 0.18)) * 2.35 + warp * 0.95 + vec2(seed * 4.1, -uTime * 0.16));',
-    '    float edgeMask = smoothstep(1.02, 0.22, r + (0.48 - n) * 0.62);',
+    '    float edgeSoft = mix(0.14, 0.30, smokeStyle);',
+    '    float edgeMask = smoothstep(1.02, edgeSoft, r + (0.48 - n) * mix(0.72, 0.52, smokeStyle));',
     '    float shade = clamp(0.45 + (n - nTop) * 1.65 + sp.y * 0.26, 0.0, 1.0);',
-    '    vec3 soot = vec3(0.08, 0.09, 0.11);',
-    '    vec3 ash = vec3(0.24, 0.27, 0.31);',
-    '    vec3 rim = vec3(0.46, 0.50, 0.54);',
+    '    vec3 soot = mix(vec3(0.24, 0.27, 0.30), vec3(0.025, 0.028, 0.035), smokeStyle);',
+    '    vec3 ash  = mix(vec3(0.42, 0.46, 0.50), vec3(0.075, 0.082, 0.095), smokeStyle);',
+    '    vec3 rim  = mix(vec3(0.62, 0.66, 0.70), vec3(0.14, 0.15, 0.17), smokeStyle);',
     '    vec3 smokeCol = (shade < 0.5) ? mix(soot, ash, shade * 2.0) : mix(ash, rim, (shade - 0.5) * 2.0);',
-    '    smokeCol += vec3(0.40, 0.16, 0.05) * heat * smoothstep(0.68, 0.05, vUV.y) * (0.35 + 0.65 * n);',
-    '    float fadeIn = smoothstep(0.0, 0.14, life);',
-    '    float fadeOut = smoothstep(1.0, 0.38, life);',
+    '    smokeCol += vec3(0.44, 0.17, 0.05) * heat * smoothstep(0.68, 0.04, vUV.y) * (0.35 + 0.65 * n);',
+    '    float fadeIn = smoothstep(0.0, 0.12, life);',
+    '    float fadeOut = smoothstep(1.0, 0.36, life);',
     '    float grain = microAsciiGrain(clamp(0.18 + n * 0.52, 0.0, 0.99), false);',
     '    col = smokeCol * grain;',
-    '    alpha = edgeMask * fadeIn * fadeOut * 0.68 * depthFade;',
+    '    float densityAlpha = mix(0.36, 0.88, smokeStyle);',
+    '    alpha = edgeMask * fadeIn * fadeOut * densityAlpha * depthFade;',
     '  } else if (fxType < 2.5) {',
     '    // Mode 2: High-resolution foamy sea-spray splash',
     '    vec2 sp = vec2((vUV.x - 0.5) * 2.0, vUV.y);',
@@ -945,6 +949,8 @@
     this.debrisParticles = [];
     this.sinkingShips = {};
     this.liveShipCache = {};
+    this.critDeckBlastTimers = {};
+    this.lastGlobalDeckPopMs = 0;
     this.deadlockWallBuf = null;
     this.deadlockWallCount = 0;
     this.deadlockWallKey = '';
@@ -1196,13 +1202,51 @@
       for (var psk = 0; psk < secItems.length; psk++) {
         var midDist = Math.abs((psk + 0.5) / secItems.length - 0.48);
         if (clsId === 'CV' || clsId === 'SS') procTopYs.push(pBaseY);
-        else if (midDist < 0.24) procTopYs.push(pBaseY + Math.max(0, pMaxY - pBaseY) * 0.42);
+        else if (midDist < 0.24) procTopYs.push(pBaseY + Math.max(0, pMaxY - pBaseY) * 0.35);
         else procTopYs.push(pBaseY);
+      }
+      var pLenBase = parts.baseProcLength || 3.2;
+      var pSuperY = (clsId === 'CV' || clsId === 'SS') ? (pBaseY - 0.04) : (pBaseY + Math.max(0, pMaxY - pBaseY) * 0.28);
+      var procFireSlots = [
+        { x:  0.04 * pLenBase, y: pSuperY, z: 0 },
+        { x:  0.24 * pLenBase, y: pBaseY - 0.04, z: 0 },
+        { x: -0.22 * pLenBase, y: pBaseY - 0.04, z: 0 },
+        { x: -0.06 * pLenBase, y: pSuperY, z: clsId === 'CV' ? -0.18 : 0 }
+      ];
+      var procBowHalf = null, procSternHalf = null;
+      if (BB.GLBLoader && BB.GLBLoader.buildJaggedFractureCap) {
+        var pbArr = [], psArr = [], pMinZ = -0.35, pMaxZ = 0.35;
+        for (var ps0 = 0; ps0 < parts.sections.length; ps0++) {
+          var sArr = parts.sections[ps0];
+          for (var pti = 0; pti + 23 < sArr.length; pti += 24) {
+            var cxT = (sArr[pti] + sArr[pti + 8] + sArr[pti + 16]) / 3;
+            var pz0 = sArr[pti + 2], pz1 = sArr[pti + 10], pz2 = sArr[pti + 18];
+            if (Math.min(pz0, pz1, pz2) < pMinZ) pMinZ = Math.min(pz0, pz1, pz2);
+            if (Math.max(pz0, pz1, pz2) > pMaxZ) pMaxZ = Math.max(pz0, pz1, pz2);
+            var targetA = cxT >= 0 ? pbArr : psArr;
+            for (var pv = 0; pv < 24; pv++) targetA.push(sArr[pti + pv]);
+          }
+        }
+        var pJag = pLenBase * 0.052;
+        var pBk = clsId === 'SS' ? 0.25 : 0.08;
+        var pDeck = Math.max(0.32, pBaseY);
+        var pBowCap = BB.GLBLoader.buildJaggedFractureCap(1, 0, 0, pDeck, pMinZ, pMaxZ, pJag, pBk);
+        var pSternCap = BB.GLBLoader.buildJaggedFractureCap(-1, 0, 0, pDeck, pMinZ, pMaxZ, pJag, pBk);
+        var pBowF = new Float32Array(pbArr.length + pBowCap.length);
+        pBowF.set(pbArr, 0); pBowF.set(pBowCap, pbArr.length);
+        var pSternF = new Float32Array(psArr.length + pSternCap.length);
+        pSternF.set(psArr, 0); pSternF.set(pSternCap, psArr.length);
+        procBowHalf = this.uploadMesh(pBowF);
+        procSternHalf = this.uploadMesh(pSternF);
       }
       this.shipPartCache[clsId] = {
         sections: secItems,
         secCenters: parts.secCenters,
         sectionTopYs: procTopYs,
+        fireSlots: procFireSlots,
+        splitX: 0,
+        bowHalf: procBowHalf,
+        sternHalf: procSternHalf,
         turrets: turretItems,
         radars: [rdrItem],
         radarDish: rdrItem,
@@ -1211,7 +1255,7 @@
         deckMarkings: null,
         deckMarkingsUFN: dmUFN,
         deckMarkingsCRN: dmCRN,
-        proceduralScale: (cls ? cls.length : 6.8) / (parts.baseProcLength || 3.2),
+        proceduralScale: (cls ? cls.length : 6.8) / pLenBase,
         customOverride: null
       };
     }
@@ -1236,6 +1280,8 @@
     var old = this.factionModelCache[slotKey];
     if (old) {
       if (old.meshItem) this.deleteMesh(old.meshItem);
+      if (old.bowHalf) this.deleteMesh(old.bowHalf);
+      if (old.sternHalf) this.deleteMesh(old.sternHalf);
       if (old.sections) old.sections.forEach(this.deleteMesh.bind(this));
       if (old.turrets) old.turrets.forEach(function (t) { this.deleteMesh(t.meshItem); }, this);
       if (old.radars) old.radars.forEach(function (r) { this.deleteMesh(r.meshItem); }, this);
@@ -1295,6 +1341,10 @@
       sections: secItems,
       secCenters: secCenters,
       sectionTopYs: parsed.sectionTopYs || null,
+      fireSlots: (parsed.fireSlots && parsed.fireSlots.length) ? parsed.fireSlots : null,
+      splitX: parsed.splitX !== undefined ? parsed.splitX : ((minX + maxX) * 0.5),
+      bowHalf: (parsed.bowHalfVertices && parsed.bowHalfVertices.length) ? this.uploadMesh(parsed.bowHalfVertices) : null,
+      sternHalf: (parsed.sternHalfVertices && parsed.sternHalfVertices.length) ? this.uploadMesh(parsed.sternHalfVertices) : null,
       turrets: turretItems,
       radars: radarItems,
       radarDish: radarItems[0] || null,
@@ -1483,10 +1533,10 @@
     opts = opts || {};
     var k = kind || 'HIT';
     var now = performance.now();
-    var baseDur = k === 'SINK' ? 2600 : (k === 'SECONDARY_BLAST' ? 2000 : (k === 'SPLASH' ? 1200 : (k === 'INTERCEPT' ? 1300 : 1900)));
+    var baseDur = k === 'SINK' ? 2600 : (k === 'SECONDARY_BLAST' ? 2000 : (k === 'DECK_POP' ? 1050 : (k === 'SPLASH' ? 1200 : (k === 'INTERCEPT' ? 1300 : 1900))));
     var durationMs = opts.durationMs !== undefined ? opts.durationMs : baseDur;
     var baseY = opts.baseY !== undefined ? opts.baseY : (k === 'SPLASH' ? 0.04 : 0.55);
-    var scaleMul = opts.scaleMul || 1.0;
+    var scaleMul = opts.scaleMul !== undefined ? opts.scaleMul : (k === 'DECK_POP' ? 0.52 : 1.0);
     this.impactBursts.push({
       x: x,
       z: z,
@@ -1498,26 +1548,26 @@
     });
 
     // Spawn ballistic tumbling hull debris shards & glowing sparks on ordnance impacts
-    if (k === 'HIT' || k === 'SINK' || k === 'SECONDARY_BLAST') {
-      var pCount = k === 'SINK' ? 30 : (k === 'SECONDARY_BLAST' ? 14 : 18);
+    if (k === 'HIT' || k === 'SINK' || k === 'SECONDARY_BLAST' || k === 'DECK_POP') {
+      var pCount = k === 'SINK' ? 30 : (k === 'SECONDARY_BLAST' ? 14 : (k === 'DECK_POP' ? 3 : 18));
       for (var i = 0; i < pCount; i++) {
         var ang = Math.random() * Math.PI * 2;
-        var spd = (2.4 + Math.random() * 5.8) * (k === 'SINK' ? 1.18 : 1.0) * Math.max(0.75, scaleMul);
-        var vy = (3.4 + Math.random() * 5.6) * (k === 'SINK' ? 1.15 : 1.0);
-        var isSpark = (i % 3 === 0);
+        var spd = (2.4 + Math.random() * 5.8) * (k === 'SINK' ? 1.18 : 1.0) * Math.max(0.65, scaleMul);
+        var vy = (3.4 + Math.random() * 5.6) * (k === 'SINK' ? 1.15 : (k === 'DECK_POP' ? 0.85 : 1.0));
+        var isSpark = (k === 'DECK_POP') ? (i === 2) : (i % 3 === 0);
         this.debrisParticles.push({
-          x: x + Math.cos(ang) * 0.35,
-          y: baseY + 0.15 + Math.random() * 0.45,
-          z: z + Math.sin(ang) * 0.35,
+          x: x + Math.cos(ang) * 0.28,
+          y: baseY + 0.10 + Math.random() * 0.30,
+          z: z + Math.sin(ang) * 0.28,
           vx: Math.cos(ang) * spd,
           vy: vy,
           vz: Math.sin(ang) * spd,
           isSpark: isSpark,
           heat: isSpark ? 0.95 : (0.35 + Math.random() * 0.42),
-          size: (isSpark ? (0.34 + Math.random() * 0.22) : (0.44 + Math.random() * 0.40)) * Math.max(0.75, scaleMul),
+          size: (isSpark ? (0.34 + Math.random() * 0.22) : (0.44 + Math.random() * 0.40)) * Math.max(0.65, scaleMul),
           seed: Math.random() * 100.0,
           startTime: now,
-          lifeMs: opts.durationMs ? Math.max(1800, opts.durationMs * 0.42) : (isSpark ? (900 + Math.random() * 650) : (1650 + Math.random() * 1050)),
+          lifeMs: opts.durationMs ? Math.max(1800, opts.durationMs * 0.42) : (isSpark ? (850 + Math.random() * 550) : (1500 + Math.random() * 900)),
           splashed: false
         });
       }
@@ -1527,7 +1577,7 @@
     }
   };
 
-  BB.WebGLAsciiRenderer.prototype.triggerShipSink = function (shipObj, nowMs) {
+  BB.WebGLAsciiRenderer.prototype.triggerShipSink = function (shipObj, nowMs, opts) {
     if (!shipObj || !shipObj.id) return;
     if (this.sinkingShips[shipObj.id]) return;
     var cached = this.liveShipCache[shipObj.id] || {};
@@ -1544,6 +1594,11 @@
     var baseDepth = vis && vis.depthY !== undefined ? vis.depthY : this.getShipDraftY({ classId: classId, length: length, submerged: submerged });
     var faction = this.getShipFaction({ variantId: variantId, side: side });
     var now = nowMs !== undefined ? nowMs : performance.now();
+
+    var isBigShip = (classId === 'CV' || classId === 'BB' || classId === 'CA');
+    var breakInHalf = (opts && opts.forceBreak !== undefined)
+      ? !!opts.forceBreak
+      : (isBigShip ? true : (Math.random() < 0.45));
 
     var rollDir = Math.random() < 0.5 ? -1 : 1;
     var pitchDir = Math.random() < 0.5 ? -1 : 1;
@@ -1589,14 +1644,39 @@
       totalDurationMs: 8000,
       rollTarget: rollDir * (0.20 + Math.random() * 0.14),
       pitchTarget: pitchDir * (0.08 + Math.random() * 0.08),
+      breakInHalf: breakInHalf,
+      bowPitchMax: 0.42 + Math.random() * 0.14,
+      sternPitchMax: -(0.36 + Math.random() * 0.14),
+      bowRollTarget: rollDir * (0.14 + Math.random() * 0.14),
+      sternRollTarget: -rollDir * (0.12 + Math.random() * 0.14),
+      bowYawDrift: (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08),
+      sternYawDrift: (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08),
+      bowSinkRate: 0.96 + Math.random() * 0.12,
+      sternSinkRate: 0.94 + Math.random() * 0.14,
       secBlasts: secBlasts
     };
     if (this.liveShipCache[shipObj.id]) delete this.liveShipCache[shipObj.id];
     if (BB.Audio && BB.Audio.stopShipMoveLoop) BB.Audio.stopShipMoveLoop(shipObj.id);
+    if (BB.Audio && BB.Audio.startShipSinkBubble) BB.Audio.startShipSinkBubble(shipObj.id);
   };
 
   BB.WebGLAsciiRenderer.prototype.hasActiveSinkingShips = function () {
     return Object.keys(this.sinkingShips).length > 0;
+  };
+
+  BB.WebGLAsciiRenderer.prototype.snapEnemyMoveAnims = function (viewerSide) {
+    var keys = Object.keys(this.shipVisuals || {});
+    for (var i = 0; i < keys.length; i++) {
+      var vis = this.shipVisuals[keys[i]];
+      if (vis && vis.side && vis.side !== viewerSide) {
+        vis.arcPts = null;
+        vis.arcCumLen = null;
+        vis.arcTotalLen = 0;
+        vis.arcDist = 0;
+        vis.turnBank = 0;
+        if (BB.Audio && BB.Audio.stopShipMoveLoop) BB.Audio.stopShipMoveLoop(keys[i]);
+      }
+    }
   };
 
   BB.WebGLAsciiRenderer.prototype.spawnProjectileAnim = function (ev) {
@@ -1661,7 +1741,10 @@
     this.debrisParticles = [];
     this.sinkingShips = {};
     this.liveShipCache = {};
+    this.critDeckBlastTimers = {};
+    this.lastGlobalDeckPopMs = 0;
     if (BB.Audio && BB.Audio.stopAllMoveLoops) BB.Audio.stopAllMoveLoops();
+    if (BB.Audio && BB.Audio.stopAllSinkBubbleLoops) BB.Audio.stopAllSinkBubbleLoops();
   };
 
   BB.WebGLAsciiRenderer.prototype.updateAnimations = function (sanitizedState, dt, uiContext) {
@@ -1704,6 +1787,7 @@
     var speedMul = this.getSpeedMultiplier();
 
     var keys = Object.keys(sanitizedState.ships);
+    var liveSet = {};
     for (var i = 0; i < keys.length; i++) {
       var sid = keys[i];
       var s = sanitizedState.ships[sid];
@@ -1713,6 +1797,7 @@
         }
         continue;
       }
+      liveSet[sid] = true;
       this.liveShipCache[sid] = {
         id: s.id,
         x: s.x,
@@ -1729,6 +1814,7 @@
       var vis = this.shipVisuals[sid];
       if (!vis) {
         vis = {
+          side: s.side,
           x: s.x, z: s.z,
           depthY: goalDepth,
           yaw: s.heading,
@@ -1740,6 +1826,8 @@
           arcPts: null, arcCumLen: null, arcTotalLen: 0, arcDist: 0, baseWorldSpeed: 10
         };
         this.shipVisuals[sid] = vis;
+      } else {
+        vis.side = s.side;
       }
 
       vis.depthY += (goalDepth - vis.depthY) * Math.min(1, dt * 4.5);
@@ -1912,7 +2000,74 @@
         }
       }
       if (skAge >= skObj.totalDurationMs) {
+        if (BB.Audio && BB.Audio.stopShipSinkBubble) BB.Audio.stopShipSinkBubble(skId);
         delete this.sinkingShips[skId];
+      }
+    }
+
+    // Purge stale movement animations for enemies hidden in FoW or sunk ships so discovery never ghost-walks
+    var visKeys = Object.keys(this.shipVisuals);
+    for (var vk = 0; vk < visKeys.length; vk++) {
+      var vId = visKeys[vk];
+      if (!liveSet[vId]) {
+        var staleV = this.shipVisuals[vId];
+        if (staleV) {
+          staleV.arcPts = null; staleV.arcCumLen = null; staleV.arcTotalLen = 0; staleV.arcDist = 0;
+          staleV.wakeTrail = [];
+        }
+        if (BB.Audio && BB.Audio.stopShipMoveLoop) BB.Audio.stopShipMoveLoop(vId);
+        var shipRec = sanitizedState.ships[vId];
+        if (!shipRec || (staleV && staleV.side && staleV.side !== sanitizedState.viewerSide)) {
+          delete this.shipVisuals[vId];
+        }
+        if (this.critDeckBlastTimers[vId]) delete this.critDeckBlastTimers[vId];
+      }
+    }
+
+    // Tier 4 ambient critical deck blasts (lightweight DECK_POP, strictly throttled!)
+    var dynScPop = this.computeDynScale(this.camera.distance);
+    for (var cpi = 0; cpi < keys.length; cpi++) {
+      var cpId = keys[cpi];
+      var cpS = sanitizedState.ships[cpId];
+      if (!cpS || cpS.sunk || cpS.submerged || !cpS.sections || !cpS.sections.length) {
+        if (this.critDeckBlastTimers[cpId]) delete this.critDeckBlastTimers[cpId];
+        continue;
+      }
+      var cpHp = 0, cpMax = 0;
+      for (var csi = 0; csi < cpS.sections.length; csi++) {
+        cpHp += Math.max(0, cpS.sections[csi].hp || 0);
+        cpMax += Math.max(1, cpS.sections[csi].maxHp || 1);
+      }
+      var cpFrac = cpMax > 0 ? (cpHp / cpMax) : 1.0;
+      if (cpFrac >= 0.20) {
+        if (this.critDeckBlastTimers[cpId]) delete this.critDeckBlastTimers[cpId];
+        continue;
+      }
+      if (!this.critDeckBlastTimers[cpId]) {
+        this.critDeckBlastTimers[cpId] = nowMs + 1400 + Math.random() * 2400;
+        continue;
+      }
+      if (nowMs >= this.critDeckBlastTimers[cpId] && (nowMs - (this.lastGlobalDeckPopMs || 0)) >= 1400) {
+        var cpFac = this.getShipFaction(cpS);
+        var cpParts = this.factionModelCache[cpFac + '_' + cpS.classId] || this.shipPartCache[cpS.classId];
+        var cpSlots = cpParts && cpParts.fireSlots;
+        var cpVis = this.shipVisuals[cpId];
+        var cpX = cpVis ? cpVis.x : cpS.x;
+        var cpZ = cpVis ? cpVis.z : cpS.z;
+        var cpYaw = cpVis ? cpVis.yaw : cpS.heading;
+        var cpScale = dynScPop * ((cpParts && cpParts.proceduralScale) || 1.0);
+        var cpDepth = (cpVis && cpVis.depthY !== undefined) ? cpVis.depthY : this.getShipDraftY(cpS);
+        var sl = (cpSlots && cpSlots.length) ? cpSlots[Math.floor(Math.random() * cpSlots.length)] : { x: 0, y: 0.72, z: 0 };
+        var cCos = Math.cos(cpYaw), cSin = Math.sin(cpYaw);
+        var pxP = cpX + (cCos * sl.x - cSin * sl.z) * cpScale;
+        var pzP = cpZ + (cSin * sl.x + cCos * sl.z) * cpScale;
+        var pyP = cpDepth + sl.y * cpScale;
+        this.spawnImpactBurst(pxP, pzP, 'DECK_POP', { baseY: pyP, scaleMul: 0.52, durationMs: 1050 });
+        if (BB.dist(this.camera.targetX, this.camera.targetZ, pxP, pzP) <= 95 && BB.Audio && BB.Audio.playSecondaryExplosion) {
+          BB.Audio.playSecondaryExplosion(0.28);
+        }
+        this.lastGlobalDeckPopMs = nowMs;
+        this.critDeckBlastTimers[cpId] = nowMs + 3400 + Math.random() * 2800;
       }
     }
   };
@@ -2255,72 +2410,110 @@
 
       if (loc.u.uWaterClipMode) gl.uniform1f(loc.u.uWaterClipMode, 0.0);
 
-      // Compact high-resolution fuel fire & tight tapered oil smoke anchored to each damaged compartment's elevation (sectionTopYs)
-      var cosS = Math.cos(syaw), sinS = Math.sin(syaw);
-      var deckLocalY = (parts.shipMeta && parts.shipMeta.deckSurfaceY !== undefined)
-        ? parts.shipMeta.deckSurfaceY
-        : ((parts.bounds && parts.bounds.max) ? Math.min(1.15, parts.bounds.max[1] * 0.30) : 0.72);
-      var hullBeam = (parts.bounds && parts.bounds.max && parts.bounds.min)
-        ? Math.max(1.2, (parts.bounds.max[2] - parts.bounds.min[2]) * shipRenderScale)
-        : (2.2 * dynScale);
-      for (var sk = 0; sk < s.sections.length; sk++) {
-        var sec = s.sections[sk];
-        if (!sec || sec.hp >= sec.maxHp * 0.65 || s.submerged) continue;
-        var isCrit = sec.hp <= 0;
-        var lx = ((parts.secCenters && parts.secCenters[sk] !== undefined) ? parts.secCenters[sk] : 0) * shipRenderScale;
-        var bx = sx + cosS * lx;
-        var bz = sz + sinS * lx;
-        var secTopY = (parts.sectionTopYs && parts.sectionTopYs[sk] !== undefined) ? parts.sectionTopYs[sk] : deckLocalY;
-        var baseY = baseDepth + bob + secTopY * shipRenderScale;
-        var fireScale = (isCrit ? 0.72 : 0.52) * Math.max(0.52, Math.min(1.38, hullBeam * 0.28));
-        var smokeScale = (isCrit ? 1.05 : 0.78) * Math.max(0.68, Math.min(1.95, hullBeam * 0.38));
-
-        // Compact restrained naval fuel fire tongue (plus secondary tongue when compartment destroyed)
-        var fxJitX = Math.sin(sk * 3.7 + shipObjId * 11.0) * fireScale * 0.14;
-        var fxJitZ = Math.cos(sk * 2.9 + shipObjId * 13.0) * fireScale * 0.10;
-        this.fxPlumeQuads.push({
-          x: bx + fxJitX, y: baseY, z: bz + fxJitZ,
-          w: fireScale * 1.02, h: fireScale * 0.90,
-          fxType: 0.0, seed: 1.37 + sk * 3.13 + shipObjId * 19.0,
-          life: isCrit ? 0.94 : 0.72, heat: isCrit ? 1.0 : 0.76,
-          anchorBottom: true
-        });
-        if (isCrit) {
-          this.fxPlumeQuads.push({
-            x: bx + cosS * fireScale * 0.32 - sinS * fireScale * 0.15,
-            y: baseY,
-            z: bz + sinS * fireScale * 0.32 + cosS * fireScale * 0.15,
-            w: fireScale * 0.74, h: fireScale * 0.70,
-            fxType: 0.0, seed: 5.91 + sk * 2.41 + shipObjId * 13.0,
-            life: 0.86, heat: 0.88,
-            anchorBottom: true
-          });
+      // 4-Tier HP-Based Damage Fire & Smoke anchored strictly to surface-raycast fireSlots (zero floating!)
+      if (!s.submerged && s.sections && s.sections.length > 0) {
+        var totalHp = 0, totalMaxHp = 0;
+        for (var hsi = 0; hsi < s.sections.length; hsi++) {
+          totalHp += Math.max(0, s.sections[hsi].hp || 0);
+          totalMaxHp += Math.max(1, s.sections[hsi].maxHp || 1);
         }
+        var hpFrac = totalMaxHp > 0 ? (totalHp / totalMaxHp) : 1.0;
+        var dmgTier = hpFrac >= 0.88 ? 0 : (hpFrac >= 0.65 ? 1 : (hpFrac >= 0.42 ? 2 : (hpFrac >= 0.20 ? 3 : 4)));
+        if (dmgTier > 0) {
+          var cosS = Math.cos(syaw), sinS = Math.sin(syaw);
+          var deckLocalY = (parts.shipMeta && parts.shipMeta.deckSurfaceY !== undefined)
+            ? parts.shipMeta.deckSurfaceY
+            : ((parts.bounds && parts.bounds.max) ? Math.min(1.15, parts.bounds.max[1] * 0.30) : 0.72);
+          var hullBeam = (parts.bounds && parts.bounds.max && parts.bounds.min)
+            ? Math.max(1.2, (parts.bounds.max[2] - parts.bounds.min[2]) * shipRenderScale)
+            : (2.2 * dynScale);
+          var bS = Math.max(0.56, Math.min(1.48, hullBeam * 0.31));
+          var slots = (parts.fireSlots && parts.fireSlots.length >= 2) ? parts.fireSlots : [
+            { x: 0, y: deckLocalY - 0.04, z: 0 },
+            { x: 1.0, y: deckLocalY - 0.04, z: 0 },
+            { x: -1.0, y: deckLocalY - 0.04, z: 0 },
+            { x: -0.4, y: deckLocalY - 0.04, z: 0 }
+          ];
+          var rendererQuads = this.fxPlumeQuads;
+          var emitSlot = function (slotIdx, fireMul, smokeStyle, puffCount, smokeW, riseMul, windMul, hugTight, fireHeat) {
+            var sl = slots[Math.min(slots.length - 1, slotIdx)];
+            var wx = sx + (cosS * sl.x - sinS * sl.z) * shipRenderScale;
+            var wz = sz + (sinS * sl.x + cosS * sl.z) * shipRenderScale;
+            var wy = baseDepth + bob + sl.y * shipRenderScale;
+            var fW = 0, fH = 0;
+            if (fireMul > 0) {
+              fW = fireMul * bS * 1.06;
+              fH = fireMul * bS * 0.94;
+              var jitX = Math.sin(slotIdx * 3.7 + shipObjId * 11.0) * fW * 0.08;
+              var jitZ = Math.cos(slotIdx * 2.9 + shipObjId * 13.0) * fW * 0.08;
+              rendererQuads.push({
+                x: wx + jitX, y: wy - fH * 0.06, z: wz + jitZ,
+                w: fW, h: fH,
+                fxType: 0.0, seed: 1.37 + slotIdx * 3.13 + shipObjId * 19.0,
+                life: fireMul >= 1.2 ? 0.96 : 0.84, heat: fireHeat,
+                anchorBottom: true
+              });
+              if (fireMul >= 1.35) {
+                // Secondary licking tongue inside large Tier 3/4 conflagration
+                rendererQuads.push({
+                  x: wx + cosS * fW * 0.22 - sinS * fW * 0.12,
+                  y: wy - fH * 0.06,
+                  z: wz + sinS * fW * 0.22 + cosS * fW * 0.12,
+                  w: fW * 0.72, h: fH * 0.78,
+                  fxType: 0.0, seed: 5.91 + slotIdx * 2.41 + shipObjId * 13.0,
+                  life: 0.88, heat: 0.92,
+                  anchorBottom: true
+                });
+              }
+            }
+            var yStart = wy + (fireMul > 0 ? fH * (hugTight ? 0.28 : 0.42) : 0.08);
+            var sScale = Math.max(0.75, Math.min(2.15, bS * smokeW));
+            for (var spIdx = 0; spIdx < puffCount; spIdx++) {
+              var phase = (timeSec * (0.24 + (smokeStyle - 0.6) * 0.05) + spIdx / puffCount + slotIdx * 0.19) % 1.0;
+              var tCurve = Math.pow(phase, 1.06);
+              var rise = tCurve * riseMul * Math.max(0.88, Math.min(2.1, sScale * 1.05));
+              var windFactor = Math.pow(tCurve, hugTight ? 1.52 : 1.35);
+              var sway = Math.sin(timeSec * 0.95 + spIdx * 1.7 + slotIdx * 2.2) * (0.04 + windFactor * 0.34);
+              var windX = windFactor * windMul * Math.max(0.82, sScale * 0.82) + sway;
+              var windZ = windFactor * windMul * 0.44 * Math.max(0.82, sScale * 0.82);
+              var puffW = (fireMul > 0 ? fW * (hugTight ? 0.56 : 0.48) : bS * 0.52) + Math.pow(tCurve, 0.82) * sScale * (hugTight ? 2.45 : 2.10);
+              var puffHeat = fireMul > 0 ? (Math.max(0.0, 1.0 - tCurve * 2.5) * fireHeat * 0.88) : 0.0;
+              rendererQuads.push({
+                x: wx + windX, y: yStart + rise, z: wz + windZ,
+                w: puffW * 1.08, h: puffW * 0.94,
+                fxType: smokeStyle, seed: 2.13 + spIdx * 4.37 + slotIdx * 1.89 + shipObjId * 11.0,
+                life: phase, heat: puffHeat,
+                anchorBottom: false
+              });
+            }
+          };
 
-        // Tight smoke neck rising straight from the flame tip before curving & widening downwind
-        var puffCount = isCrit ? 11 : 8;
-        for (var spIdx = 0; spIdx < puffCount; spIdx++) {
-          var phase = (timeSec * 0.25 + spIdx / puffCount + sk * 0.17) % 1.0;
-          var tCurve = Math.pow(phase, 1.08);
-          var rise = tCurve * (isCrit ? 6.4 : 4.6) * Math.max(0.88, Math.min(2.15, smokeScale * 1.05));
-          var windFactor = Math.pow(tCurve, 1.38);
-          var sway = Math.sin(timeSec * 0.95 + spIdx * 1.7 + sk * 2.2) * (0.06 + windFactor * 0.38);
-          var windX = windFactor * (isCrit ? 4.3 : 3.2) * Math.max(0.82, smokeScale * 0.85) + sway;
-          var windZ = windFactor * (isCrit ? 2.0 : 1.4) * Math.max(0.82, smokeScale * 0.85);
-          var puffW = fireScale * 0.62 + Math.pow(tCurve, 0.82) * smokeScale * 2.55;
-          var puffHeat = Math.max(0.0, 1.0 - tCurve * 2.6) * (isCrit ? 0.82 : 0.56);
-          this.fxPlumeQuads.push({
-            x: bx + windX, y: baseY + rise + fireScale * 0.48, z: bz + windZ,
-            w: puffW * 1.08, h: puffW * 0.96,
-            fxType: 1.0, seed: 2.13 + spIdx * 4.37 + sk * 1.89 + shipObjId * 11.0,
-            life: phase, heat: puffHeat,
-            anchorBottom: false
-          });
+          if (dmgTier === 1) {
+            // Tier 1: Lightest — single faint wispy gray smoke plume near bridge, NO fire
+            emitSlot(0, 0.0, 0.62, 5, 0.88, 3.6, 2.4, false, 0.0);
+          } else if (dmgTier === 2) {
+            // Tier 2: Small fire + stronger smoke + tiny ember fire
+            emitSlot(0, 0.72, 0.90, 7, 1.05, 4.8, 3.2, false, 0.85);
+            emitSlot(1, 0.46, 0.80, 4, 0.76, 3.4, 2.3, false, 0.82);
+          } else if (dmgTier === 3) {
+            // Tier 3: One LARGE fire (hugging darker smoke) + middle fires on earlier spots
+            var largeSlot = (s.sections.length <= 2) ? 1 : 2;
+            emitSlot(largeSlot, 1.48, 1.20, 9, 1.25, 6.4, 4.2, true, 1.0);
+            emitSlot(0, 0.94, 1.14, 7, 1.10, 5.2, 3.5, true, 0.90);
+            if (s.sections.length > 2) emitSlot(1, 0.90, 1.12, 7, 1.06, 4.9, 3.3, true, 0.88);
+          } else {
+            // Tier 4: Maximum conflagrations + thick pitch-black dense smoke hugging flame halos
+            var activeSlots = (s.classId === 'FSG') ? 2 : ((s.classId === 'DD' || s.classId === 'SS') ? 3 : 4);
+            for (var tsI = 0; tsI < activeSlots; tsI++) {
+              var mulT4 = tsI === 0 ? 1.60 : (tsI === 2 ? 1.54 : 1.46);
+              emitSlot(tsI, mulT4, 1.44, tsI === 0 ? 10 : 9, 1.38, 6.9, 4.5, true, 1.0);
+            }
+          }
         }
       }
     }
 
-    // 4b. Active Sinking 3D Ships (sink straight down over 6.2s siren, then fade out underwater over 1.8s)
+    // 4b. Active Sinking 3D Ships (6.2s siren + break-in-half rough torn bulkhead + 3s post-sink smoke + 1.8s underwater fade)
     var sinkKeysR = Object.keys(this.sinkingShips);
     for (var sr = 0; sr < sinkKeysR.length; sr++) {
       var skR = this.sinkingShips[sinkKeysR[sr]];
@@ -2333,48 +2526,106 @@
       var sinkEase = sinkT * sinkT * (3.0 - 2.0 * sinkT);
       var fadeT = BB.clamp((skAgeR - skR.sinkDurationMs) / skR.fadeDurationMs, 0, 1);
       var sinkAlpha = skAgeR <= skR.sinkDurationMs ? 1.0 : Math.max(0.02, 1.0 - fadeT * fadeT);
-
       var skScaleR = dynScale * (sParts.proceduralScale || 1.0);
       var maxHullH = (sParts.bounds && sParts.bounds.max) ? Math.max(1.2, sParts.bounds.max[1] * skScaleR) : (2.6 * dynScale);
-      var sinkDrop = sinkEase * (maxHullH + 1.15);
-      var skPitch = skR.pitchTarget * sinkEase;
-      var skRoll = skR.rollTarget * sinkEase + Math.sin(timeSec * 2.4 + sr) * 0.025 * (1.0 - sinkEase);
-      var skMat = M.mat4FromPosYawPitchRoll(skR.x, skR.baseDepth - sinkDrop, skR.z, skR.yaw, skPitch, skRoll, skScaleR);
+      var halfLenR = skR.length * 0.46 * dynScale;
+      var skCosR = Math.cos(skR.yaw), skSinR = Math.sin(skR.yaw);
 
-      slotCounter++;
-      var sinkObjId = ((slotCounter % 230) + 12) / 255.0;
+      function smooth01(a, b, x) {
+        var t = BB.clamp((x - a) / Math.max(1e-5, b - a), 0, 1);
+        return t * t * (3.0 - 2.0 * t);
+      }
+
+      var canBreak = !!(skR.breakInHalf && sParts.bowHalf && sParts.sternHalf && !sParts.customOverride);
       if (loc.u.uWaterClipMode) gl.uniform1f(loc.u.uWaterClipMode, 2.0);
-      if (sParts.customOverride) {
-        this.drawMesh(gl, loc, sParts.customOverride, skMat, viewMat, projMat, depthNear, depthSpan, sinkObjId, 0.93, sinkAlpha);
-      } else {
-        for (var skSecI = 0; skSecI < sParts.sections.length; skSecI++) {
-          this.drawMesh(gl, loc, sParts.sections[skSecI], skMat, viewMat, projMat, depthNear, depthSpan, sinkObjId, 0.93, sinkAlpha);
+      if (canBreak) {
+        var crackT = smooth01(0.04, 0.42, sinkT);
+        var plungeT = smooth01(0.28, 1.0, sinkT);
+        var splitXLocal = sParts.splitX || 0;
+        var gapBow = crackT * skR.length * 0.055 * dynScale + plungeT * skR.length * 0.055 * dynScale;
+        var gapStern = crackT * skR.length * 0.055 * dynScale + plungeT * skR.length * 0.050 * dynScale;
+        var bowPitch = skR.bowPitchMax * Math.sin(crackT * Math.PI * 0.5) * (1.0 - plungeT * 0.12);
+        var sternPitch = skR.sternPitchMax * Math.sin(crackT * Math.PI * 0.5) * (1.0 - plungeT * 0.12);
+        var bowRoll = skR.bowRollTarget * plungeT;
+        var sternRoll = skR.sternRollTarget * plungeT;
+        var bowDrop = plungeT * skR.bowSinkRate * (maxHullH + halfLenR * Math.sin(Math.abs(bowPitch)) + 1.15) + crackT * 0.35;
+        var sternDrop = plungeT * skR.sternSinkRate * (maxHullH + halfLenR * Math.sin(Math.abs(sternPitch)) + 1.15) + crackT * 0.32;
+
+        var bowWX = skR.x + skCosR * (splitXLocal * skScaleR + gapBow);
+        var bowWZ = skR.z + skSinR * (splitXLocal * skScaleR + gapBow);
+        var sternWX = skR.x + skCosR * (splitXLocal * skScaleR - gapStern);
+        var sternWZ = skR.z + skSinR * (splitXLocal * skScaleR - gapStern);
+
+        var invSplit = M.mat4Translate(ident, -splitXLocal, 0, 0);
+        var bowMat = M.mat4Multiply(M.mat4FromPosYawPitchRoll(bowWX, skR.baseDepth - bowDrop, bowWZ, skR.yaw + skR.bowYawDrift * plungeT, bowPitch, bowRoll, skScaleR), invSplit);
+        var sternMat = M.mat4Multiply(M.mat4FromPosYawPitchRoll(sternWX, skR.baseDepth - sternDrop, sternWZ, skR.yaw + skR.sternYawDrift * plungeT, sternPitch, sternRoll, skScaleR), invSplit);
+
+        slotCounter++;
+        var bowObjId = ((slotCounter % 230) + 12) / 255.0;
+        slotCounter++;
+        var sternObjId = ((slotCounter % 230) + 12) / 255.0;
+        this.drawMesh(gl, loc, sParts.bowHalf, bowMat, viewMat, projMat, depthNear, depthSpan, bowObjId, 0.93, sinkAlpha);
+        this.drawMesh(gl, loc, sParts.sternHalf, sternMat, viewMat, projMat, depthNear, depthSpan, sternObjId, 0.93, sinkAlpha);
+
+        for (var skTiB = 0; skTiB < sParts.turrets.length; skTiB++) {
+          var sTrB = sParts.turrets[skTiB];
+          var isBowT = sTrB.ox >= splitXLocal;
+          var stMatB = M.mat4Multiply(isBowT ? bowMat : sternMat, M.mat4Translate(ident, sTrB.ox, sTrB.oy, sTrB.oz));
+          this.drawMesh(gl, loc, sTrB.meshItem, stMatB, viewMat, projMat, depthNear, depthSpan, isBowT ? bowObjId : sternObjId, 0.93, sinkAlpha);
         }
-        for (var skTi = 0; skTi < sParts.turrets.length; skTi++) {
-          var sTr = sParts.turrets[skTi];
-          var stMat = M.mat4Multiply(skMat, M.mat4Translate(ident, sTr.ox, sTr.oy, sTr.oz));
-          this.drawMesh(gl, loc, sTr.meshItem, stMat, viewMat, projMat, depthNear, depthSpan, sinkObjId, 0.93, sinkAlpha);
-        }
-        var sRdrList = sParts.radars && sParts.radars.length ? sParts.radars : (sParts.radarDish ? [sParts.radarDish] : []);
-        for (var skRi = 0; skRi < sRdrList.length; skRi++) {
-          var sRd = sRdrList[skRi];
-          var srMat = M.mat4Multiply(skMat, M.mat4Translate(ident, sRd.ox, sRd.oy, sRd.oz));
-          this.drawMesh(gl, loc, sRd.meshItem, srMat, viewMat, projMat, depthNear, depthSpan, sinkObjId, 0.93, sinkAlpha);
+        var sRdrListB = sParts.radars && sParts.radars.length ? sParts.radars : (sParts.radarDish ? [sParts.radarDish] : []);
+        for (var skRiB = 0; skRiB < sRdrListB.length; skRiB++) {
+          var sRdB = sRdrListB[skRiB];
+          var isBowR = sRdB.ox >= splitXLocal;
+          var srMatB = M.mat4Multiply(isBowR ? bowMat : sternMat, M.mat4Translate(ident, sRdB.ox, sRdB.oy, sRdB.oz));
+          this.drawMesh(gl, loc, sRdB.meshItem, srMatB, viewMat, projMat, depthNear, depthSpan, isBowR ? bowObjId : sternObjId, 0.93, sinkAlpha);
         }
         if (skR.classId === 'CV') {
-          var sDmUse = sParts.deckMarkings || (skR.faction === 'CRN' ? sParts.deckMarkingsCRN : sParts.deckMarkingsUFN);
-          var dmFade = Math.max(0.0, 1.0 - sinkEase * 1.55) * sinkAlpha;
-          if (sDmUse && dmFade > 0.02) {
-            this.visibleCarrierDeckDraws.push({ hullMat: skMat, deckMarkings: sDmUse, objId: sinkObjId, alpha: dmFade });
+          var sDmUseB = sParts.deckMarkings || (skR.faction === 'CRN' ? sParts.deckMarkingsCRN : sParts.deckMarkingsUFN);
+          var dmFadeB = Math.max(0.0, 1.0 - crackT * 2.2) * sinkAlpha;
+          if (sDmUseB && dmFadeB > 0.02) {
+            var skMatWhole = M.mat4FromPosYawPitchRoll(skR.x, skR.baseDepth - bowDrop * 0.4, skR.z, skR.yaw, 0, 0, skScaleR);
+            this.visibleCarrierDeckDraws.push({ hullMat: skMatWhole, deckMarkings: sDmUseB, objId: bowObjId, alpha: dmFadeB });
+          }
+        }
+      } else {
+        var sinkDrop = sinkEase * (maxHullH + 1.15);
+        var skPitch = skR.pitchTarget * sinkEase;
+        var skRoll = skR.rollTarget * sinkEase + Math.sin(timeSec * 2.4 + sr) * 0.025 * (1.0 - sinkEase);
+        var skMat = M.mat4FromPosYawPitchRoll(skR.x, skR.baseDepth - sinkDrop, skR.z, skR.yaw, skPitch, skRoll, skScaleR);
+
+        slotCounter++;
+        var sinkObjId = ((slotCounter % 230) + 12) / 255.0;
+        if (sParts.customOverride) {
+          this.drawMesh(gl, loc, sParts.customOverride, skMat, viewMat, projMat, depthNear, depthSpan, sinkObjId, 0.93, sinkAlpha);
+        } else {
+          for (var skSecI = 0; skSecI < sParts.sections.length; skSecI++) {
+            this.drawMesh(gl, loc, sParts.sections[skSecI], skMat, viewMat, projMat, depthNear, depthSpan, sinkObjId, 0.93, sinkAlpha);
+          }
+          for (var skTi = 0; skTi < sParts.turrets.length; skTi++) {
+            var sTr = sParts.turrets[skTi];
+            var stMat = M.mat4Multiply(skMat, M.mat4Translate(ident, sTr.ox, sTr.oy, sTr.oz));
+            this.drawMesh(gl, loc, sTr.meshItem, stMat, viewMat, projMat, depthNear, depthSpan, sinkObjId, 0.93, sinkAlpha);
+          }
+          var sRdrList = sParts.radars && sParts.radars.length ? sParts.radars : (sParts.radarDish ? [sParts.radarDish] : []);
+          for (var skRi = 0; skRi < sRdrList.length; skRi++) {
+            var sRd = sRdrList[skRi];
+            var srMat = M.mat4Multiply(skMat, M.mat4Translate(ident, sRd.ox, sRd.oy, sRd.oz));
+            this.drawMesh(gl, loc, sRd.meshItem, srMat, viewMat, projMat, depthNear, depthSpan, sinkObjId, 0.93, sinkAlpha);
+          }
+          if (skR.classId === 'CV') {
+            var sDmUse = sParts.deckMarkings || (skR.faction === 'CRN' ? sParts.deckMarkingsCRN : sParts.deckMarkingsUFN);
+            var dmFade = Math.max(0.0, 1.0 - sinkEase * 1.55) * sinkAlpha;
+            if (sDmUse && dmFade > 0.02) {
+              this.visibleCarrierDeckDraws.push({ hullMat: skMat, deckMarkings: sDmUse, objId: sinkObjId, alpha: dmFade });
+            }
           }
         }
       }
       if (loc.u.uWaterClipMode) gl.uniform1f(loc.u.uWaterClipMode, 0.0);
 
-      // Boiling whitewater foam ring & lingering wreck smoke while hull plunges beneath the waves
-      if (sinkEase < 0.88) {
-        var skCosR = Math.cos(skR.yaw), skSinR = Math.sin(skR.yaw);
-        var halfLenR = skR.length * 0.44 * dynScale;
+      // Boiling whitewater foam ring while hull plunges beneath the waves
+      if (sinkEase < 0.92) {
         for (var wfI = 0; wfI < 5; wfI++) {
           var along = (wfI / 4 - 0.5) * 2.0 * halfLenR;
           var wfPhase = (timeSec * 0.68 + wfI * 0.23 + sr * 0.19) % 1.0;
@@ -2390,21 +2641,27 @@
             anchorBottom: true
           });
         }
-        for (var wsI = 0; wsI < 5; wsI++) {
-          var wsPh = (timeSec * 0.24 + wsI * 0.20 + sr * 0.13) % 1.0;
-          var wsOff = (wsI - 2) * halfLenR * 0.34;
-          var wsRise = Math.pow(wsPh, 0.95) * 5.2 * Math.max(0.85, dynScale * 0.85);
-          this.fxPlumeQuads.push({
-            x: skR.x + skCosR * wsOff + wsPh * 2.4,
-            y: 0.25 + wsRise,
-            z: skR.z + skSinR * wsOff + wsPh * 1.1,
-            w: (1.4 + wsPh * 2.8) * Math.max(0.85, dynScale * 0.82),
-            h: (1.2 + wsPh * 2.4) * Math.max(0.85, dynScale * 0.82),
-            fxType: 1.0, seed: 4.3 + wsI * 3.7 + sr * 2.9,
-            life: wsPh, heat: Math.max(0, 1.0 - wsPh * 2.2) * (1.0 - sinkEase) * 0.65,
-            anchorBottom: false
-          });
-        }
+      }
+
+      // 3-Second Post-Sink Smoke Column rising straight from exact sink spot (12 staggered puffs over 0..2800ms, each lives 2200ms)
+      for (var psI = 0; psI < 12; psI++) {
+        var bornAtMs = psI * 255;
+        var pAgeMs = skAgeR - bornAtMs;
+        if (pAgeMs < 0 || pAgeMs > 2200) continue;
+        var pLife = pAgeMs / 2200;
+        var pOff = ((psI % 5) - 2) * halfLenR * 0.22;
+        var pRise = Math.pow(pLife, 0.88) * 6.2 * Math.max(0.90, dynScale * 0.85);
+        var pWind = Math.pow(pLife, 1.35) * 2.6 * Math.max(0.85, dynScale * 0.80);
+        this.fxPlumeQuads.push({
+          x: skR.x + skCosR * pOff + pWind,
+          y: 0.18 + pRise,
+          z: skR.z + skSinR * pOff + pWind * 0.45,
+          w: (1.45 + Math.pow(pLife, 0.78) * 3.1) * Math.max(0.85, dynScale * 0.85),
+          h: (1.28 + Math.pow(pLife, 0.78) * 2.7) * Math.max(0.85, dynScale * 0.85),
+          fxType: 1.28, seed: 4.3 + psI * 3.7 + sr * 2.9,
+          life: pLife, heat: Math.max(0, 1.0 - pLife * 2.2) * (1.0 - sinkEase) * 0.70,
+          anchorBottom: false
+        });
       }
     }
 
@@ -2693,10 +2950,11 @@
       var isSplash = bst.kind === 'SPLASH';
       var isSink = bst.kind === 'SINK';
       var isSecBlast = bst.kind === 'SECONDARY_BLAST';
+      var isDeckPop = bst.kind === 'DECK_POP';
       var sMul = bst.scaleMul || 1.0;
       var bBaseY = bst.baseY !== undefined ? bst.baseY : (isSplash ? 0.04 : 0.55);
-      var riseY = (isSplash ? 2.6 : (isSink ? 7.6 : (isSecBlast ? 4.4 : 5.2))) * Math.pow(bAge, 0.72) * sMul;
-      var bScale = (isSink ? 3.55 : (isSplash ? 1.85 : (isSecBlast ? 2.05 : 2.45))) * sMul * Math.max(0.95, Math.min(1.85, dynScale));
+      var riseY = (isSplash ? 2.6 : (isSink ? 7.6 : (isDeckPop ? 2.8 : (isSecBlast ? 4.4 : 5.2)))) * Math.pow(bAge, 0.72) * sMul;
+      var bScale = (isSink ? 3.55 : (isSplash ? 1.85 : (isDeckPop ? 1.65 : (isSecBlast ? 2.05 : 2.45)))) * sMul * Math.max(0.95, Math.min(1.85, dynScale));
       if (isSplash) {
         var spCount = sMul < 0.6 ? 2 : 3;
         for (var spI = 0; spI < spCount; spI++) {
@@ -2716,14 +2974,14 @@
         // Mode 3: Expanding spherical ordnance detonation fireball
         if (bAge < 0.68) {
           var fbT = bAge / 0.68;
-          var fCount = isSink ? 3 : 2;
+          var fCount = isSink ? 3 : (isDeckPop ? 1 : 2);
           for (var fbI = 0; fbI < fCount; fbI++) {
             var fbDelay = fbI * 0.11;
             var fbLife = BB.clamp((fbT - fbDelay) / Math.max(0.3, 1.0 - fbDelay), 0, 1);
             if (fbT < fbDelay) continue;
             var fbAng = ib * 1.7 + fbI * 2.3;
             var fbOff = fbI === 0 ? 0.0 : bScale * (0.28 + fbI * 0.12);
-            var fbSz = bScale * (isSink ? 1.52 : 1.30) * (1.0 - fbI * 0.22) * (0.68 + fbLife * 0.72);
+            var fbSz = bScale * (isSink ? 1.52 : (isDeckPop ? 1.15 : 1.30)) * (1.0 - fbI * 0.22) * (0.68 + fbLife * 0.72);
             this.fxPlumeQuads.push({
               x: bst.x + Math.cos(fbAng) * fbOff,
               y: bBaseY + riseY * 0.22 + fbI * bScale * 0.16,
@@ -2736,7 +2994,7 @@
           }
         }
         // Shock-spray plumes erupting around waterline for HIT / SINK
-        if (!isSecBlast && bAge < 0.72) {
+        if (!isSecBlast && !isDeckPop && bAge < 0.72) {
           var ssLife = bAge / 0.72;
           for (var ssI = 0; ssI < 2; ssI++) {
             var ssSide = ssI === 0 ? -1 : 1;
@@ -2754,7 +3012,7 @@
           }
         }
         // Dark billowing detonation smoke column
-        var expPuffs = isSink ? 7 : (isSecBlast ? 5 : 6);
+        var expPuffs = isSink ? 7 : (isDeckPop ? 2 : (isSecBlast ? 5 : 6));
         for (var epI = 0; epI < expPuffs; epI++) {
           var epT = BB.clamp(bAge * 0.94 + epI * 0.08 - 0.06, 0, 1);
           var angE = (epI / expPuffs) * Math.PI * 2 + ib * 1.3;
@@ -2765,7 +3023,7 @@
             z: bst.z + Math.sin(angE) * spread * 0.8 + epT * 0.5,
             w: bScale * (0.72 + Math.pow(epT, 0.70) * 1.55),
             h: bScale * (0.66 + Math.pow(epT, 0.70) * 1.34),
-            fxType: 1.0, seed: 1.7 + ib * 2.9 + epI * 5.1,
+            fxType: isDeckPop ? 1.36 : 1.24, seed: 1.7 + ib * 2.9 + epI * 5.1,
             life: epT, heat: Math.max(0.0, 1.0 - bAge * 2.1) * (isSink ? 1.0 : 0.85),
             anchorBottom: false
           });

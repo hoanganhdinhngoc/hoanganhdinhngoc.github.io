@@ -71,6 +71,7 @@
           './sounds/effect sounds/Ship hit explosion (destroyed) 4.mp3'
         ],
         sinkSiren: './sounds/effect sounds/ship siren when sink.mp3',
+        sinkBubble: './sounds/effect sounds/ship sink bubble.ogg',
         airstrike: './sounds/effect sounds/aircarft take off.mp3',
         sonar: './sounds/effect sounds/sonar ping.wav',
         radarSweepLoop: './sounds/effect sounds/radar sweep (pick random timeframe).mp3',

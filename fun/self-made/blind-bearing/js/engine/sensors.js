@@ -91,8 +91,11 @@
       return { observed: false };
     },
 
-    recomputeVisibility: function (state, side, liveAirPositions) {
+    recomputeVisibility: function (state, side, liveAirPositions, opts) {
       if (!state || !state.map) return;
+      var shouldRecordLkp = (opts && opts.recordLkp !== undefined)
+        ? !!opts.recordLkp
+        : (state.phase === 'BATTLE' && side === state.activeSide);
       var foeSide = otherSide(side);
       var visShips = {};
       var visMines = {};
@@ -238,22 +241,26 @@
         }
       }
 
-      // Update Last Known Position (LKP) Ghosts
+      // Update Last Known Position (LKP) Ghosts strictly during active player/side observation in BATTLE
       for (var e3 = 0; e3 < foes.length; e3++) {
         var foe = foes[e3];
         if (visShips[foe.id]) {
-          intel.lkps[foe.id] = {
-            shipId: foe.id,
-            callsign: foe.callsign,
-            classId: foe.classId,
-            variantId: foe.variantId,
-            x: foe.x,
-            z: foe.z,
-            heading: foe.heading,
-            turnSeen: state.turn,
-            sectionCount: foe.sections.length,
-            isCurrentlyVisible: true
-          };
+          if (shouldRecordLkp) {
+            intel.lkps[foe.id] = {
+              shipId: foe.id,
+              callsign: foe.callsign,
+              classId: foe.classId,
+              variantId: foe.variantId,
+              x: foe.x,
+              z: foe.z,
+              heading: foe.heading,
+              turnSeen: state.turn,
+              sectionCount: foe.sections.length,
+              isCurrentlyVisible: true
+            };
+          } else if (intel.lkps[foe.id]) {
+            intel.lkps[foe.id].isCurrentlyVisible = true;
+          }
         } else if (intel.lkps[foe.id]) {
           intel.lkps[foe.id].isCurrentlyVisible = false;
         }

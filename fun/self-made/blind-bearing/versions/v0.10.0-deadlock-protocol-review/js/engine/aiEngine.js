@@ -1412,12 +1412,15 @@
       var mv = BB.BattleState.moveShip(state, ship.id, waterDest.x, waterDest.z);
       if (mv.ok && recordForBlue && mv.path && mv.path.length >= 2) {
         var obsSeg = [];
-        for (var pi = 0; pi < mv.path.length; pi++) {
+        for (var pi = mv.path.length - 1; pi >= 0; pi--) {
           var pt = mv.path[pi];
           if (BB.Sensors.isPointObservedBySide(state, 'BLUE', pt.x, pt.z, { underwater: ship.submerged }).observed) {
             obsSeg.push({ x: pt.x, z: pt.z });
+          } else {
+            break;
           }
         }
+        obsSeg.reverse();
         if (obsSeg.length >= 2) {
           observedEvents.push({
             type: 'MOVE_OBSERVED',
@@ -1434,6 +1437,8 @@
         logs.push({ key: 'log_ai_hit_mine', vars: { callsign: ship.callsign, sunk: mv.mineHit.sunk } });
         observedEvents.push({
           type: 'MINE_HIT_OBSERVED',
+          shipId: ship.id,
+          classId: ship.classId,
           x: mv.mineHit.x,
           z: mv.mineHit.z,
           sunk: mv.mineHit.sunk
