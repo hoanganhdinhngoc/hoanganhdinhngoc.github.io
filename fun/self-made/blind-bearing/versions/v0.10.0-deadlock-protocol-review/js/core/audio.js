@@ -33,6 +33,9 @@
   var activeSinkBubbleLoops = {};
   var activeSinkAudioClips = {};
   var activeDeckPopEntry = null;
+  var battleAudioLocked = false;
+  var activeOneShotBattleSfx = [];
+  var activeStartSoundFadeTimer = null;
   var activeDiveTimer = null;
   var activeDiveLoop = null;
 
@@ -192,28 +195,56 @@
     return picks;
   }
 
-  function playUrlOnce(url, volScale) {
-    if (muted || !url || typeof Audio === 'undefined') return false;
+  function playUrlOnce(url, volScale, isUi) {
+    if (muted || (!isUi && battleAudioLocked) || !url || typeof Audio === 'undefined') return false;
     try {
       var el = new Audio(encodeURI(url));
-      el.volume = BB.clamp(sfxVol * (volScale !== undefined ? volScale : 1.0), 0, 1);
-      el.play().catch(function () {});
+      var vs = volScale !== undefined ? volScale : 1.0;
+      el.volume = BB.clamp(sfxVol * vs, 0, 1);
+      if (!isUi) {
+        var entry = {
+          el: el,
+          volScale: vs,
+          stopped: false,
+          fadeTimer: null,
+          maxTimer: null,
+          onCleanup: null
+        };
+        activeOneShotBattleSfx.push(entry);
+        entry.onCleanup = function () {
+          var idx = activeOneShotBattleSfx.indexOf(entry);
+          if (idx >= 0) activeOneShotBattleSfx.splice(idx, 1);
+        };
+        if (el.addEventListener) {
+          el.addEventListener('ended', function () {
+            entry.stopped = true;
+            if (entry.fadeTimer) { clearInterval(entry.fadeTimer); entry.fadeTimer = null; }
+            if (entry.onCleanup) {
+              var fn = entry.onCleanup;
+              entry.onCleanup = null;
+              fn();
+            }
+          }, { once: true });
+        }
+      }
+      var p = el.play();
+      if (p && p.catch) p.catch(function () {});
       return true;
     } catch (e) {
       return false;
     }
   }
 
-  function playManifestSfx(slotKey, volScale) {
+  function playManifestSfx(slotKey, volScale, isUi) {
     var entry = getSfxBank(slotKey);
     if (!entry) return false;
     var url = Array.isArray(entry) ? pickRandomFromBank(slotKey, entry) : entry;
-    return playUrlOnce(url, volScale);
+    return playUrlOnce(url, volScale, isUi);
   }
 
   function playTrackedClip(url, volScale, opts) {
     opts = opts || {};
-    if (muted || !url || typeof Audio === 'undefined') return null;
+    if (muted || battleAudioLocked || !url || typeof Audio === 'undefined') return null;
     try {
       var el = new Audio(encodeURI(url));
       var vs = volScale !== undefined ? volScale : 1.0;
@@ -290,13 +321,13 @@
   }
 
   function scheduleEcho(delayMs, volScale) {
-    if (muted) return;
+    if (muted || battleAudioLocked) return;
     var echoBank = getSfxBank('fireEcho');
     if (!echoBank || !echoBank.length) return;
     var tid = setTimeout(function () {
       var idx = pendingEchoTimers.indexOf(tid);
       if (idx >= 0) pendingEchoTimers.splice(idx, 1);
-      if (muted) return;
+      if (muted || battleAudioLocked) return;
       var echoUrl = pickRandomFromBank('fireEcho', echoBank);
       playUrlOnce(echoUrl, volScale !== undefined ? volScale : 0.72);
     }, delayMs !== undefined ? delayMs : 1000);
@@ -305,7 +336,7 @@
 
   function startLoopingClip(url, opts) {
     opts = opts || {};
-    if (muted || !url || typeof Audio === 'undefined') return null;
+    if (muted || battleAudioLocked || !url || typeof Audio === 'undefined') return null;
     try {
       var el = new Audio(encodeURI(url));
       el.loop = true;
@@ -320,7 +351,7 @@
       };
 
       function beginPlayback() {
-        if (entry.stopped || muted) return;
+        if (entry.stopped || muted || battleAudioLocked) return;
         if (entry.started) return;
         entry.started = true;
         if (opts.pickRandomTimeframe && isFinite(el.duration) && el.duration > 4) {
@@ -337,7 +368,7 @@
         var steps = 6;
         if (entry.fadeTimer) clearInterval(entry.fadeTimer);
         entry.fadeTimer = setInterval(function () {
-          if (entry.stopped || muted) {
+          if (entry.stopped || muted || battleAudioLocked) {
             clearInterval(entry.fadeTimer);
             entry.fadeTimer = null;
             return;
@@ -444,6 +475,13 @@
         stopLoopEntry(activeDeckPopEntry, 60);
         activeDeckPopEntry = null;
       }
+      if (activeOneShotBattleSfx.length) {
+        var osMute = activeOneShotBattleSfx.slice();
+        activeOneShotBattleSfx = [];
+        for (var osi = 0; osi < osMute.length; osi++) {
+          stopLoopEntry(osMute[osi], 60);
+        }
+      }
       return;
     }
     if (activeRadarLoop && !activeRadarLoop.stopped && activeRadarLoop.el && !activeRadarLoop.fadeTimer) {
@@ -479,9 +517,16 @@
     if (activeDeckPopEntry && !activeDeckPopEntry.stopped && activeDeckPopEntry.el && !activeDeckPopEntry.fadeTimer) {
       try { activeDeckPopEntry.el.volume = BB.clamp(sfxVol * activeDeckPopEntry.volScale, 0, 1); } catch (e) {}
     }
+    for (var osv = 0; osv < activeOneShotBattleSfx.length; osv++) {
+      var osEntry = activeOneShotBattleSfx[osv];
+      if (osEntry && !osEntry.stopped && osEntry.el && !osEntry.fadeTimer) {
+        try { osEntry.el.volume = BB.clamp(sfxVol * osEntry.volScale, 0, 1); } catch (e) {}
+      }
+    }
   }
 
-  function tone(freq, endFreq, dur, type, vol, delay) {
+  function tone(freq, endFreq, dur, type, vol, delay, isUi) {
+    if (!isUi && battleAudioLocked) return;
     var ac = ensureCtx();
     if (!ac) return;
     var now = ac.currentTime + (delay || 0);
@@ -713,6 +758,9 @@
     setBgmMode: function (mode, opts) {
       opts = opts || {};
       var nextMode = mode || 'none';
+      if (battleAudioLocked && nextMode !== 'victory_UFN' && nextMode !== 'victory_CRN' && nextMode !== 'none') {
+        return;
+      }
       // Keep menu playlist uninterrupted when navigating MAIN_MENU -> FLEET_BUILDER -> DEPLOY
       if (nextMode === 'menu' && currentBgmMode === 'menu' && playlist.length > 0) {
         if (!bgmMuted && (!activeBgmEl || activeBgmEl.error || activeBgmEl.ended || activeBgmEl.paused)) {
@@ -743,9 +791,13 @@
     },
 
     playStartBattleSound: function () {
-      if (muted && bgmMuted) return false;
+      if ((muted && bgmMuted) || battleAudioLocked) return false;
       var url = BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.audio && BB.ASSET_MANIFEST.audio.space && BB.ASSET_MANIFEST.audio.space.startBattle;
       if (!url || typeof Audio === 'undefined') return false;
+      if (activeStartSoundFadeTimer) {
+        clearInterval(activeStartSoundFadeTimer);
+        activeStartSoundFadeTimer = null;
+      }
       if (activeStartSoundEl) {
         try { activeStartSoundEl.pause(); activeStartSoundEl.src = ''; } catch (e) {}
         activeStartSoundEl = null;
@@ -893,6 +945,70 @@
       return !!activeDiveLoop;
     },
 
+    setBattleAudioLocked: function (locked) {
+      battleAudioLocked = !!locked;
+    },
+
+    isBattleAudioLocked: function () {
+      return battleAudioLocked;
+    },
+
+    fadeOutAllBattleAudio: function (fadeMs) {
+      var dur = fadeMs !== undefined ? fadeMs : 550;
+      battleAudioLocked = true;
+      cancelPendingEchoes();
+      BB.Audio.fadeOutBgm(dur);
+      // Clear BGM mode/playlist so pointerdown autoplay-unlock never restarts battle music during silence
+      currentBgmMode = 'none';
+      playlist = [];
+      trackIndex = 0;
+
+      if (activeStartSoundFadeTimer) {
+        clearInterval(activeStartSoundFadeTimer);
+        activeStartSoundFadeTimer = null;
+      }
+      var startEl = activeStartSoundEl;
+      if (startEl) {
+        if (dur <= 0 || (startEl.volume || 0) <= 0.005 || startEl.paused) {
+          activeStartSoundEl = null;
+          try { startEl.pause(); startEl.src = ''; } catch (e) {}
+        } else {
+          var sStartV = startEl.volume || 0;
+          var sSteps = Math.max(2, Math.round(dur / 24));
+          var sStep = 0;
+          activeStartSoundFadeTimer = setInterval(function () {
+            sStep++;
+            var left = Math.max(0, 1 - sStep / sSteps);
+            try { startEl.volume = sStartV * left; } catch (e) {}
+            if (left <= 0) {
+              clearInterval(activeStartSoundFadeTimer);
+              activeStartSoundFadeTimer = null;
+              if (activeStartSoundEl === startEl) activeStartSoundEl = null;
+              try { startEl.pause(); startEl.src = ''; } catch (e) {}
+            }
+          }, 24);
+        }
+      }
+
+      if (activeRadarLoop) { stopLoopEntry(activeRadarLoop, dur); activeRadarLoop = null; }
+      if (activeDiveTimer) { clearTimeout(activeDiveTimer); activeDiveTimer = null; }
+      if (activeDiveLoop) { stopLoopEntry(activeDiveLoop, dur); activeDiveLoop = null; }
+      var mKeys = Object.keys(activeMoveLoops);
+      for (var i = 0; i < mKeys.length; i++) {
+        stopLoopEntry(activeMoveLoops[mKeys[i]], dur);
+        delete activeMoveLoops[mKeys[i]];
+      }
+      BB.Audio.stopAllSinkAudio(dur);
+      if (activeDeckPopEntry) { stopLoopEntry(activeDeckPopEntry, dur); activeDeckPopEntry = null; }
+      if (activeOneShotBattleSfx.length) {
+        var osList = activeOneShotBattleSfx.slice();
+        activeOneShotBattleSfx = [];
+        for (var j = 0; j < osList.length; j++) {
+          stopLoopEntry(osList[j], dur);
+        }
+      }
+    },
+
     stopAllLoops: function () {
       BB.Audio.stopRadarAimLoop();
       BB.Audio.stopAllMoveLoops();
@@ -901,23 +1017,30 @@
       if (activeDeckPopEntry) { stopLoopEntry(activeDeckPopEntry, 80); activeDeckPopEntry = null; }
       if (activeDiveTimer) { clearTimeout(activeDiveTimer); activeDiveTimer = null; }
       if (activeDiveLoop) { stopLoopEntry(activeDiveLoop, 80); activeDiveLoop = null; }
+      if (activeOneShotBattleSfx.length) {
+        var osList = activeOneShotBattleSfx.slice();
+        activeOneShotBattleSfx = [];
+        for (var j = 0; j < osList.length; j++) {
+          stopLoopEntry(osList[j], 80);
+        }
+      }
     },
 
     playClick: function () {
-      if (playManifestSfx('click', 0.55)) return;
-      tone(680, 520, 0.04, 'square', 0.03);
+      if (playManifestSfx('click', 0.55, true)) return;
+      tone(680, 520, 0.04, 'square', 0.03, 0, true);
     },
 
     playSelect: function () {
-      if (playManifestSfx('select', 0.58)) return;
-      tone(520, 780, 0.06, 'triangle', 0.05);
-      tone(980, 1180, 0.05, 'sine', 0.04, 0.04);
+      if (playManifestSfx('select', 0.58, true)) return;
+      tone(520, 780, 0.06, 'triangle', 0.05, 0, true);
+      tone(980, 1180, 0.05, 'sine', 0.04, 0.04, true);
     },
 
     playDecisiveClick: function () {
-      if (playManifestSfx('decisiveClick', 0.78)) return;
-      tone(480, 740, 0.08, 'triangle', 0.065);
-      tone(740, 1080, 0.10, 'sine', 0.055, 0.05);
+      if (playManifestSfx('decisiveClick', 0.78, true)) return;
+      tone(480, 740, 0.08, 'triangle', 0.065, 0, true);
+      tone(740, 1080, 0.10, 'sine', 0.055, 0.05, true);
     },
 
     // Short confirm chime when sweep finishes (do NOT play the long radar loop file here)

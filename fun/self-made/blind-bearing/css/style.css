@@ -2508,6 +2508,464 @@ body.crt-active.crt-soft .modal-shell .fb-c-stats {
 }
 
 /* =====================================================================
+   Monumental Faction-Themed Victory Cinematic Stage
+   ===================================================================== */
+#review-backdrop {
+  z-index: 130;
+}
+
+.victory-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: auto;
+  --vc-primary: #38b6ff;
+  --vc-bright: #b8e8ff;
+  --vc-mid: #1e88e5;
+  --vc-deep: #072754;
+  --vc-glow: rgba(48, 178, 255, 0.90);
+  --vc-glow-soft: rgba(30, 144, 255, 0.36);
+  --vc-bg-rad: radial-gradient(ellipse at center, rgba(8, 34, 72, 0.80) 0%, rgba(3, 10, 24, 0.92) 62%, rgba(4, 20, 48, 0.97) 100%);
+  --vc-title-grad: linear-gradient(180deg, #ffffff 0%, #d2f0ff 42%, #47b8ff 88%, #1d86e8 100%);
+  --vc-btn-grad: linear-gradient(180deg, rgba(46, 168, 255, 0.95) 0%, rgba(16, 102, 208, 0.96) 100%);
+  --vc-grid-line: rgba(56, 182, 255, 0.08);
+  --vc-sheen: rgba(184, 232, 255, 0.82);
+}
+
+.victory-stage.vc-theme-ufn {
+  --vc-primary: #38b6ff;
+  --vc-bright: #b8e8ff;
+  --vc-mid: #1e88e5;
+  --vc-deep: #072754;
+  --vc-glow: rgba(48, 178, 255, 0.90);
+  --vc-glow-soft: rgba(30, 144, 255, 0.36);
+  --vc-bg-rad: radial-gradient(ellipse at center, rgba(8, 34, 72, 0.80) 0%, rgba(3, 10, 24, 0.92) 62%, rgba(4, 20, 48, 0.97) 100%);
+  --vc-title-grad: linear-gradient(180deg, #ffffff 0%, #d2f0ff 42%, #47b8ff 88%, #1d86e8 100%);
+  --vc-btn-grad: linear-gradient(180deg, rgba(46, 168, 255, 0.95) 0%, rgba(16, 102, 208, 0.96) 100%);
+  --vc-grid-line: rgba(56, 182, 255, 0.08);
+  --vc-sheen: rgba(200, 240, 255, 0.90);
+}
+
+.victory-stage.vc-theme-crn {
+  --vc-primary: #ff4450;
+  --vc-bright: #ffc2c6;
+  --vc-mid: #d82232;
+  --vc-deep: #4e070e;
+  --vc-glow: rgba(255, 58, 70, 0.92);
+  --vc-glow-soft: rgba(235, 36, 52, 0.38);
+  --vc-bg-rad: radial-gradient(ellipse at center, rgba(64, 10, 16, 0.82) 0%, rgba(16, 4, 6, 0.93) 62%, rgba(48, 6, 10, 0.97) 100%);
+  --vc-title-grad: linear-gradient(180deg, #fff7f7 0%, #ffc8cc 42%, #ff4c58 88%, #cf1b2a 100%);
+  --vc-btn-grad: linear-gradient(180deg, rgba(242, 60, 72, 0.95) 0%, rgba(164, 18, 30, 0.96) 100%);
+  --vc-grid-line: rgba(255, 68, 80, 0.08);
+  --vc-sheen: rgba(255, 212, 216, 0.90);
+}
+
+.victory-stage.vc-theme-draw {
+  --vc-primary: #e0bf72;
+  --vc-bright: #f7e8be;
+  --vc-mid: #a8873c;
+  --vc-deep: #2c2414;
+  --vc-glow: rgba(224, 191, 114, 0.82);
+  --vc-glow-soft: rgba(210, 175, 92, 0.30);
+  --vc-bg-rad: radial-gradient(ellipse at center, rgba(44, 38, 22, 0.82) 0%, rgba(14, 12, 8, 0.93) 62%, rgba(28, 24, 14, 0.97) 100%);
+  --vc-title-grad: linear-gradient(180deg, #fffdf4 0%, #f7e8be 44%, #e0bf72 88%, #a8873c 100%);
+  --vc-btn-grad: linear-gradient(180deg, rgba(218, 182, 98, 0.94) 0%, rgba(146, 112, 42, 0.96) 100%);
+  --vc-grid-line: rgba(224, 191, 114, 0.07);
+  --vc-sheen: rgba(255, 244, 210, 0.86);
+}
+
+.victory-stage.active {
+  animation: vcStageReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.vc-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--vc-bg-rad);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.vc-scan-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at center, var(--vc-glow-soft) 0%, transparent 56%),
+    repeating-linear-gradient(0deg, transparent 0, transparent 47px, var(--vc-grid-line) 48px),
+    repeating-linear-gradient(90deg, transparent 0, transparent 47px, var(--vc-grid-line) 48px);
+  opacity: 0.72;
+  animation: vcAuraPulse 5.2s ease-in-out infinite;
+}
+
+.vc-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at center, var(--vc-bright) 0%, var(--vc-primary) 26%, transparent 72%);
+}
+.victory-stage.active .vc-flash {
+  animation: vcFlashBloom 1.15s ease-out forwards;
+}
+
+.vc-flare-sweep {
+  position: absolute;
+  top: 50%;
+  left: -40%;
+  width: 60%;
+  height: 3px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--vc-primary) 35%, #ffffff 50%, var(--vc-primary) 65%, transparent 100%);
+  box-shadow: 0 0 28px 6px var(--vc-glow), 0 0 70px 16px var(--vc-glow-soft);
+}
+.victory-stage.active .vc-flare-sweep {
+  animation: vcFlareStreak 1.35s 0.08s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.vc-letterbox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(32px, 5.2vh, 58px);
+  background: #02050a;
+  pointer-events: none;
+  z-index: 2;
+}
+.vc-letterbox-top {
+  top: 0;
+  border-bottom: 1px solid var(--vc-primary);
+  box-shadow: 0 2px 22px var(--vc-glow-soft);
+  transform: translateY(-100%);
+}
+.vc-letterbox-bot {
+  bottom: 0;
+  border-top: 1px solid var(--vc-primary);
+  box-shadow: 0 -2px 22px var(--vc-glow-soft);
+  transform: translateY(100%);
+}
+.victory-stage.active .vc-letterbox-top {
+  animation: vcLetterboxTopIn 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.victory-stage.active .vc-letterbox-bot {
+  animation: vcLetterboxBotIn 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.vc-stage-core {
+  position: relative;
+  z-index: 4;
+  width: min(940px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: clamp(20px, 3.6vh, 38px) clamp(20px, 4vw, 56px);
+}
+
+.vc-stage-core::before,
+.vc-stage-core::after {
+  content: '';
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-color: var(--vc-primary);
+  border-style: solid;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.vc-stage-core::before {
+  top: 0;
+  left: 0;
+  border-width: 2px 0 0 2px;
+  box-shadow: -3px -3px 16px var(--vc-glow-soft);
+}
+.vc-stage-core::after {
+  bottom: 0;
+  right: 0;
+  border-width: 0 2px 2px 0;
+  box-shadow: 3px 3px 16px var(--vc-glow-soft);
+}
+
+.vc-crest-wrap {
+  position: relative;
+  width: clamp(106px, 14vh, 134px);
+  height: clamp(106px, 14vh, 134px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: clamp(10px, 2vh, 18px);
+}
+
+.vc-orbit-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--vc-primary);
+  filter: drop-shadow(0 0 12px var(--vc-glow));
+  animation: vcOrbitSpin 38s linear infinite;
+  pointer-events: none;
+}
+
+.vc-shock-ring {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  border: 2px solid var(--vc-bright);
+  box-shadow: 0 0 24px var(--vc-glow), inset 0 0 16px var(--vc-glow-soft);
+  opacity: 0;
+  pointer-events: none;
+}
+.victory-stage.active .vc-shock-ring.r1 {
+  animation: vcShockWave 1.6s 0.10s ease-out forwards;
+}
+.victory-stage.active .vc-shock-ring.r2 {
+  animation: vcShockWave 1.8s 0.34s ease-out forwards;
+}
+
+.vc-crest-img {
+  position: relative;
+  z-index: 2;
+  width: clamp(78px, 10.5vh, 102px);
+  height: clamp(78px, 10.5vh, 102px);
+  object-fit: contain;
+  filter: drop-shadow(0 0 22px var(--vc-glow)) drop-shadow(0 0 6px rgba(255, 255, 255, 0.38));
+}
+.victory-stage.active .vc-crest-img {
+  animation: vcCrestDrop 0.9s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vc-rule {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  max-width: 760px;
+  height: 10px;
+  overflow: visible;
+}
+.vc-rule-line {
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--vc-primary) 55%, var(--vc-bright) 100%);
+  box-shadow: 0 0 16px var(--vc-glow);
+}
+.vc-rule-line.right {
+  background: linear-gradient(90deg, var(--vc-bright) 0%, var(--vc-primary) 45%, transparent);
+}
+.vc-rule-node {
+  width: 8px;
+  height: 8px;
+  margin: 0 10px;
+  transform: rotate(45deg);
+  background: var(--vc-bright);
+  box-shadow: 0 0 14px 2px var(--vc-glow);
+  flex-shrink: 0;
+}
+.vc-rule-top {
+  margin-bottom: clamp(8px, 1.5vh, 14px);
+}
+.vc-rule-bot {
+  margin-top: clamp(8px, 1.6vh, 14px);
+  margin-bottom: clamp(12px, 2vh, 20px);
+}
+.victory-stage.active .vc-rule-top {
+  animation: vcRuleExpand 1.0s 0.14s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.victory-stage.active .vc-rule-bot {
+  animation: vcRuleExpand 1.0s 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.vc-eyebrow {
+  font-size: clamp(11px, 1.25vw, 13px);
+  font-weight: 700;
+  letter-spacing: 0.44em;
+  color: var(--vc-bright);
+  text-transform: uppercase;
+  text-shadow: 0 0 14px var(--vc-glow-soft);
+  margin-bottom: clamp(4px, 1vh, 8px);
+}
+.victory-stage.active .vc-eyebrow {
+  animation: vcFadeUp 0.7s 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vc-main-title {
+  position: relative;
+  margin: 0;
+  padding: 4px 12px;
+  font-size: clamp(34px, 5.2vw, 66px);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #eef9ff;
+  text-shadow:
+    0 3px 0 var(--vc-deep),
+    0 0 14px var(--vc-bright),
+    0 0 34px var(--vc-glow),
+    0 0 72px var(--vc-glow-soft);
+}
+.victory-stage.vc-theme-crn .vc-main-title {
+  color: #fff2f3;
+}
+.victory-stage.vc-theme-draw .vc-main-title {
+  color: #fffdf4;
+}
+.vc-main-title.is-draw {
+  font-size: clamp(28px, 4.2vw, 50px);
+  letter-spacing: 0.14em;
+}
+.vc-main-title::before {
+  content: '';
+  position: absolute;
+  inset: -26% -12%;
+  z-index: -1;
+  background: radial-gradient(ellipse at center, var(--vc-glow-soft) 0%, transparent 68%);
+  pointer-events: none;
+  animation: vcAuraPulse 4.2s ease-in-out infinite;
+}
+.vc-main-title::after {
+  content: none;
+}
+.victory-stage.active .vc-main-title {
+  animation: vcHeroSlam 0.9s 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vc-faction-name {
+  margin-top: clamp(6px, 1.2vh, 10px);
+  font-size: clamp(13px, 1.6vw, 19px);
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: var(--vc-bright);
+  text-transform: uppercase;
+  text-shadow: 0 0 18px var(--vc-glow-soft);
+}
+.victory-stage.active .vc-faction-name {
+  animation: vcFadeUp 0.72s 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vc-reason-badge {
+  display: inline-block;
+  padding: 9px 22px;
+  font-size: clamp(11px, 1.15vw, 13px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #f3f9ff;
+  text-transform: uppercase;
+  border: 1px solid var(--vc-primary);
+  border-left: 4px solid var(--vc-primary);
+  border-right: 4px solid var(--vc-primary);
+  background: rgba(4, 10, 18, 0.72);
+  box-shadow: 0 0 24px var(--vc-glow-soft), inset 0 0 14px var(--vc-glow-soft);
+  margin-bottom: clamp(18px, 3vh, 28px);
+}
+.victory-stage.active .vc-reason-badge {
+  animation: vcFadeUp 0.7s 0.58s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vc-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.victory-stage.active .vc-actions {
+  animation: vcFadeUp 0.65s 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vc-btn {
+  cursor: pointer;
+  padding: 12px 28px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--vc-bright);
+  background: rgba(6, 14, 24, 0.82);
+  border: 1px solid var(--vc-primary);
+  box-shadow: 0 0 16px var(--vc-glow-soft), inset 0 0 10px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+.vc-btn:hover {
+  transform: translateY(-2px);
+  color: #ffffff;
+  background: rgba(16, 30, 48, 0.94);
+  box-shadow: 0 0 28px var(--vc-glow), inset 0 0 12px var(--vc-glow-soft);
+}
+.vc-btn-primary {
+  color: #ffffff;
+  background: var(--vc-btn-grad);
+  border-color: var(--vc-bright);
+  box-shadow: 0 0 26px var(--vc-glow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.vc-btn-primary:hover {
+  box-shadow: 0 0 36px var(--vc-glow), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+@keyframes vcStageReveal {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes vcAuraPulse {
+  0%, 100% { opacity: 0.62; }
+  50%      { opacity: 0.88; }
+}
+@keyframes vcFlashBloom {
+  0%   { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+@keyframes vcFlareStreak {
+  0%   { left: -60%; opacity: 0; }
+  20%  { opacity: 0.95; }
+  75%  { opacity: 0.65; }
+  100% { left: 120%; opacity: 0; }
+}
+@keyframes vcLetterboxTopIn {
+  0%   { transform: translateY(-100%); }
+  100% { transform: translateY(0); }
+}
+@keyframes vcLetterboxBotIn {
+  0%   { transform: translateY(100%); }
+  100% { transform: translateY(0); }
+}
+@keyframes vcOrbitSpin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes vcShockWave {
+  0%   { transform: scale(0.72); opacity: 0.95; }
+  100% { transform: scale(2.35); opacity: 0; }
+}
+@keyframes vcCrestDrop {
+  0%   { transform: scale(1.42); opacity: 0; }
+  100% { transform: scale(1.0); opacity: 1; }
+}
+@keyframes vcRuleExpand {
+  0%   { width: 0; opacity: 0; }
+  100% { width: 100%; opacity: 1; }
+}
+@keyframes vcHeroSlam {
+  0%   { transform: scale(1.22) translateY(-8px); opacity: 0; }
+  100% { transform: scale(1.0) translateY(0); opacity: 1; }
+}
+@keyframes vcFadeUp {
+  0%   { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* =====================================================================
    v0.10.0 — Fleet Doctrine Rules Bar (Task Force Assembly)
    ===================================================================== */
 .fb-doctrine-bar {

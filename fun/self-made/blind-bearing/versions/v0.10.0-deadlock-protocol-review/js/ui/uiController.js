@@ -48,6 +48,8 @@
     this.isPlayingEnemyTurn = false;
     this.isStartingBattle = false;
     this.victoryMusicPlayed = false;
+    this.victorySequenceStage = 'IDLE';
+    this.victoryTimers = [];
     this.battleFadeTimers = [];
     this.enemyPlaybackQueue = [];
     this.nextPlaybackMs = 0;
@@ -110,6 +112,8 @@
       dlcTitle: document.getElementById('dlc-title'),
       dlcZone: document.getElementById('dlc-zone'),
       dlcSub: document.getElementById('dlc-sub'),
+      victoryStage: document.getElementById('victory-stage'),
+      victoryStageCore: document.getElementById('victory-stage-core'),
       battleFadeCurtain: document.getElementById('battle-fade-curtain')
     };
   };
@@ -223,9 +227,29 @@
     }
   };
 
+  BB.UIController.prototype.clearVictoryTimers = function () {
+    if (this.victoryTimers && this.victoryTimers.length) {
+      for (var i = 0; i < this.victoryTimers.length; i++) {
+        clearTimeout(this.victoryTimers[i]);
+      }
+      this.victoryTimers = [];
+    }
+  };
+
+  BB.UIController.prototype.resetVictoryPresentation = function () {
+    this.clearVictoryTimers();
+    this.victorySequenceStage = 'IDLE';
+    this.victoryMusicPlayed = false;
+    if (this.dom.victoryStage) {
+      this.dom.victoryStage.classList.add('hidden');
+      this.dom.victoryStage.classList.remove('active', 'vc-theme-ufn', 'vc-theme-crn', 'vc-theme-draw');
+    }
+    if (BB.Audio && BB.Audio.setBattleAudioLocked) BB.Audio.setBattleAudioLocked(false);
+  };
+
   BB.UIController.prototype.triggerDeadlockPresentation = function () {
     var self = this;
-    if (!this.state || !this.state.deadlock || !this.state.deadlock.active) return;
+    if (!this.state || this.state.phase !== 'BATTLE' || !this.state.deadlock || !this.state.deadlock.active) return;
     this.deadlockBannerPlayed = true;
     this.clearDeadlockTimers();
     var dlz = this.state.deadlock.zone || { titleKey: 'dl_zone_sea', descKey: 'dl_goal_sea', islandName: 'CENTRAL ATOLL' };
@@ -268,6 +292,7 @@
     if (this.isStartingBattle) return;
     this.clearBattleFadeTimers();
     this.clearDeadlockTimers();
+    this.resetVictoryPresentation();
     this.deadlockBannerPlayed = false;
     this.closeMatchReview();
     if (this.dom.deadlockCinematic) {
@@ -277,7 +302,6 @@
     if (this.dom.deadlockHudPill) this.dom.deadlockHudPill.classList.add('hidden');
     if (BB.Audio && BB.Audio.stopAllLoops) BB.Audio.stopAllLoops();
     this.isStartingBattle = true;
-    this.victoryMusicPlayed = false;
 
     if (BB.Audio && BB.Audio.fadeOutBgm) BB.Audio.fadeOutBgm(750);
     if (BB.Audio && BB.Audio.playStartBattleSound) BB.Audio.playStartBattleSound();
@@ -377,6 +401,7 @@
   BB.UIController.prototype.initMatch = function (seedStr, mode, startPhase, mapPresetId, opts) {
     this.clearBattleFadeTimers();
     this.clearDeadlockTimers();
+    this.resetVictoryPresentation();
     this.deadlockBannerPlayed = false;
     this.closeMatchReview();
     if (this.dom.deadlockCinematic) {
@@ -385,7 +410,6 @@
     }
     if (this.dom.deadlockHudPill) this.dom.deadlockHudPill.classList.add('hidden');
     this.isStartingBattle = false;
-    this.victoryMusicPlayed = false;
     if (this.dom.battleFadeCurtain) {
       this.dom.battleFadeCurtain.classList.add('hidden');
       this.dom.battleFadeCurtain.classList.remove('fade-in-black', 'fade-out-black');
@@ -1574,13 +1598,13 @@
   BB.UIController.prototype.getWinnerFactionInfo = function () {
     var w = this.state && this.state.winner;
     if (!w || w === 'DRAW') {
-      return { code: 'DRAW', fullName: 'DRAW', logoUrl: '', isDraw: true };
+      return { code: 'DRAW', name: '', fullName: 'DRAW', logoUrl: '', isDraw: true };
     }
     var facId = (this.state.factions && this.state.factions[w]) || (w === 'RED' ? 'CRN' : 'UFN');
     var fac = BB.FACTIONS && BB.FACTIONS[facId];
     var fullName = (fac && BB.i18n.t(fac.nameKey)) || (facId === 'CRN' ? 'Cangzhou Republic Navy' : 'Union Federation Navy');
     var logoUrl = (BB.ASSET_MANIFEST && BB.ASSET_MANIFEST.images && BB.ASSET_MANIFEST.images.factions && BB.ASSET_MANIFEST.images.factions[facId]) || '';
-    return { code: facId, fullName: fullName + ' (' + facId + ')', logoUrl: logoUrl, isDraw: false };
+    return { code: facId, name: fullName, fullName: fullName + ' (' + facId + ')', logoUrl: logoUrl, isDraw: false };
   };
 
   BB.UIController.prototype.renderFleetStatusPanel = function () {
@@ -1889,7 +1913,7 @@
         fBtns[fk].addEventListener('click', function () {
           self.selectedFaction = this.dataset.fid;
           BB.BattleState.setPlayerFaction(self.state, self.selectedFaction);
-          BB.Audio.playSelect();
+          BB.Audio.playClick();
           self.renderFleetBuilder();
         });
       }
@@ -2486,7 +2510,7 @@
     var fBtns = this.dom.onlineContent.querySelectorAll('[data-ofac]');
     for (var fi = 0; fi < fBtns.length; fi++) {
       fBtns[fi].addEventListener('click', function () {
-        BB.Audio.playSelect();
+        BB.Audio.playClick();
         self.onlineCreateFaction = this.dataset.ofac;
         self.renderOnlineModal();
       });
@@ -2586,77 +2610,164 @@
     }
   };
 
-  BB.UIController.prototype.renderHandoffOrVictory = function () {
-    var self = this;
-    if (this.state && this.state.phase === 'GAME_OVER' && this.renderer && this.renderer.hasActiveSinkingShips && this.renderer.hasActiveSinkingShips()) {
-      this.dom.handoffBackdrop.classList.add('hidden');
-      return;
+  BB.UIController.prototype.isVictoryReadyToSilence = function () {
+    if (!this.state || this.state.phase !== 'GAME_OVER') return false;
+    if (this.isPlayingEnemyTurn) return false;
+    if (this.pendingImpacts && this.pendingImpacts.length > 0) return false;
+    if (this.renderer && this.renderer.hasActiveCombatSequence) {
+      if (this.renderer.hasActiveCombatSequence()) return false;
+    } else if (this.renderer && this.renderer.hasActiveSinkingShips && this.renderer.hasActiveSinkingShips()) {
+      return false;
     }
-    var show = this.state && (!!this.state.handoffPending || this.state.phase === 'GAME_OVER');
-    this.dom.handoffBackdrop.classList.toggle('hidden', !show);
-    if (!show) return;
+    return true;
+  };
 
-    if (this.state.phase === 'GAME_OVER') {
-      var winInfo = this.getWinnerFactionInfo();
-      if (!this.victoryMusicPlayed) {
-        this.victoryMusicPlayed = true;
-        if (BB.Audio && BB.Audio.stopAllLoops) BB.Audio.stopAllLoops();
-        if (BB.Audio && BB.Audio.setBgmMode) {
-          if (winInfo.code === 'UFN' || winInfo.code === 'CRN') {
-            BB.Audio.setBgmMode('victory_' + winInfo.code);
-          } else {
-            BB.Audio.setBgmMode('none');
-          }
-        }
+  BB.UIController.prototype.presentVictoryStage = function () {
+    var self = this;
+    if (!this.state || this.state.phase !== 'GAME_OVER') return;
+    this.victorySequenceStage = 'SHOWN';
+    this.victoryMusicPlayed = true;
+    var winInfo = this.getWinnerFactionInfo();
+
+    // Start ONLY the faction victory anthem while all battle audio stays locked out
+    if (BB.Audio && BB.Audio.setBgmMode) {
+      if (winInfo.code === 'UFN' || winInfo.code === 'CRN') {
+        BB.Audio.setBgmMode('victory_' + winInfo.code, { fadeInMs: 350 });
+      } else {
+        BB.Audio.setBgmMode('none');
       }
-      var winLogoHtml = winInfo.logoUrl
-        ? '<img src="' + winInfo.logoUrl + '" alt="' + winInfo.code + '" fetchpriority="high" decoding="async" style="width:68px;height:68px;object-fit:contain;margin:0 auto 10px;display:block;">'
-        : '';
-      var bannerText = (winInfo.code === 'UFN' || winInfo.code === 'CRN')
-        ? BB.i18n.t('win_victory_banner', { winner: winInfo.fullName })
-        : BB.i18n.t('win_draw');
-      var winReason = this.state.victoryReason || 'ANNIHILATION';
-      var winReasonKey = winReason === 'DEADLOCK_CONTROL' ? 'win_reason_deadlock'
-        : (winReason === 'COMBAT_INEFFECTIVE' ? 'win_reason_ineffective'
-        : (winReason === 'STRATEGIC_DOMINANCE' ? 'win_reason_dominance' : 'win_reason_annihilation'));
-      this.dom.handoffContent.innerHTML =
-        winLogoHtml +
-        '<h3 class="win-banner-title">' + bannerText + '</h3>' +
-        '<div class="win-reason-sub">' + BB.i18n.t(winReasonKey) + '</div>' +
-        '<div class="ho-actions-row">' +
-          '<button id="btn-ho-review">' + BB.i18n.t('win_review_match') + '</button>' +
-          '<button id="btn-ho-new" class="btn-primary">' + BB.i18n.t('win_new_match') + '</button>' +
-        '</div>';
-      var btnRev = document.getElementById('btn-ho-review');
-      if (btnRev) btnRev.addEventListener('click', function () { self.openMatchReview(); });
-      document.getElementById('btn-ho-new').addEventListener('click', function () {
+    }
+
+    var stage = this.dom.victoryStage;
+    var core = this.dom.victoryStageCore;
+    if (!stage || !core) return;
+
+    var themeCls = winInfo.code === 'UFN' ? 'vc-theme-ufn'
+      : (winInfo.code === 'CRN' ? 'vc-theme-crn' : 'vc-theme-draw');
+
+    var bannerText = (winInfo.code === 'UFN' || winInfo.code === 'CRN')
+      ? BB.i18n.t('win_victory_banner', { winner: winInfo.code })
+      : BB.i18n.t('win_draw');
+
+    var winReason = this.state.victoryReason || 'ANNIHILATION';
+    var winReasonKey = winReason === 'DEADLOCK_CONTROL' ? 'win_reason_deadlock'
+      : (winReason === 'COMBAT_INEFFECTIVE' ? 'win_reason_ineffective'
+      : (winReason === 'STRATEGIC_DOMINANCE' ? 'win_reason_dominance' : 'win_reason_annihilation'));
+
+    var safeBanner = bannerText.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    var orbitSvg =
+      '<svg class="vc-orbit-ring" viewBox="0 0 140 140" fill="none" aria-hidden="true">' +
+        '<circle cx="70" cy="70" r="65" stroke="currentColor" stroke-width="1.2" stroke-dasharray="10 7" opacity="0.72"/>' +
+        '<circle cx="70" cy="70" r="56" stroke="currentColor" stroke-width="0.9" stroke-dasharray="2 8" opacity="0.55"/>' +
+        '<path d="M70 2 L73 10 L67 10 Z M70 138 L73 130 L67 130 Z M2 70 L10 67 L10 73 Z M138 70 L130 67 L130 73 Z" fill="currentColor" opacity="0.92"/>' +
+      '</svg>';
+
+    var emblemInner = winInfo.logoUrl
+      ? '<img class="vc-crest-img" src="' + winInfo.logoUrl + '" alt="' + winInfo.code + '" fetchpriority="high" decoding="async">'
+      : '<svg class="vc-crest-img" viewBox="0 0 100 100" fill="none" aria-hidden="true">' +
+          '<circle cx="50" cy="50" r="36" stroke="#f7e8be" stroke-width="2.5" opacity="0.88"/>' +
+          '<polygon points="50,14 58,44 86,50 58,56 50,86 42,56 14,50 42,44" fill="#e0bf72" opacity="0.9"/>' +
+          '<circle cx="50" cy="50" r="6" fill="#fffdf4"/>' +
+        '</svg>';
+
+    var factionSubHtml = winInfo.isDraw
+      ? ''
+      : '<div class="vc-faction-name">' + winInfo.name + '</div>';
+
+    var ruleHtmlTop = '<div class="vc-rule vc-rule-top"><span class="vc-rule-line"></span><span class="vc-rule-node"></span><span class="vc-rule-line right"></span></div>';
+    var ruleHtmlBot = '<div class="vc-rule vc-rule-bot"><span class="vc-rule-line"></span><span class="vc-rule-node"></span><span class="vc-rule-line right"></span></div>';
+
+    core.innerHTML =
+      '<div class="vc-crest-wrap">' +
+        orbitSvg +
+        '<span class="vc-shock-ring r1"></span>' +
+        '<span class="vc-shock-ring r2"></span>' +
+        emblemInner +
+      '</div>' +
+      ruleHtmlTop +
+      '<div class="vc-eyebrow">' + BB.i18n.t('win_title') + '</div>' +
+      '<h2 class="vc-main-title' + (winInfo.isDraw ? ' is-draw' : '') + '" data-text="' + safeBanner + '">' + bannerText + '</h2>' +
+      factionSubHtml +
+      ruleHtmlBot +
+      '<div class="vc-reason-badge">' + BB.i18n.t(winReasonKey) + '</div>' +
+      '<div class="vc-actions">' +
+        '<button id="btn-ho-review" class="vc-btn" type="button">' + BB.i18n.t('win_review_match') + '</button>' +
+        '<button id="btn-ho-new" class="vc-btn vc-btn-primary" type="button">' + BB.i18n.t('win_new_match') + '</button>' +
+      '</div>';
+
+    stage.classList.remove('hidden', 'active', 'vc-theme-ufn', 'vc-theme-crn', 'vc-theme-draw');
+    stage.classList.add(themeCls);
+    void stage.offsetWidth;
+    stage.classList.add('active');
+
+    var btnRev = document.getElementById('btn-ho-review');
+    if (btnRev) btnRev.addEventListener('click', function () { self.openMatchReview(); });
+    var btnNew = document.getElementById('btn-ho-new');
+    if (btnNew) {
+      btnNew.addEventListener('click', function () {
         BB.Audio.playDecisiveClick();
         self.initMatch(BB.randomSeedCode(), self.state.mode, 'MAIN_MENU');
       });
-    } else {
-      var side = this.state.handoffPending;
-      this.dom.handoffContent.innerHTML =
-        '<h3>' + BB.i18n.t('handoff_title') + '</h3>' +
-        '<p>' + BB.i18n.t('handoff_desc', { side: side }) + '</p>' +
-        '<button id="btn-ho-ready" class="btn-primary">' + BB.i18n.t('handoff_btn', { side: side }) + '</button>';
-      document.getElementById('btn-ho-ready').addEventListener('click', function () {
-        BB.Audio.playDecisiveClick();
-        self.state.handoffPending = null;
-        if (self.state.phase === 'DEPLOY') self.commandMode = 'DEPLOY';
-        var first = BB.BattleState.getSideShips(self.state, side).filter(function (s) { return !s.sunk; })[0];
-        if (first) {
-          self.selectedShipId = first.id;
-          if (self.state.phase === 'DEPLOY') {
-            self.renderer.flyTo(150, side === 'RED' ? 40 : 260, 115.0, 0.86, true, 0.0);
-          } else {
-            self.renderer.flyTo(first.x, first.z - 22, 68.0, 0.78, true, 0.0);
-          }
-        }
-        self.syncSanitizedView();
-        self.recomputeSelectedCone();
-        self.refreshAllUI();
-      });
     }
+  };
+
+  BB.UIController.prototype.renderHandoffOrVictory = function () {
+    var self = this;
+    if (this.state && this.state.phase === 'GAME_OVER') {
+      this.dom.handoffBackdrop.classList.add('hidden');
+      if (this.victorySequenceStage === 'SHOWN') return;
+      if (!this.isVictoryReadyToSilence()) {
+        if (this.dom.victoryStage) this.dom.victoryStage.classList.add('hidden');
+        return;
+      }
+      if (this.victorySequenceStage === 'IDLE') {
+        this.victorySequenceStage = 'SILENCING';
+        this.clearDeadlockTimers();
+        if (this.dom.deadlockCinematic) {
+          this.dom.deadlockCinematic.classList.remove('active');
+          this.dom.deadlockCinematic.classList.add('hidden');
+        }
+        if (BB.Audio && BB.Audio.fadeOutAllBattleAudio) BB.Audio.fadeOutAllBattleAudio(550);
+        else if (BB.Audio && BB.Audio.stopAllLoops) BB.Audio.stopAllLoops();
+        var tReveal = setTimeout(function () {
+          if (!self.state || self.state.phase !== 'GAME_OVER' || self.victorySequenceStage !== 'SILENCING') return;
+          self.presentVictoryStage();
+        }, 900);
+        this.victoryTimers.push(tReveal);
+      }
+      return;
+    }
+
+    if (this.dom.victoryStage) {
+      this.dom.victoryStage.classList.add('hidden');
+      this.dom.victoryStage.classList.remove('active', 'vc-theme-ufn', 'vc-theme-crn', 'vc-theme-draw');
+    }
+    var show = this.state && !!this.state.handoffPending;
+    this.dom.handoffBackdrop.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    var side = this.state.handoffPending;
+    this.dom.handoffContent.innerHTML =
+      '<h3>' + BB.i18n.t('handoff_title') + '</h3>' +
+      '<p>' + BB.i18n.t('handoff_desc', { side: side }) + '</p>' +
+      '<button id="btn-ho-ready" class="btn-primary">' + BB.i18n.t('handoff_btn', { side: side }) + '</button>';
+    document.getElementById('btn-ho-ready').addEventListener('click', function () {
+      BB.Audio.playDecisiveClick();
+      self.state.handoffPending = null;
+      if (self.state.phase === 'DEPLOY') self.commandMode = 'DEPLOY';
+      var first = BB.BattleState.getSideShips(self.state, side).filter(function (s) { return !s.sunk; })[0];
+      if (first) {
+        self.selectedShipId = first.id;
+        if (self.state.phase === 'DEPLOY') {
+          self.renderer.flyTo(150, side === 'RED' ? 40 : 260, 115.0, 0.86, true, 0.0);
+        } else {
+          self.renderer.flyTo(first.x, first.z - 22, 68.0, 0.78, true, 0.0);
+        }
+      }
+      self.syncSanitizedView();
+      self.recomputeSelectedCone();
+      self.refreshAllUI();
+    });
   };
 
   BB.UIController.prototype.refreshAllUI = function () {
@@ -2861,7 +2972,7 @@
   BB.UIController.prototype.tickUpdate = function () {
     if (!this.renderer) return;
     var self = this;
-    if (this.state && this.state.phase === 'GAME_OVER' && !this.victoryMusicPlayed && (!this.renderer.hasActiveSinkingShips || !this.renderer.hasActiveSinkingShips())) {
+    if (this.state && this.state.phase === 'GAME_OVER' && this.victorySequenceStage === 'IDLE' && this.isVictoryReadyToSilence()) {
       this.renderHandoffOrVictory();
     }
     var tier = this.renderer.getSemanticZoomTier();

@@ -1664,6 +1664,12 @@
     return Object.keys(this.sinkingShips).length > 0;
   };
 
+  BB.WebGLAsciiRenderer.prototype.hasActiveCombatSequence = function () {
+    return Object.keys(this.sinkingShips).length > 0 ||
+      (this.activeProjectiles && this.activeProjectiles.length > 0) ||
+      (this.activeAirMissions && this.activeAirMissions.length > 0);
+  };
+
   BB.WebGLAsciiRenderer.prototype.snapEnemyMoveAnims = function (viewerSide) {
     var keys = Object.keys(this.shipVisuals || {});
     for (var i = 0; i < keys.length; i++) {
@@ -2076,7 +2082,7 @@
         var closeMaxDist = (BB.ZOOM && BB.ZOOM.CLOSE_MAX) ? BB.ZOOM.CLOSE_MAX : 28.0;
         var camDistPop = this.camera.distance || 999;
         var horizDistPop = BB.dist(this.camera.targetX, this.camera.targetZ, pxP, pzP);
-        if (camDistPop <= closeMaxDist && horizDistPop <= 22.0 && BB.Audio && BB.Audio.playDeckPop) {
+        if (sanitizedState.phase !== 'GAME_OVER' && camDistPop <= closeMaxDist && horizDistPop <= 22.0 && BB.Audio && BB.Audio.playDeckPop) {
           var zoomAtten = BB.clamp(1.0 - (camDistPop - 4.0) / Math.max(1.0, closeMaxDist - 4.0), 0.0, 1.0);
           var posAtten = BB.clamp(1.0 - horizDistPop / 22.0, 0.0, 1.0);
           var popVol = 0.025 + 0.095 * zoomAtten * posAtten;
