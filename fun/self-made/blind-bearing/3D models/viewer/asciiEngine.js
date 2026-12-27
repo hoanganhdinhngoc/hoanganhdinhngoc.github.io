@@ -238,14 +238,25 @@
 
   var FS_DECK_MARK = [
     'precision mediump float;',
+    'uniform sampler2D uLit;',
     'uniform sampler2D uNorm;',
     'uniform vec2 uResolution;',
+    'uniform vec2 uCellSize;',
     'uniform float uDepthTol;',
     'uniform float uRenderMode;',
     'varying vec4 vColor;',
     'varying float vViewDepth;',
     'void main() {',
-    '  float sceneDepth = texture2D(uNorm, clamp(gl_FragCoord.xy / max(uResolution, vec2(1.0)), 0.001, 0.999)).a;',
+    '  vec2 safeRes = max(uResolution, vec2(1.0));',
+    '  vec2 uv = clamp(gl_FragCoord.xy / safeRes, 0.001, 0.999);',
+    '  float pixObjId = texture2D(uLit, uv).a;',
+    '  if (pixObjId < 0.02 || pixObjId > 0.70) discard;',
+    '  vec2 safeCell = max(uCellSize, vec2(1.0));',
+    '  vec2 cellIdx = floor(gl_FragCoord.xy / safeCell);',
+    '  vec2 cellUv = clamp(((cellIdx + 0.5) * safeCell) / safeRes, 0.001, 0.999);',
+    '  float cellObjId = texture2D(uLit, cellUv).a;',
+    '  if (cellObjId >= 0.02 && cellObjId > 0.70) discard;',
+    '  float sceneDepth = texture2D(uNorm, uv).a;',
     '  if (sceneDepth >= 0.996) discard;',
     '  if (vViewDepth > sceneDepth + uDepthTol) discard;',
     '  vec3 col = vColor.rgb;',
@@ -412,7 +423,7 @@
     this.locNorm  = getLocations(gl, this.progNorm, ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan'], ['aPos', 'aNorm', 'aBank', 'aAccent']);
     this.locAscii = getLocations(gl, this.progAscii, ['uLit', 'uNorm', 'uAtlas', 'uResolution', 'uCellSize', 'uRenderMode', 'uSubmerge'], ['aQuad']);
     this.locLine  = getLocations(gl, this.progLine, ['uMVP'], ['aPos', 'aColor']);
-    this.locDeckMark = this.progDeckMark ? getLocations(gl, this.progDeckMark, ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan', 'uNorm', 'uResolution', 'uDepthTol', 'uRenderMode'], ['aPos', 'aColor']) : null;
+    this.locDeckMark = this.progDeckMark ? getLocations(gl, this.progDeckMark, ['uModel', 'uView', 'uProj', 'uDepthNear', 'uDepthSpan', 'uLit', 'uNorm', 'uResolution', 'uCellSize', 'uDepthTol', 'uRenderMode'], ['aPos', 'aColor']) : null;
 
     this.atlasTex = createGlyphAtlasTexture(gl);
     this.quadVBO = gl.createBuffer();
@@ -764,13 +775,18 @@
       gl.bufferData(gl.ARRAY_BUFFER, tris, gl.STATIC_DRAW);
     }
     var modelMat = deckOffsetY ? M3.multiply(shipMatrix, M3.fromTranslation(0, deckOffsetY, 0)) : shipMatrix;
-    var depthTol = Math.min(0.015, Math.max(0.0045, 0.22 / Math.max(1.0, depthSpan)));
+    var depthTol = Math.min(0.009, Math.max(0.003, 0.10 / Math.max(1.0, depthSpan)));
+    var cell = CELL_PRESETS[this.density] || CELL_PRESETS.FINE;
     var loc = this.locDeckMark;
     gl.useProgram(this.progDeckMark);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.litFBO.tex);
+    gl.uniform1i(loc.u.uLit, 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.normFBO.tex);
     gl.uniform1i(loc.u.uNorm, 1);
     gl.uniform2f(loc.u.uResolution, this.width, this.height);
+    gl.uniform2f(loc.u.uCellSize, cell[0] * this.dpr, cell[1] * this.dpr);
     gl.uniformMatrix4fv(loc.u.uModel, false, modelMat);
     gl.uniformMatrix4fv(loc.u.uView, false, view);
     gl.uniformMatrix4fv(loc.u.uProj, false, proj);

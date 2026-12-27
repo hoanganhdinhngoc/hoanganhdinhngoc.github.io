@@ -860,6 +860,13 @@
       tone(95, 22, 0.72, 'triangle', 0.09, 0.10);
     },
 
+    // Staggered muffled secondary hull explosions while a destroyed ship sinks
+    playSecondaryExplosion: function (volScale) {
+      if (playManifestSfx('hitSurvive', volScale || 0.62)) return;
+      tone(110, 26, 0.38, 'sawtooth', 0.075);
+      tone(70, 20, 0.42, 'triangle', 0.06, 0.04);
+    },
+
     playMapGen: function () {
       tone(340, 510, 0.08, 'triangle', 0.05);
       tone(510, 760, 0.10, 'sine', 0.05, 0.07);

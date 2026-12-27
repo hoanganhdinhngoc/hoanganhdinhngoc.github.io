@@ -787,6 +787,69 @@
         }
       }
 
+      // Compute per-section superstructure elevation so fires sit naturally higher on bridge/superstructure sections
+      var sectionTopYs = [];
+      function percentileY(arr, frac) {
+        if (!arr.length) return 0.5;
+        return arr[Math.min(arr.length - 1, Math.max(0, Math.floor((arr.length - 1) * frac)))];
+      }
+      if (isCarrierOpt && shipMeta && shipMeta.deckProfileY && shipMeta.deckProfileY.length >= 2) {
+        var cProf = shipMeta.deckProfileY;
+        var cBase = (shipMeta.deckSurfaceY !== undefined) ? shipMeta.deckSurfaceY : (nMaxY * 0.42);
+        for (var csk = 0; csk < secCount; csk++) {
+          var sxCenter = nMaxX - ((csk + 0.5) / secCount) * nSpanX;
+          var syVal = cBase;
+          if (sxCenter <= cProf[0].x) syVal = cProf[0].y;
+          else if (sxCenter >= cProf[cProf.length - 1].x) syVal = cProf[cProf.length - 1].y;
+          else {
+            for (var cp = 0; cp < cProf.length - 1; cp++) {
+              if (sxCenter >= cProf[cp].x && sxCenter <= cProf[cp + 1].x) {
+                var sp = Math.max(1e-5, cProf[cp + 1].x - cProf[cp].x);
+                syVal = cProf[cp].y + (cProf[cp + 1].y - cProf[cp].y) * ((sxCenter - cProf[cp].x) / sp);
+                break;
+              }
+            }
+          }
+          sectionTopYs.push(syVal);
+        }
+      } else if (opts && opts.centerY) {
+        for (var ssk = 0; ssk < secCount; ssk++) {
+          var ssv = sectionVertices[ssk];
+          var sys = [];
+          if (ssv && ssv.length) {
+            for (var si0 = 1; si0 < ssv.length; si0 += 8) sys.push(ssv[si0]);
+          }
+          sys.sort(function (a, b) { return a - b; });
+          sectionTopYs.push(sys.length ? Math.max(0.08, percentileY(sys, 0.80)) : 0.16);
+        }
+      } else {
+        var bandHalfZ = Math.max(0.25, (nMaxZ - nMinZ) * 0.44);
+        var secP55s = [], secP70s = [], secP88s = [];
+        for (var wsk = 0; wsk < secCount; wsk++) {
+          var wsv = sectionVertices[wsk];
+          var bandYs = [], allYs = [];
+          if (wsv && wsv.length) {
+            for (var wi2 = 0; wi2 < wsv.length; wi2 += 8) {
+              var wy2 = wsv[wi2 + 1], wz2 = wsv[wi2 + 2];
+              allYs.push(wy2);
+              if (Math.abs(wz2) <= bandHalfZ) bandYs.push(wy2);
+            }
+          }
+          var useYs = bandYs.length >= 12 ? bandYs : allYs;
+          useYs.sort(function (a, b) { return a - b; });
+          secP55s.push(useYs.length ? percentileY(useYs, 0.55) : (nMaxY * 0.30));
+          secP70s.push(useYs.length ? percentileY(useYs, 0.70) : (nMaxY * 0.35));
+          secP88s.push(useYs.length ? percentileY(useYs, 0.88) : (nMaxY * 0.45));
+        }
+        var sortedP55 = secP55s.slice().sort(function (a, b) { return a - b; });
+        var baseDeckY = Math.max(0.25, percentileY(sortedP55, 0.50));
+        var maxElevCap = baseDeckY + (nMaxY - baseDeckY) * 0.56;
+        for (var wsk2 = 0; wsk2 < secCount; wsk2++) {
+          var rawElev = secP70s[wsk2] * 0.65 + secP88s[wsk2] * 0.35;
+          sectionTopYs.push(Math.max(baseDeckY * 0.92, Math.min(maxElevCap, rawElev)));
+        }
+      }
+
       var exhaustAnchors = (shipMeta && shipMeta.exhaustAnchors && shipMeta.exhaustAnchors.length)
         ? shipMeta.exhaustAnchors
         : ((opts && opts.isAircraft) ? computeFighterExhaustAnchors(out, nMinX, nMaxX, nMinY, nMaxY, nMinZ, nMaxZ) : []);
@@ -795,6 +858,7 @@
         vertices: out,
         hullVertices: hullVertices,
         sectionVertices: sectionVertices,
+        sectionTopYs: sectionTopYs,
         turrets: turrets,
         radars: radars,
         shipMeta: shipMeta,

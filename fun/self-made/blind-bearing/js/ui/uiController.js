@@ -349,6 +349,10 @@
         if (imp.reconAdded) this.pushLog(BB.i18n.t('log_fire_air_recon', { coord: BB.formatCoord(imp.impactX, imp.impactZ) }));
         for (var hi = 0; hi < imp.hits.length; hi++) {
           var hItem = imp.hits[hi];
+          if (hItem.sunk && this.renderer && this.renderer.triggerShipSink) {
+            var sObjP = (this.state && this.state.ships && this.state.ships[hItem.targetId]) || { id: hItem.targetId, x: hItem.x, z: hItem.z };
+            this.renderer.triggerShipSink(sObjP);
+          }
           this.pushLog(BB.i18n.t('log_fire_hit', {
             callsign: pi.attackerCallsign || '--',
             target: hItem.callsign,
@@ -761,7 +765,13 @@
               var anySunk = false;
               for (var hi = 0; hi < imp.hits.length; hi++) {
                 var hItem = imp.hits[hi];
-                if (hItem.sunk) anySunk = true;
+                if (hItem.sunk) {
+                  anySunk = true;
+                  if (self.renderer && self.renderer.triggerShipSink) {
+                    var sObjH = (self.state && self.state.ships && self.state.ships[hItem.targetId]) || { id: hItem.targetId, x: hItem.x, z: hItem.z };
+                    self.renderer.triggerShipSink(sObjH);
+                  }
+                }
                 if (self.renderer && self.renderer.spawnImpactBurst) {
                   self.renderer.spawnImpactBurst(hItem.x, hItem.z, hItem.sunk ? 'SINK' : 'HIT');
                 }
@@ -816,6 +826,7 @@
       if (mRes.mineHit) {
         if (mRes.mineHit.sunk) {
           if (BB.Audio.stopShipMoveLoop) BB.Audio.stopShipMoveLoop(ship.id);
+          if (this.renderer && this.renderer.triggerShipSink) this.renderer.triggerShipSink(ship);
           BB.Audio.playSink();
         } else {
           BB.Audio.playMineBlast();
@@ -2556,6 +2567,10 @@
 
   BB.UIController.prototype.renderHandoffOrVictory = function () {
     var self = this;
+    if (this.state && this.state.phase === 'GAME_OVER' && this.renderer && this.renderer.hasActiveSinkingShips && this.renderer.hasActiveSinkingShips()) {
+      this.dom.handoffBackdrop.classList.add('hidden');
+      return;
+    }
     var show = this.state && (!!this.state.handoffPending || this.state.phase === 'GAME_OVER');
     this.dom.handoffBackdrop.classList.toggle('hidden', !show);
     if (!show) return;
@@ -2825,6 +2840,9 @@
   BB.UIController.prototype.tickUpdate = function () {
     if (!this.renderer) return;
     var self = this;
+    if (this.state && this.state.phase === 'GAME_OVER' && !this.victoryMusicPlayed && (!this.renderer.hasActiveSinkingShips || !this.renderer.hasActiveSinkingShips())) {
+      this.renderHandoffOrVictory();
+    }
     var tier = this.renderer.getSemanticZoomTier();
     if (tier !== this.lastZoomTier) {
       this.lastZoomTier = tier;
@@ -2859,8 +2877,15 @@
       if (ev.type === 'MOVE_OBSERVED') {
         this.renderer.startShipMoveAnim(ev.shipId, ev.path, ev.classId);
       } else if (ev.type === 'MINE_HIT_OBSERVED') {
-        if (ev.sunk) BB.Audio.playSink();
-        else BB.Audio.playMineBlast();
+        if (ev.sunk) {
+          if (this.renderer.triggerShipSink) {
+            var sEvM = (this.state && this.state.ships && this.state.ships[ev.shipId]) || { id: ev.shipId, x: ev.x, z: ev.z, classId: ev.classId };
+            this.renderer.triggerShipSink(sEvM);
+          }
+          BB.Audio.playSink();
+        } else {
+          BB.Audio.playMineBlast();
+        }
         if (this.renderer.spawnImpactBurst) this.renderer.spawnImpactBurst(ev.x, ev.z, ev.sunk ? 'SINK' : 'HIT');
         this.state.fxEvents.push({ kind: 'MINE_BLAST', x1: ev.x, z1: ev.z, x2: ev.x, z2: ev.z, bornAt: Date.now() });
       } else if (ev.type === 'PROJECTILE_OBSERVED') {
@@ -2873,7 +2898,17 @@
             var anySunk = false;
             for (var hi = 0; hi < ev.hits.length; hi++) {
               var hItem = ev.hits[hi];
-              if (hItem.sunk) anySunk = true;
+              if (hItem.sunk) {
+                anySunk = true;
+                if (self.renderer.triggerShipSink) {
+                  var sObjE = (self.state && self.state.ships && self.state.ships[hItem.targetId]) || {
+                    id: hItem.targetId,
+                    x: hItem.x !== undefined ? hItem.x : ev.x2,
+                    z: hItem.z !== undefined ? hItem.z : ev.z2
+                  };
+                  self.renderer.triggerShipSink(sObjE);
+                }
+              }
               if (self.playbackHpMasks && self.playbackHpMasks[hItem.targetId]) {
                 delete self.playbackHpMasks[hItem.targetId];
               }
