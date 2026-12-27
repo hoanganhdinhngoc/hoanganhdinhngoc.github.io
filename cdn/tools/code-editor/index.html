@@ -84,6 +84,59 @@
             --badge-bg: rgba(75, 67, 64, 0.14);
         }
 
+        [data-theme="nier-dark"] {
+            --bg-base: #201e1d;
+            --bg-grid: rgba(60, 56, 52, 0.5);
+            --vignette: rgba(0, 0, 0, 0.55);
+            --panel-bg: rgba(45, 42, 40, 0.86);
+            --panel-solid: #2d2a28;
+            --panel-alt: rgba(78, 74, 66, 0.35);
+            --header-bar-bg: rgba(78, 74, 66, 0.92);
+            --header-bar-text: #d3cebb;
+            --text-primary: #d3cebb;
+            --text-muted: rgba(211, 206, 187, 0.68);
+            --text-inverse: #201e1d;
+            --accent-bg: #8a8275;
+            --accent-border: #8a8275;
+            --accent-subtle: rgba(211, 206, 187, 0.22);
+            --accent-highlight: #d3cebb;
+            --title-shadow: 3px 4px rgba(13, 12, 11, 0.8);
+            --shadow-color: rgba(0, 0, 0, 0.65);
+            --btn-bg: rgba(45, 42, 40, 0.85);
+            --btn-hover-bg: #8a8275;
+            --btn-hover-text: #201e1d;
+            --btn-active-bg: #d3cebb;
+            --btn-active-text: #201e1d;
+            --btn-active-inset: #201e1d;
+            --input-bg: #262321;
+            --tab-bg: #1a1817;
+            --tab-hover: #2d2a28;
+            --tab-active-bg: #262321;
+            --tab-active-text: #d3cebb;
+            --tab-indicator: #d3cebb;
+            --editor-bg: #262321;
+            --status-bg: #171514;
+            --status-text: #d3cebb;
+            --status-muted: rgba(211, 206, 187, 0.68);
+            --status-accent: #48B5AA;
+            --status-hover: rgba(211, 206, 187, 0.16);
+            --resizer-bg: rgba(211, 206, 187, 0.2);
+            --resizer-hover: #d3cebb;
+            --preview-bg: #262321;
+            --preview-text: #d3cebb;
+            --preview-code-bg: #332f2c;
+            --error-color: #D9534F;
+            --success-color: #6BA35F;
+            --selection-bg: rgba(100, 98, 86, 0.8);
+            --selection-text: #d3cebb;
+            --scroll-thumb: rgba(138, 130, 117, 0.75);
+            --scroll-track: #1b1918;
+            --popup-bg: rgba(45, 42, 40, 0.98);
+            --popup-title-bg: rgba(28, 26, 25, 0.98);
+            --popup-overlay: rgba(0, 0, 0, 0.72);
+            --badge-bg: rgba(211, 206, 187, 0.1);
+        }
+
         [data-theme="dark-theme"] {
             --bg-base: #181920;
             --bg-grid: rgba(45, 48, 64, 0.42);
@@ -319,8 +372,8 @@
 
         .brand-wrap {
             display: flex;
-            align-items: baseline;
-            gap: 12px;
+            align-items: center;
+            gap: 10px;
             min-width: 0;
         }
 
@@ -332,18 +385,42 @@
             color: var(--text-primary);
             text-shadow: var(--title-shadow);
             white-space: nowrap;
+            line-height: 1;
         }
 
-        .brand-subtitle {
-            font-size: 10px;
-            font-weight: 600;
-            letter-spacing: 1.5px;
-            text-transform: uppercase;
-            color: var(--text-muted);
-            padding: 2px 7px;
-            border: 1px solid var(--accent-subtle);
-            background: var(--badge-bg);
-            white-space: nowrap;
+        .title-sep {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: var(--text-primary);
+            text-shadow: var(--title-shadow);
+            user-select: none;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+
+        .header-filename-input {
+            width: 240px;
+            height: 28px;
+            padding: 0 10px;
+            border: 1.5px solid var(--accent-border);
+            font-family: 'Montserrat', sans-serif;
+            font-size: 13px;
+            font-weight: 700;
+            line-height: 25px;
+            letter-spacing: 0.4px;
+            color: var(--text-primary);
+            background: var(--input-bg);
+            outline: none;
+            box-sizing: border-box;
+            flex-shrink: 0;
+        }
+
+        .header-filename-input:hover,
+        .header-filename-input:focus {
+            border-color: var(--accent-highlight);
+            box-shadow: inset 0 0 0 1px var(--accent-subtle);
         }
 
         .header-controls {
@@ -1139,13 +1216,15 @@
         <header class="top-header">
             <div class="brand-wrap">
                 <h1 class="title-main">NieR Code Editor</h1>
-                <span class="brand-subtitle">YoRHa // Local IDE</span>
+                <span class="title-sep" aria-hidden="true">||</span>
+                <input type="text" id="activeFileNameInput" class="header-filename-input" value="untitled.html" spellcheck="false" autocomplete="off" aria-label="Current file name" title="Click to rename current file">
             </div>
             <div class="header-controls">
                 <div class="theme-control">
                     <span class="control-chip-label"><i class="fas fa-palette"></i> Theme</span>
                     <select id="themeSelect" class="nier-select" title="Switch color theme">
                         <option value="nier-classic">NieR Classic</option>
+                        <option value="nier-dark">NieR Dark</option>
                         <option value="dark-theme">Dark Theme</option>
                         <option value="light-theme">Light Theme</option>
                         <option value="high-contrast">High Contrast</option>
@@ -1189,9 +1268,6 @@
                 </button>
                 <button id="newTabBtn" class="tool-btn" title="Create new tab">
                     <i class="fas fa-file-medical"></i> New
-                </button>
-                <button id="renameTabBtn" class="tool-btn" title="Rename active tab">
-                    <i class="fas fa-i-cursor"></i> Rename
                 </button>
             </div>
 
@@ -1380,7 +1456,7 @@
                 { insertSpaces: true,  tabSize: 2, label: "Spaces: 2" }
             ];
 
-            const VALID_THEMES = ["nier-classic", "dark-theme", "light-theme", "high-contrast"];
+            const VALID_THEMES = ["nier-classic", "nier-dark", "dark-theme", "light-theme", "high-contrast"];
 
             // =========================================================
             // APPLICATION STATE
@@ -1647,7 +1723,59 @@
                     }
                 });
 
-                // 2. Dark Theme
+                // 2. NieR Dark (inspired by Quota dark palette)
+                monaco.editor.defineTheme("nier-dark", {
+                    base: "vs-dark",
+                    inherit: true,
+                    rules: [
+                        { token: "",                foreground: "d3cebb" },
+                        { token: "comment",         foreground: "8a8275", fontStyle: "italic" },
+                        { token: "keyword",         foreground: "D9534F", fontStyle: "bold" },
+                        { token: "tag",             foreground: "D9534F", fontStyle: "bold" },
+                        { token: "string",          foreground: "6BA35F" },
+                        { token: "attribute.value", foreground: "6BA35F" },
+                        { token: "type",            foreground: "48B5AA", fontStyle: "bold" },
+                        { token: "attribute.name",  foreground: "48B5AA" },
+                        { token: "number",          foreground: "D9A844", fontStyle: "bold" },
+                        { token: "constant",        foreground: "D9A844" },
+                        { token: "string.key.json", foreground: "D9A844" },
+                        { token: "operator",        foreground: "6F9AC4" },
+                        { token: "metatag",         foreground: "6F9AC4" },
+                        { token: "variable",        foreground: "d3cebb" },
+                        { token: "identifier",      foreground: "d3cebb" },
+                        { token: "delimiter",       foreground: "d3cebb" }
+                    ],
+                    colors: {
+                        "editor.background": "#262321",
+                        "editor.foreground": "#d3cebb",
+                        "editorGutter.background": "#1d1b1a",
+                        "editorLineNumber.foreground": "#8a8275",
+                        "editorLineNumber.activeForeground": "#d3cebb",
+                        "editor.lineHighlightBackground": "#302c29",
+                        "editor.selectionBackground": "#4e4a428c",
+                        "editor.inactiveSelectionBackground": "#4e4a4255",
+                        "editorCursor.foreground": "#d3cebb",
+                        "editorIndentGuide.background": "#d3cebb24",
+                        "editorIndentGuide.activeBackground": "#d3cebb66",
+                        "editorBracketMatch.background": "#4e4a42",
+                        "editorBracketMatch.border": "#d3cebb",
+                        "editorWidget.background": "#2d2a28",
+                        "editorWidget.border": "#8a8275",
+                        "editorSuggestWidget.background": "#2d2a28",
+                        "editorSuggestWidget.border": "#8a8275",
+                        "editorSuggestWidget.selectedBackground": "#4e4a42",
+                        "editorSuggestWidget.foreground": "#d3cebb",
+                        "input.background": "#262321",
+                        "input.border": "#8a8275",
+                        "input.foreground": "#d3cebb",
+                        "minimap.background": "#1f1d1c",
+                        "scrollbarSlider.background": "#8a827570",
+                        "scrollbarSlider.hoverBackground": "#8a8275b0",
+                        "scrollbarSlider.activeBackground": "#d3cebb"
+                    }
+                });
+
+                // 3. Dark Theme
                 monaco.editor.defineTheme("dark-theme", {
                     base: "vs-dark",
                     inherit: true,
@@ -1693,7 +1821,7 @@
                     }
                 });
 
-                // 3. Light Theme
+                // 4. Light Theme
                 monaco.editor.defineTheme("light-theme", {
                     base: "vs",
                     inherit: true,
@@ -1723,7 +1851,7 @@
                     }
                 });
 
-                // 4. High Contrast
+                // 5. High Contrast
                 monaco.editor.defineTheme("high-contrast", {
                     base: "hc-black",
                     inherit: true,
@@ -1858,6 +1986,31 @@
                 return model;
             }
 
+            function syncHeaderFileNameInput(force) {
+                const tab = getActiveTab();
+                const input = document.getElementById("activeFileNameInput");
+                if (!tab || !input) return;
+                if (!force && document.activeElement === input) return;
+                input.value = tab.name;
+            }
+
+            function focusHeaderFileNameInput() {
+                const input = document.getElementById("activeFileNameInput");
+                if (!input) return;
+                input.focus();
+                const dot = input.value.lastIndexOf(".");
+                input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
+            }
+
+            function replaceFileExtension(name, newExt) {
+                const clean = (name || "untitled").trim() || "untitled";
+                const dotIdx = clean.lastIndexOf(".");
+                if (dotIdx > 0) {
+                    return clean.slice(0, dotIdx) + newExt;
+                }
+                return clean + newExt;
+            }
+
             function renderTabs() {
                 const container = $("#tabsList").empty();
                 state.tabs.forEach(function (tab) {
@@ -1893,7 +2046,10 @@
                     $tab.on("dblclick", function (e) {
                         if ($(e.target).hasClass("tab-close")) return;
                         playClick();
-                        openRenamePopup(tab.id);
+                        if (tab.id !== state.activeTabId) {
+                            switchToTab(tab.id);
+                        }
+                        focusHeaderFileNameInput();
                     });
 
                     container.append($tab);
@@ -1929,6 +2085,7 @@
                 }
 
                 renderTabs();
+                syncHeaderFileNameInput(true);
                 updateStatusBar();
                 if (state.previewOpen) {
                     updatePreviewNow();
@@ -1954,6 +2111,7 @@
                 } else {
                     state.activeTabId = tab.id;
                     renderTabs();
+                    syncHeaderFileNameInput(true);
                 }
                 return tab;
             }
@@ -1984,6 +2142,7 @@
                     editor.setModel(getOrCreateModel(freshTab));
                     isSwitchingTab = false;
                     renderTabs();
+                    syncHeaderFileNameInput(true);
                     updateStatusBar();
                     if (state.previewOpen) updatePreviewNow();
                     persistStateNow();
@@ -2011,57 +2170,6 @@
                     renderTabs();
                     persistStateNow();
                 }
-            }
-
-            function openRenamePopup(tabId) {
-                const tab = state.tabs.find(function (t) { return t.id === tabId; });
-                if (!tab) return;
-
-                const formHTML =
-                    '<p style="text-align:left; margin-bottom:10px;">Enter a new file name:</p>' +
-                    '<input type="text" id="renameTabInput" class="popup-input" value="' + escapeHtml(tab.name) + '">' +
-                    '<p class="popup-helper">Changing extension (e.g. .js, .css, .md, .py) updates syntax language automatically.</p>';
-
-                showPopup("RENAME FILE", formHTML, [
-                    {
-                        text: "RENAME",
-                        action: function () {
-                            const raw = $("#renameTabInput").val().trim();
-                            if (!raw) return;
-                            tab.name = raw;
-                            const detected = detectLangFromFilename(raw);
-                            if (detected && LANGUAGES[detected]) {
-                                tab.language = detected;
-                                if (tabModels.has(tab.id)) {
-                                    monacoRef.editor.setModelLanguage(tabModels.get(tab.id), detected);
-                                }
-                            }
-                            renderTabs();
-                            updateStatusBar();
-                            if (state.previewOpen) updatePreviewNow();
-                            persistStateNow();
-                            closePopup(false);
-                        }
-                    },
-                    {
-                        text: "CANCEL",
-                        action: function () { closePopup(false); }
-                    }
-                ]);
-
-                setTimeout(function () {
-                    const input = document.getElementById("renameTabInput");
-                    if (input) {
-                        input.focus();
-                        const dot = input.value.lastIndexOf(".");
-                        input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
-                        $(input).on("keydown", function (e) {
-                            if (e.key === "Enter") {
-                                $("#popupButtons .popup-btn").first().click();
-                            }
-                        });
-                    }
-                }, 60);
             }
 
             // =========================================================
@@ -2399,13 +2507,66 @@
                     const tab = getActiveTab();
                     if (!tab || !LANGUAGES[newLang]) return;
                     tab.language = newLang;
+                    tab.name = replaceFileExtension(tab.name, getLangMeta(newLang).ext);
                     if (tabModels.has(tab.id)) {
                         monacoRef.editor.setModelLanguage(tabModels.get(tab.id), newLang);
                     }
+                    syncHeaderFileNameInput(true);
                     renderTabs();
                     updateStatusBar();
                     if (state.previewOpen) updatePreviewNow();
                     persistStateNow();
+                });
+
+                $("#activeFileNameInput").on("input", function () {
+                    const tab = getActiveTab();
+                    if (!tab) return;
+                    const trimmed = $(this).val().trim();
+                    if (!trimmed) return;
+                    tab.name = trimmed;
+                    const $activeTab = $('#tabsList .editor-tab[data-tab-id="' + tab.id + '"]');
+                    $activeTab.find(".tab-name").text(tab.name);
+                    $activeTab.attr("title", tab.name + " (Double-click to rename)");
+                    $("#previewTitle").text(tab.name);
+
+                    const detected = detectLangFromFilename(tab.name);
+                    if (detected && LANGUAGES[detected] && detected !== tab.language) {
+                        tab.language = detected;
+                        if (tabModels.has(tab.id) && monacoRef) {
+                            monacoRef.editor.setModelLanguage(tabModels.get(tab.id), detected);
+                        }
+                        $activeTab.find(".tab-icon").attr("class", getLangMeta(detected).icon + " tab-icon");
+                        updateStatusBar();
+                        if (state.previewOpen) updatePreviewNow();
+                    }
+                    scheduleSave();
+                });
+
+                $("#activeFileNameInput").on("blur", function () {
+                    const tab = getActiveTab();
+                    if (!tab) return;
+                    const trimmed = $(this).val().trim();
+                    if (!trimmed) {
+                        tab.name = "untitled" + getLangMeta(tab.language).ext;
+                    } else {
+                        tab.name = trimmed;
+                    }
+                    syncHeaderFileNameInput(true);
+                    renderTabs();
+                    updateStatusBar();
+                    if (state.previewOpen) updatePreviewNow();
+                    persistStateNow();
+                });
+
+                $("#activeFileNameInput").on("keydown", function (e) {
+                    if (e.key === "Enter") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        $(this).blur();
+                        setTimeout(function () {
+                            if (editor) editor.focus();
+                        }, 0);
+                    }
                 });
 
                 $("#openFileBtn").on("click", function () {
@@ -2422,12 +2583,6 @@
                     playClick();
                     const current = getActiveTab();
                     createNewTab({ language: current ? current.language : "html" });
-                });
-
-                $("#renameTabBtn").on("click", function () {
-                    playClick();
-                    const tab = getActiveTab();
-                    if (tab) openRenamePopup(tab.id);
                 });
 
                 $("#formatToggleBtn").on("click", function () {
@@ -2646,6 +2801,7 @@
                 $("#themeSelect").val(state.theme);
                 updateSoundIcon();
                 renderTabs();
+                syncHeaderFileNameInput(true);
                 bindUIEvents();
                 initMonaco();
             });
