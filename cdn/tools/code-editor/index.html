@@ -1,484 +1,2655 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="nier-classic">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="https://hoanganhdinhngoc.github.io/cdn/images/Koi-Kanji.png">
     <title>CDN || NieR Code Editor</title>
+    <meta name="description" content="Online desktop-first code editor powered by Monaco Editor with authentic NieR UI, multiple color themes, multi-tab local caching, and live preview.">
+    <meta name="author" content="Hoang Anh Dinh Ngoc">
 
+    <!-- UMD / Global libraries MUST load BEFORE Monaco AMD loader.js -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
-    
+
     <link rel="stylesheet" href="https://hoanganhdinhngoc.github.io/cdn/nier-list-template/modules/popup/nier-popup.css">
     <script src="https://hoanganhdinhngoc.github.io/cdn/nier-list-template/modules/popup/nier-popup.js"></script>
-
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
-    
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/edit/matchbrackets.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/edit/closebrackets.min.js"></script>
-    
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/xml/xml.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/css/css.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/javascript/javascript.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/htmlmixed/htmlmixed.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/python/python.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/php/php.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/clike/clike.min.js"></script>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.14.9/beautify.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.14.9/beautify-css.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.14.9/beautify-html.min.js"></script>
 
-    <style>
-        @import url('https://fonts.googleapis.com/css?family=Montserrat:200,400,700');
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 
-        :root {
-            --nier-dark: #4b4340;
-            --nier-beige: #ccc6b0;
-            --nier-panel: rgba(216, 210, 186, .5);
-            --nier-bg-btn: #4e493a;
-            --nier-text-light: #d3cebb;
-            --nier-error-red: #850000;
+    <!-- Monaco AMD Loader MUST be loaded last -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600,700&display=swap');
+
+        /* =========================================================
+           THEME VARIABLES — Color-only themes, shared NieR layout
+           ========================================================= */
+        :root,
+        [data-theme="nier-classic"] {
+            --bg-base: #ccc6b0;
+            --bg-grid: rgba(198, 192, 170, 0.55);
+            --vignette: rgba(0, 0, 0, 0.28);
+            --panel-bg: rgba(216, 210, 186, 0.72);
+            --panel-solid: #dad4be;
+            --panel-alt: rgba(100, 98, 86, 0.14);
+            --header-bar-bg: rgba(100, 98, 86, 0.88);
+            --header-bar-text: #d3cebb;
+            --text-primary: #4b4340;
+            --text-muted: #645d52;
+            --text-inverse: #d3cebb;
+            --accent-bg: #4e493a;
+            --accent-border: #4b4340;
+            --accent-subtle: rgba(75, 67, 64, 0.28);
+            --accent-highlight: #4b4340;
+            --title-shadow: 4px 5px rgba(162, 156, 142, 0.8);
+            --shadow-color: #4f4b42;
+            --btn-bg: rgba(216, 210, 186, 0.45);
+            --btn-hover-bg: #4e493a;
+            --btn-hover-text: #d3cebb;
+            --btn-active-bg: #4b4340;
+            --btn-active-text: #d3cebb;
+            --btn-active-inset: #ccc6b0;
+            --input-bg: rgba(226, 221, 200, 0.9);
+            --tab-bg: rgba(185, 179, 158, 0.72);
+            --tab-hover: rgba(208, 202, 180, 0.88);
+            --tab-active-bg: #dad4be;
+            --tab-active-text: #2f2926;
+            --tab-indicator: #4b4340;
+            --editor-bg: #dad4be;
+            --status-bg: #4b4340;
+            --status-text: #d3cebb;
+            --status-muted: rgba(211, 206, 187, 0.78);
+            --status-accent: #e5dfc8;
+            --status-hover: rgba(255, 255, 255, 0.14);
+            --resizer-bg: rgba(75, 67, 64, 0.25);
+            --resizer-hover: #4b4340;
+            --preview-bg: #f4f1e6;
+            --preview-text: #3a3430;
+            --preview-code-bg: rgba(75, 67, 64, 0.12);
+            --error-color: #850000;
+            --success-color: #1e6e1e;
+            --selection-bg: rgba(100, 98, 86, 0.82);
+            --selection-text: #d3cebb;
+            --scroll-thumb: rgba(100, 98, 86, 0.8);
+            --scroll-track: rgba(143, 139, 122, 0.45);
+            --popup-bg: rgba(216, 210, 186, 0.97);
+            --popup-title-bg: rgba(68, 66, 60, 0.98);
+            --popup-overlay: rgba(0, 0, 0, 0.58);
+            --badge-bg: rgba(75, 67, 64, 0.14);
         }
 
+        [data-theme="dark-theme"] {
+            --bg-base: #181920;
+            --bg-grid: rgba(45, 48, 64, 0.42);
+            --vignette: rgba(0, 0, 0, 0.55);
+            --panel-bg: rgba(34, 36, 48, 0.92);
+            --panel-solid: #222430;
+            --panel-alt: rgba(68, 71, 90, 0.35);
+            --header-bar-bg: #323546;
+            --header-bar-text: #f8f8f2;
+            --text-primary: #e6e6ec;
+            --text-muted: #9aa1bd;
+            --text-inverse: #1e1f29;
+            --accent-bg: #bd93f9;
+            --accent-border: #bd93f9;
+            --accent-subtle: rgba(189, 147, 249, 0.28);
+            --accent-highlight: #bd93f9;
+            --title-shadow: 3px 4px rgba(0, 0, 0, 0.65);
+            --shadow-color: rgba(0, 0, 0, 0.6);
+            --btn-bg: rgba(48, 51, 67, 0.72);
+            --btn-hover-bg: #bd93f9;
+            --btn-hover-text: #181920;
+            --btn-active-bg: #bd93f9;
+            --btn-active-text: #181920;
+            --btn-active-inset: #1e1f29;
+            --input-bg: #1e1f29;
+            --tab-bg: #191a23;
+            --tab-hover: #292b3a;
+            --tab-active-bg: #1e1f29;
+            --tab-active-text: #f8f8f2;
+            --tab-indicator: #bd93f9;
+            --editor-bg: #1e1f29;
+            --status-bg: #14151c;
+            --status-text: #f8f8f2;
+            --status-muted: #9aa1bd;
+            --status-accent: #50fa7b;
+            --status-hover: rgba(189, 147, 249, 0.2);
+            --resizer-bg: #323546;
+            --resizer-hover: #bd93f9;
+            --preview-bg: #1e1f29;
+            --preview-text: #e6e6ec;
+            --preview-code-bg: #2e3142;
+            --error-color: #ff5555;
+            --success-color: #50fa7b;
+            --selection-bg: #44475a;
+            --selection-text: #f8f8f2;
+            --scroll-thumb: #4a4d66;
+            --scroll-track: #1b1c26;
+            --popup-bg: rgba(34, 36, 48, 0.98);
+            --popup-title-bg: #2d3042;
+            --popup-overlay: rgba(0, 0, 0, 0.72);
+            --badge-bg: rgba(189, 147, 249, 0.16);
+        }
+
+        [data-theme="light-theme"] {
+            --bg-base: #f3f4f6;
+            --bg-grid: rgba(209, 213, 219, 0.45);
+            --vignette: rgba(15, 23, 42, 0.08);
+            --panel-bg: rgba(255, 255, 255, 0.94);
+            --panel-solid: #ffffff;
+            --panel-alt: rgba(243, 244, 246, 0.9);
+            --header-bar-bg: #1f2937;
+            --header-bar-text: #f9fafb;
+            --text-primary: #1f2937;
+            --text-muted: #6b7280;
+            --text-inverse: #ffffff;
+            --accent-bg: #2563eb;
+            --accent-border: #2563eb;
+            --accent-subtle: rgba(37, 99, 235, 0.25);
+            --accent-highlight: #2563eb;
+            --title-shadow: 2px 3px rgba(209, 213, 219, 0.9);
+            --shadow-color: rgba(15, 23, 42, 0.16);
+            --btn-bg: #f9fafb;
+            --btn-hover-bg: #2563eb;
+            --btn-hover-text: #ffffff;
+            --btn-active-bg: #1d4ed8;
+            --btn-active-text: #ffffff;
+            --btn-active-inset: #dbeafe;
+            --input-bg: #ffffff;
+            --tab-bg: #e5e7eb;
+            --tab-hover: #f3f4f6;
+            --tab-active-bg: #ffffff;
+            --tab-active-text: #111827;
+            --tab-indicator: #2563eb;
+            --editor-bg: #ffffff;
+            --status-bg: #1f2937;
+            --status-text: #f9fafb;
+            --status-muted: #d1d5db;
+            --status-accent: #60a5fa;
+            --status-hover: rgba(255, 255, 255, 0.14);
+            --resizer-bg: #d1d5db;
+            --resizer-hover: #2563eb;
+            --preview-bg: #ffffff;
+            --preview-text: #1f2937;
+            --preview-code-bg: #f3f4f6;
+            --error-color: #dc2626;
+            --success-color: #16a34a;
+            --selection-bg: #bfdbfe;
+            --selection-text: #1e3a8a;
+            --scroll-thumb: #cbd5e1;
+            --scroll-track: #f1f5f9;
+            --popup-bg: rgba(255, 255, 255, 0.98);
+            --popup-title-bg: #1f2937;
+            --popup-overlay: rgba(15, 23, 42, 0.45);
+            --badge-bg: rgba(37, 99, 235, 0.1);
+        }
+
+        [data-theme="high-contrast"] {
+            --bg-base: #000000;
+            --bg-grid: rgba(40, 40, 40, 0.55);
+            --vignette: rgba(0, 0, 0, 0);
+            --panel-bg: #080808;
+            --panel-solid: #000000;
+            --panel-alt: #121212;
+            --header-bar-bg: #000000;
+            --header-bar-text: #ffff00;
+            --text-primary: #ffffff;
+            --text-muted: #d4d4d4;
+            --text-inverse: #000000;
+            --accent-bg: #ffff00;
+            --accent-border: #00ffff;
+            --accent-subtle: rgba(0, 255, 255, 0.55);
+            --accent-highlight: #ffff00;
+            --title-shadow: none;
+            --shadow-color: #00ffff;
+            --btn-bg: #000000;
+            --btn-hover-bg: #ffff00;
+            --btn-hover-text: #000000;
+            --btn-active-bg: #00ffff;
+            --btn-active-text: #000000;
+            --btn-active-inset: #000000;
+            --input-bg: #000000;
+            --tab-bg: #0a0a0a;
+            --tab-hover: #1c1c1c;
+            --tab-active-bg: #000000;
+            --tab-active-text: #ffff00;
+            --tab-indicator: #00ffff;
+            --editor-bg: #000000;
+            --status-bg: #000000;
+            --status-text: #ffffff;
+            --status-muted: #00ffff;
+            --status-accent: #ffff00;
+            --status-hover: rgba(255, 255, 0, 0.25);
+            --resizer-bg: #00ffff;
+            --resizer-hover: #ffff00;
+            --preview-bg: #000000;
+            --preview-text: #ffffff;
+            --preview-code-bg: #1a1a1a;
+            --error-color: #ff4d4d;
+            --success-color: #00ff66;
+            --selection-bg: #ffff00;
+            --selection-text: #000000;
+            --scroll-thumb: #00ffff;
+            --scroll-track: #000000;
+            --popup-bg: #000000;
+            --popup-title-bg: #000000;
+            --popup-overlay: rgba(0, 0, 0, 0.85);
+            --badge-bg: #000000;
+        }
+
+        /* =========================================================
+           BASE RESET & NIER SHELL
+           ========================================================= */
         * {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
-            scrollbar-color: rgba(100, 98, 86, 0.8) rgba(143, 139, 122, 0.7);
-            scrollbar-width: auto;
+            scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+            scrollbar-width: thin;
+        }
+
+        *::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        *::-webkit-scrollbar-track {
+            background: var(--scroll-track);
+        }
+
+        *::-webkit-scrollbar-thumb {
+            background: var(--scroll-thumb);
+        }
+
+        ::selection {
+            color: var(--selection-text);
+            background: var(--selection-bg);
+        }
+
+        ::-moz-selection {
+            color: var(--selection-text);
+            background: var(--selection-bg);
+        }
+
+        html,
+        body {
+            height: 100%;
+            overflow: hidden;
         }
 
         body {
             font-family: 'Montserrat', sans-serif;
-            background-color: var(--nier-beige);
-            background-image: linear-gradient(90deg, rgba(198, 192, 170, .5) 30%, transparent 30%),
-                linear-gradient(rgba(198, 192, 170, .5) 30%, transparent 30%);
+            background-color: var(--bg-base);
+            background-image:
+                linear-gradient(90deg, var(--bg-grid) 30%, transparent 30%),
+                linear-gradient(var(--bg-grid) 30%, transparent 30%);
             background-size: 5px 5px;
-            color: var(--nier-dark);
-            min-height: 100vh;
+            color: var(--text-primary);
+            transition: background-color 0.2s ease, color 0.2s ease;
         }
 
         .coreSystem {
-            display: inline-block;
             width: 100%;
-            min-height: 100vh;
-            box-shadow: inset 0px 0px 100px 20px rgba(0, 0, 0, 0.3);
-            padding: 20px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: inset 0px 0px 80px 15px var(--vignette);
+            padding: 10px 14px 10px 14px;
+            gap: 8px;
+            overflow: hidden;
         }
 
-        .warp-container {
-            margin-top: 1em;
-            width: 100%;
-            max-width: 96%;
-            margin-left: auto;
-            margin-right: auto;
+        /* =========================================================
+           COMPACT TOP HEADER
+           ========================================================= */
+        .top-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+            padding: 2px 4px;
+            gap: 12px;
+        }
+
+        .brand-wrap {
+            display: flex;
+            align-items: baseline;
+            gap: 12px;
+            min-width: 0;
         }
 
         .title-main {
-            font-size: 26px;
-            text-shadow: 4px 5px rgba(162, 156, 142, .8);
-            margin-bottom: 20px;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 2px;
             text-transform: uppercase;
-            padding-left: 10px;
+            color: var(--text-primary);
+            text-shadow: var(--title-shadow);
+            white-space: nowrap;
         }
 
-        .section {
-            background: var(--nier-panel);
-            box-shadow: 2px 2px 1px #4f4b42;
-            padding: 25px;
-            display: flex;
-            flex-direction: column;
-            gap: 15px;
+        .brand-subtitle {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            padding: 2px 7px;
+            border: 1px solid var(--accent-subtle);
+            background: var(--badge-bg);
+            white-space: nowrap;
         }
 
-        /* Toolbar Controls */
-        .toolbar {
+        .header-controls {
             display: flex;
-            justify-content: space-between;
             align-items: center;
-            background: rgba(100, 98, 86, 0.1);
-            padding: 10px 15px;
-            border: 2px solid var(--nier-dark);
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .theme-control {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .control-chip-label {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--header-bar-text);
+            background: var(--header-bar-bg);
+            padding: 5px 8px;
+            border: 1.5px solid var(--accent-border);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .nier-select {
+            background: var(--input-bg);
+            border: 1.5px solid var(--accent-border);
+            color: var(--text-primary);
+            padding: 4px 8px;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 11px;
+            font-weight: 700;
+            outline: none;
+            cursor: pointer;
+            height: 27px;
+        }
+
+        .nier-select:focus {
+            border-color: var(--accent-highlight);
+        }
+
+        /* =========================================================
+           NIER COMMAND TOOLBAR (matching pdf-editor style)
+           ========================================================= */
+        .nier-toolbar {
+            background: var(--panel-bg);
+            box-shadow: 2px 2px 1px var(--shadow-color);
+            border-left: 6px solid var(--accent-border);
+            border-right: 1px solid var(--accent-subtle);
+            border-bottom: 1px solid var(--accent-subtle);
+            padding: 6px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .nier-toolbar::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 4px;
+            right: 0;
+            height: 2px;
+            background: var(--accent-subtle);
+            pointer-events: none;
         }
 
         .toolbar-group {
             display: flex;
             align-items: center;
-            gap: 15px;
+            flex-wrap: wrap;
+            gap: 6px;
         }
 
-        .toolbar label {
-            font-weight: bold;
-            font-size: 14px;
+        .toolbar-label {
+            font-size: 10px;
+            font-weight: 700;
             text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--header-bar-text);
+            background: var(--header-bar-bg);
+            padding: 5px 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            height: 27px;
         }
 
-        .lang-select {
-            background: rgba(216, 210, 186, 0.8);
-            border: 2px solid var(--nier-dark);
-            color: var(--nier-dark);
-            padding: 8px 15px;
-            font-family: 'Montserrat', sans-serif;
-            font-size: 14px;
-            font-weight: bold;
-            outline: none;
+        .toolbar-divider {
+            width: 2px;
+            height: 22px;
+            background: var(--accent-subtle);
+            margin: 0 2px;
+        }
+
+        .tool-btn {
             cursor: pointer;
+            padding: 5px 10px;
+            height: 27px;
+            border: 1.5px solid var(--accent-border);
+            background: linear-gradient(to right, var(--btn-hover-bg) 50%, var(--btn-bg) 50%);
+            background-size: 200% 100%;
+            background-position: right bottom;
+            color: var(--text-primary);
+            font-family: 'Montserrat', sans-serif;
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: background-position 0.18s ease-out, color 0.18s ease-out, transform 0.1s;
+            user-select: none;
+            white-space: nowrap;
         }
 
-        /* Nút Beautify */
-        .format-btn {
-            background: transparent;
-            border: 2px solid var(--nier-dark);
-            color: var(--nier-dark);
-            padding: 8px 15px;
-            font-family: 'Montserrat', sans-serif;
+        .tool-btn i {
+            font-size: 11px;
+        }
+
+        .tool-btn:hover:not(:disabled) {
+            color: var(--btn-hover-text);
+            background-position: left bottom;
+        }
+
+        .tool-btn:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+
+        .tool-btn.active-modifier {
+            background: var(--btn-active-bg);
+            color: var(--btn-active-text);
+            box-shadow: inset 0 0 0 1px var(--btn-active-inset);
+        }
+
+        .tool-btn.icon-only {
+            padding: 5px 8px;
+        }
+
+        .tool-btn.primary-action {
+            background: linear-gradient(to right, var(--accent-bg) 50%, var(--header-bar-bg) 50%);
+            background-size: 200% 100%;
+            background-position: right bottom;
+            color: var(--header-bar-text);
+        }
+
+        .tool-btn.primary-action:hover:not(:disabled) {
+            background-position: left bottom;
+            color: var(--btn-hover-text);
+        }
+
+        .tool-btn.copied-flash {
+            background: var(--success-color) !important;
+            color: #ffffff !important;
+            border-color: var(--success-color) !important;
+        }
+
+        [data-theme="high-contrast"] .tool-btn.primary-action {
+            border-color: #ffff00;
+            color: #ffff00;
+            background: #000000;
+        }
+
+        [data-theme="high-contrast"] .tool-btn.primary-action:hover {
+            background: #ffff00;
+            color: #000000;
+        }
+
+        /* =========================================================
+           MAIN IDE SHELL (Tabs + Split Editor/Preview + Status Bar)
+           ========================================================= */
+        .ide-shell {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            background: var(--panel-bg);
+            border: 2px solid var(--accent-border);
+            box-shadow: 2px 2px 1px var(--shadow-color);
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Tab Bar */
+        .tab-bar {
+            display: flex;
+            align-items: stretch;
+            background: var(--tab-bg);
+            border-bottom: 2px solid var(--accent-border);
+            height: 34px;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+
+        .tabs-scroll {
+            display: flex;
+            align-items: stretch;
+            flex: 1;
+            min-width: 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-width: none;
+        }
+
+        .tabs-scroll::-webkit-scrollbar {
+            display: none;
+        }
+
+        .editor-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 0 10px 0 12px;
+            min-width: 110px;
+            max-width: 220px;
+            border-right: 1px solid var(--accent-subtle);
+            color: var(--text-muted);
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            user-select: none;
+            position: relative;
+            flex-shrink: 0;
+            transition: background-color 0.14s ease, color 0.14s ease;
+        }
+
+        .editor-tab:hover {
+            background: var(--tab-hover);
+            color: var(--text-primary);
+        }
+
+        .editor-tab.active {
+            background: var(--tab-active-bg);
+            color: var(--tab-active-text);
+            font-weight: 700;
+        }
+
+        .editor-tab.active::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--tab-indicator);
+        }
+
+        .tab-icon {
+            font-size: 11px;
+            opacity: 0.85;
+            flex-shrink: 0;
+        }
+
+        .tab-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            flex: 1;
+        }
+
+        .tab-close {
+            width: 18px;
+            height: 18px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             font-size: 12px;
-            font-weight: bold;
+            border-radius: 2px;
+            opacity: 0.6;
+            flex-shrink: 0;
+            background: transparent;
+            border: none;
+            color: inherit;
             cursor: pointer;
-            text-transform: uppercase;
-            transition: all 0.2s;
-            outline: none;
         }
 
-        .format-btn:hover {
-            background: #4e493a;
-            color: #d3cebb;
+        .tab-close:hover {
+            opacity: 1;
+            background: var(--accent-subtle);
+        }
+
+        .tab-actions-right {
+            display: flex;
+            align-items: stretch;
+            flex-shrink: 0;
+            border-left: 1px solid var(--accent-subtle);
+        }
+
+        .tab-action-btn {
+            width: 34px;
+            border: none;
+            border-right: 1px solid var(--accent-subtle);
+            background: transparent;
+            color: var(--text-primary);
+            cursor: pointer;
+            font-size: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.14s ease, color 0.14s ease;
+        }
+
+        .tab-action-btn:last-child {
+            border-right: none;
+        }
+
+        .tab-action-btn:hover {
+            background: var(--btn-hover-bg);
+            color: var(--btn-hover-text);
+        }
+
+        /* Split Workspace */
+        .workspace-split {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .editor-pane {
+            flex: 1 1 55%;
+            min-width: 240px;
+            min-height: 0;
+            position: relative;
+            background: var(--editor-bg);
+            overflow: hidden;
+        }
+
+        #monacoContainer {
+            width: 100%;
+            height: 100%;
+        }
+
+        .editor-loading {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: var(--editor-bg);
+            color: var(--text-primary);
+            z-index: 20;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+
+        .editor-loading .spinner-bar {
+            width: 180px;
+            height: 4px;
+            background: var(--accent-subtle);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .editor-loading .spinner-bar::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -40%;
+            width: 40%;
+            height: 100%;
+            background: var(--accent-border);
+            animation: nierLoadBar 1.1s infinite ease-in-out;
+        }
+
+        @keyframes nierLoadBar {
+            0% { left: -40%; }
+            100% { left: 100%; }
+        }
+
+        /* Split Resizer */
+        .split-resizer {
+            width: 6px;
+            background: var(--resizer-bg);
+            cursor: col-resize;
+            flex-shrink: 0;
+            position: relative;
+            transition: background-color 0.15s ease;
+            display: none;
+        }
+
+        .split-resizer:hover,
+        .split-resizer.dragging {
+            background: var(--resizer-hover);
+        }
+
+        .workspace-split.preview-open .split-resizer {
+            display: block;
+        }
+
+        /* Preview Pane */
+        .preview-pane {
+            flex: 0 0 45%;
+            min-width: 220px;
+            min-height: 0;
+            display: none;
+            flex-direction: column;
+            background: var(--preview-bg);
+            overflow: hidden;
+        }
+
+        .workspace-split.preview-open .preview-pane {
+            display: flex;
+        }
+
+        .preview-header {
+            height: 30px;
+            padding: 0 10px;
+            background: var(--header-bar-bg);
+            color: var(--header-bar-text);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            flex-shrink: 0;
+            border-bottom: 1px solid var(--accent-subtle);
+        }
+
+        .preview-header-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .preview-mode-tag {
+            padding: 1px 6px;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            font-size: 9px;
+            opacity: 0.9;
+        }
+
+        .preview-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .preview-mini-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--header-bar-text);
+            font-size: 11px;
+            width: 22px;
+            height: 22px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0.85;
+        }
+
+        .preview-mini-btn:hover {
+            opacity: 1;
+            border-color: var(--header-bar-text);
+        }
+
+        .preview-body {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+            background: var(--preview-bg);
+        }
+
+        #htmlPreviewFrame {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: #ffffff;
+            display: none;
+        }
+
+        #markdownPreview {
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            padding: 20px 24px;
+            color: var(--preview-text);
+            background: var(--preview-bg);
+            line-height: 1.65;
+            font-size: 14px;
+            display: none;
+        }
+
+        #markdownPreview h1,
+        #markdownPreview h2,
+        #markdownPreview h3,
+        #markdownPreview h4 {
+            margin: 1em 0 0.45em;
+            font-weight: 700;
+            border-bottom: 1px solid var(--accent-subtle);
+            padding-bottom: 4px;
+        }
+
+        #markdownPreview h1:first-child,
+        #markdownPreview h2:first-child {
+            margin-top: 0;
+        }
+
+        #markdownPreview p,
+        #markdownPreview ul,
+        #markdownPreview ol,
+        #markdownPreview blockquote,
+        #markdownPreview table {
+            margin-bottom: 0.85em;
+        }
+
+        #markdownPreview ul,
+        #markdownPreview ol {
+            padding-left: 1.6em;
+        }
+
+        #markdownPreview code {
+            font-family: Consolas, 'Cascadia Mono', monospace;
+            background: var(--preview-code-bg);
+            padding: 1px 5px;
+            border-radius: 2px;
+            font-size: 0.92em;
+        }
+
+        #markdownPreview pre {
+            background: var(--preview-code-bg);
+            border: 1px solid var(--accent-subtle);
+            padding: 12px;
+            overflow-x: auto;
+            margin-bottom: 0.9em;
+        }
+
+        #markdownPreview pre code {
+            background: transparent;
+            padding: 0;
+        }
+
+        #markdownPreview blockquote {
+            border-left: 4px solid var(--accent-border);
+            padding: 6px 14px;
+            background: var(--panel-alt);
+            color: var(--text-muted);
+        }
+
+        #markdownPreview table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        #markdownPreview th,
+        #markdownPreview td {
+            border: 1px solid var(--accent-subtle);
+            padding: 6px 10px;
+            text-align: left;
+        }
+
+        #markdownPreview a {
+            color: var(--accent-highlight);
+        }
+
+        #previewNotice {
+            display: none;
+            height: 100%;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 12px;
+            padding: 28px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
+        #previewNotice i {
+            font-size: 28px;
+            opacity: 0.6;
+        }
+
+        /* Drag Shield during split resizing */
+        .resize-shield {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 9000;
+            cursor: col-resize;
+        }
+
+        .resize-shield.active {
+            display: block;
+        }
+
+        /* Drag & Drop File Overlay */
+        .drop-overlay {
+            display: none;
+            position: absolute;
+            inset: 0;
+            z-index: 500;
+            background: rgba(20, 20, 20, 0.72);
+            border: 3px dashed var(--accent-highlight);
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 10px;
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 15px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            pointer-events: none;
+        }
+
+        .drop-overlay.visible {
+            display: flex;
+        }
+
+        .drop-overlay i {
+            font-size: 36px;
+        }
+
+        /* =========================================================
+           STATUS BAR (VS Code-style)
+           ========================================================= */
+        .status-bar {
+            height: 26px;
+            flex-shrink: 0;
+            background: var(--status-bg);
+            color: var(--status-text);
+            border-top: 1px solid var(--accent-subtle);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 6px;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.4px;
+            user-select: none;
+            overflow: hidden;
+        }
+
+        .status-group {
+            display: flex;
+            align-items: center;
+            height: 100%;
+            gap: 2px;
+        }
+
+        .status-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            height: 100%;
+            padding: 0 8px;
+            white-space: nowrap;
+            color: var(--status-text);
+        }
+
+        .status-item.muted {
+            color: var(--status-muted);
+        }
+
+        .status-btn {
+            background: transparent;
+            border: none;
+            color: var(--status-text);
+            font-family: inherit;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.4px;
+            height: 100%;
+            padding: 0 8px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+        }
+
+        .status-btn:hover {
+            background: var(--status-hover);
+        }
+
+        .status-lang-badge {
+            background: var(--status-hover);
+            color: var(--status-accent);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        .save-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--status-accent);
+            display: inline-block;
+        }
+
+        .save-dot.saving {
+            background: #f59e0b;
+        }
+
+        /* =========================================================
+           THEME-AWARE OVERRIDES FOR NIER-POPUP
+           ========================================================= */
+        .popup-overlay {
+            background: var(--popup-overlay) !important;
+            z-index: 9998 !important;
+        }
+
+        .popupSection {
+            background: var(--popup-bg) !important;
+            color: var(--text-primary) !important;
+            border: 2px solid var(--accent-border) !important;
+            box-shadow: 4px 4px 0px var(--shadow-color) !important;
+            z-index: 9999 !important;
+        }
+
+        .popupSectionTitle {
+            background: var(--popup-title-bg) !important;
+            color: var(--header-bar-text) !important;
+            border-bottom: 1px solid var(--accent-subtle) !important;
+            letter-spacing: 1px;
+        }
+
+        .popup-boxContent p {
+            color: var(--text-primary) !important;
+        }
+
+        .popup-input,
+        .popup-textarea {
+            color: var(--text-primary) !important;
+            background: var(--input-bg) !important;
+            border: 2px solid var(--accent-border) !important;
         }
 
         .themebutton {
             cursor: pointer;
-            padding: 10px 25px;
-            font-weight: bold;
-            font-size: 14px;
-            color: #4b4340;
-            border: 2px solid var(--nier-dark);
-            background: linear-gradient(to right, #4e493a 50%, rgba(0, 0, 0, 0) 50%);
+            padding: 8px 18px;
+            font-weight: 700;
+            font-size: 11px;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            font-family: 'Montserrat', sans-serif;
+            color: var(--text-primary);
+            border: 2px solid var(--accent-border);
+            background: linear-gradient(to right, var(--btn-hover-bg) 50%, var(--btn-bg) 50%);
             background-size: 200% 100%;
             background-position: right bottom;
-            transition: all .2s ease-out;
-            font-family: 'Montserrat', sans-serif;
-            text-transform: uppercase;
+            transition: all 0.18s ease-out;
         }
 
         .themebutton:hover {
-            color: #d3cebb;
+            color: var(--btn-hover-text);
             background-position: left bottom;
         }
 
-        /* --- NIE-R THEME OVERRIDES CHO CODEMIRROR --- */
-        .CodeMirror {
-            width: 100%;
-            height: 65vh; 
-            font-family: Consolas, monospace;
-            font-size: 15px;
-            border: 2px solid var(--nier-dark);
-            background: rgba(216, 210, 186, .5);
-            color: #4b4340;
-            line-height: 1.6;
-        }
-        
-        .CodeMirror-gutters {
-            background: rgba(100, 98, 86, 0.2);
-            border-right: 2px solid rgba(100, 98, 86, 0.3);
-        }
-        
-        .CodeMirror-linenumber {
-            color: #4b4340;
-            font-weight: bold;
-            opacity: 0.8;
-        }
-
-        /* MÀU BÔI ĐEN (SELECTION) ĐƯỢC QUY ĐỊNH Ở ĐÂY */
-        .CodeMirror-selected {
-            background: rgba(34, 31, 30, 0.404) !important;
-        }
-        .CodeMirror-line::selection, .CodeMirror-line > span::selection, .CodeMirror-line > span > span::selection {
-            background: rgba(34, 31, 30, 0.404);
-        }
-        .CodeMirror-line::-moz-selection, .CodeMirror-line > span::-moz-selection, .CodeMirror-line > span > span::-moz-selection {
-            background: rgba(34, 31, 30, 0.404);
-        }
-
-        /* ĐƯỜNG KẺ LỀ NỐI TRÊN DƯỚI (INDENT GUIDES) GIỐNG VSC */
-        .cm-indent-guide {
-            box-shadow: inset 1px 0 0 rgba(75, 67, 64, 0.35); /* Kẻ sọc mờ màu nâu đen Nier */
-            display: inline-block;
-        }
-        .cm-tab {
-            box-shadow: inset 1px 0 0 rgba(75, 67, 64, 0.35); /* Áp dụng cho cả thẻ Tab nguyên bản */
-        }
-
-        .CodeMirror-matchingbracket {
-            color: #d3cebb !important;
-            background-color: #4e493a;
-            font-weight: bold;
-            padding: 0 2px;
-            border-radius: 2px;
-        }
-        
-        .CodeMirror-nonmatchingbracket {
-            color: var(--nier-error-red) !important;
-            font-weight: bold;
-        }
-
-        /* TÙY CHỈNH MÀU SẮC HIỂN THỊ CÚ PHÁP (SYNTAX HIGHLIGHTING) */
-        .cm-s-default .cm-keyword { color: #a32626; font-weight: bold; }       
-        .cm-s-default .cm-def { color: #1a4675; font-weight: bold; }           
-        .cm-s-default .cm-variable { color: #2c2725; }                         
-        .cm-s-default .cm-variable-2 { color: #1a4675; font-weight: bold; }    
-        .cm-s-default .cm-property { color: #8a3800; font-weight: bold; }      
-        .cm-s-default .cm-string { color: #1e6e1e; }                           
-        .cm-s-default .cm-string-2 { color: #8a3800; }                         
-        .cm-s-default .cm-number { color: #004b87; font-weight: bold; }        
-        .cm-s-default .cm-comment { color: #706b5b; font-style: italic; }      
-        .cm-s-default .cm-tag { color: #a32626; font-weight: bold; }           
-        .cm-s-default .cm-attribute { color: #8a3800; font-weight: bold; }     
-        .cm-s-default .cm-operator { color: #2c2725; font-weight: bold; }      
-        .cm-s-default .cm-bracket, .cm-s-default .cm-meta { color: #4b4340; }  
-
-        @media (max-width: 768px) {
-            .toolbar {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 15px;
-            }
-            .themebutton {
-                width: 100%;
-            }
-            .toolbar-group {
-                width: 100%;
-                justify-content: space-between;
-            }
+        .popup-helper {
+            font-size: 11px !important;
+            text-align: left !important;
+            color: var(--text-muted) !important;
+            margin-top: -8px !important;
+            margin-bottom: 6px !important;
         }
     </style>
 </head>
 <body>
-    <audio id="hover-sound">
+    <audio id="hover-sound" preload="auto">
         <source src="https://hoanganhdinhngoc.github.io/cdn/sounds/core_16.ogg" type="audio/ogg">
     </audio>
-    <audio id="click-sound">
+    <audio id="click-sound" preload="auto">
         <source src="https://hoanganhdinhngoc.github.io/cdn/sounds/core_52.ogg" type="audio/ogg">
     </audio>
 
-    <div class="coreSystem">
-        <div class="warp-container">
-            <h1 class="title-main">NieR Code Editor</h1>
-            
-            <div class="section">
-                <div class="toolbar">
-                    <div class="toolbar-group">
-                        <label for="languageSelect">Language:</label>
-                        <select id="languageSelect" class="lang-select">
-                            <option value="htmlmixed" data-ext=".html">HTML</option>
-                            <option value="css" data-ext=".css">CSS</option>
-                            <option value="javascript" data-ext=".js">JavaScript</option>
-                            <option value="application/json" data-ext=".json">JSON</option>
-                            <option value="python" data-ext=".py">Python</option>
-                            <option value="php" data-ext=".php">PHP</option>
-                            <option value="text/x-c++src" data-ext=".cpp">C++</option>
-                        </select>
-                    </div>
-                    <div class="toolbar-group">
-                        <button id="formatToggleBtn" class="format-btn"><i class="fas fa-align-left"></i> Beautify</button>
-                        <button id="downloadBtn" class="themebutton">
-                            <i class="fas fa-download"></i> Download
-                        </button>
-                    </div>
-                </div>
+    <input type="file" id="openFileInput" multiple style="display: none;">
+    <div id="resizeShield" class="resize-shield"></div>
 
-                <textarea id="codeEditor" style="display: none;"></textarea>
+    <div class="coreSystem">
+        <!-- Compact Top Header -->
+        <header class="top-header">
+            <div class="brand-wrap">
+                <h1 class="title-main">NieR Code Editor</h1>
+                <span class="brand-subtitle">YoRHa // Local IDE</span>
             </div>
-        </div>
+            <div class="header-controls">
+                <div class="theme-control">
+                    <span class="control-chip-label"><i class="fas fa-palette"></i> Theme</span>
+                    <select id="themeSelect" class="nier-select" title="Switch color theme">
+                        <option value="nier-classic">NieR Classic</option>
+                        <option value="dark-theme">Dark Theme</option>
+                        <option value="light-theme">Light Theme</option>
+                        <option value="high-contrast">High Contrast</option>
+                    </select>
+                </div>
+                <button id="soundToggleBtn" class="tool-btn icon-only" title="Toggle UI sound">
+                    <i class="fas fa-volume-up"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Authentic NieR Command Toolbar -->
+        <nav class="nier-toolbar">
+            <div class="toolbar-group">
+                <span class="toolbar-label"><i class="fas fa-code"></i> Lang</span>
+                <select id="languageSelect" class="nier-select" title="Syntax language">
+                    <option value="html">HTML</option>
+                    <option value="css">CSS</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="json">JSON</option>
+                    <option value="python">Python</option>
+                    <option value="php">PHP</option>
+                    <option value="cpp">C++</option>
+                    <option value="csharp">C#</option>
+                    <option value="java">Java</option>
+                    <option value="go">Go</option>
+                    <option value="rust">Rust</option>
+                    <option value="sql">SQL</option>
+                    <option value="markdown">Markdown</option>
+                    <option value="yaml">YAML</option>
+                    <option value="xml">XML</option>
+                    <option value="shell">Shell / Bash</option>
+                    <option value="plaintext">Plain Text</option>
+                </select>
+
+                <div class="toolbar-divider"></div>
+
+                <button id="openFileBtn" class="tool-btn" title="Open file from device">
+                    <i class="fas fa-folder-open"></i> Open
+                </button>
+                <button id="newTabBtn" class="tool-btn" title="Create new tab">
+                    <i class="fas fa-file-medical"></i> New
+                </button>
+                <button id="renameTabBtn" class="tool-btn" title="Rename active tab">
+                    <i class="fas fa-i-cursor"></i> Rename
+                </button>
+            </div>
+
+            <div class="toolbar-group">
+                <button id="formatToggleBtn" class="tool-btn" title="Format code (or revert to original)">
+                    <i class="fas fa-align-left"></i> Beautify
+                </button>
+                <button id="findBtn" class="tool-btn" title="Find & Replace (Ctrl+H)">
+                    <i class="fas fa-search"></i> Find
+                </button>
+                <button id="commandPaletteBtn" class="tool-btn" title="Command Palette (F1)">
+                    <i class="fas fa-terminal"></i> F1
+                </button>
+
+                <div class="toolbar-divider"></div>
+
+                <button id="previewToggleBtn" class="tool-btn" title="Toggle Live Preview (HTML / Markdown)">
+                    <i class="fas fa-columns"></i> Preview
+                </button>
+                <button id="copyAllBtn" class="tool-btn" title="Copy entire file">
+                    <i class="fas fa-copy"></i> Copy
+                </button>
+                <button id="downloadBtn" class="tool-btn primary-action" title="Download active file (Ctrl+S)">
+                    <i class="fas fa-download"></i> Download
+                </button>
+            </div>
+        </nav>
+
+        <!-- Main IDE Shell -->
+        <main class="ide-shell" id="ideShell">
+            <!-- Tab Bar -->
+            <div class="tab-bar">
+                <div class="tabs-scroll" id="tabsList"></div>
+                <div class="tab-actions-right">
+                    <button id="tabAddQuickBtn" class="tab-action-btn" title="New tab">
+                        <i class="fas fa-plus"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Split Editor + Preview Workspace -->
+            <div class="workspace-split" id="workspaceSplit">
+                <section class="editor-pane" id="editorPane">
+                    <div id="monacoContainer"></div>
+                    <div class="editor-loading" id="editorLoading">
+                        <span>Initializing Monaco Core...</span>
+                        <div class="spinner-bar"></div>
+                    </div>
+                </section>
+
+                <div class="split-resizer" id="splitResizer" title="Drag to resize preview"></div>
+
+                <section class="preview-pane" id="previewPane">
+                    <div class="preview-header">
+                        <div class="preview-header-left">
+                            <i class="fas fa-eye"></i>
+                            <span id="previewTitle">Live Preview</span>
+                            <span class="preview-mode-tag" id="previewModeTag">HTML</span>
+                        </div>
+                        <div class="preview-header-actions">
+                            <button id="refreshPreviewBtn" class="preview-mini-btn" title="Refresh preview">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+                            <button id="closePreviewBtn" class="preview-mini-btn" title="Close preview">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="preview-body">
+                        <iframe id="htmlPreviewFrame" sandbox="allow-scripts allow-modals" title="HTML Live Preview"></iframe>
+                        <div id="markdownPreview"></div>
+                        <div id="previewNotice">
+                            <i class="fas fa-info-circle"></i>
+                            <p id="previewNoticeText">Live Preview supports HTML, XML, and Markdown tabs.</p>
+                            <button id="jumpToHtmlTabBtn" class="tool-btn" style="display: none;">
+                                <i class="fas fa-external-link-alt"></i> Switch to HTML Tab
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Drag & Drop Overlay -->
+            <div class="drop-overlay" id="dropOverlay">
+                <i class="fas fa-file-import"></i>
+                <span>Drop files to open as new tabs</span>
+            </div>
+
+            <!-- VS Code-style Status Bar -->
+            <footer class="status-bar">
+                <div class="status-group">
+                    <span class="status-item" id="statusCursor">Ln 1, Col 1</span>
+                    <span class="status-item muted" id="statusCounts">1 lines · 0 chars</span>
+                    <span class="status-item" id="statusSaveState">
+                        <span class="save-dot" id="saveDot"></span>
+                        <span id="saveText">AUTO-SAVED</span>
+                    </span>
+                </div>
+                <div class="status-group">
+                    <span class="status-item muted">UTF-8</span>
+                    <button class="status-btn" id="statusIndentBtn" title="Click to cycle Tabs / Spaces">Tabs: 4</button>
+                    <button class="status-btn" id="statusWrapBtn" title="Toggle Word Wrap">Wrap: ON</button>
+                    <button class="status-btn" id="statusMinimapBtn" title="Toggle Minimap">Minimap: ON</button>
+                    <div class="status-item" style="padding: 0 2px; gap: 0;">
+                        <button class="status-btn" id="fontDecBtn" title="Decrease font size" style="padding: 0 6px;">A-</button>
+                        <span id="statusFontSize" style="padding: 0 4px;">15px</span>
+                        <button class="status-btn" id="fontIncBtn" title="Increase font size" style="padding: 0 6px;">A+</button>
+                    </div>
+                    <span class="status-item status-lang-badge" id="statusLangBadge">HTML</span>
+                </div>
+            </footer>
+        </main>
     </div>
 
     <script>
-        $(document).ready(function () {
+        (function () {
+            "use strict";
+
+            // =========================================================
+            // CONSTANTS & LANGUAGE METADATA
+            // =========================================================
+            const MONACO_CDN_BASE = "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/";
+            const STORAGE_KEY_V2 = "nier_code_editor_v2_state";
+            const LEGACY_CODE_KEY = "nier_editor_saved_code";
+            const LEGACY_LANG_KEY = "nier_editor_saved_lang";
+
+            const LANGUAGES = {
+                html:       { label: "HTML",         ext: ".html", icon: "fab fa-html5" },
+                css:        { label: "CSS",          ext: ".css",  icon: "fab fa-css3-alt" },
+                javascript: { label: "JavaScript",   ext: ".js",   icon: "fab fa-js-square" },
+                typescript: { label: "TypeScript",   ext: ".ts",   icon: "fas fa-file-code" },
+                json:       { label: "JSON",         ext: ".json", icon: "fas fa-brackets-curly" },
+                python:     { label: "Python",       ext: ".py",   icon: "fab fa-python" },
+                php:        { label: "PHP",          ext: ".php",  icon: "fab fa-php" },
+                cpp:        { label: "C++",          ext: ".cpp",  icon: "fas fa-cogs" },
+                csharp:     { label: "C#",           ext: ".cs",   icon: "fas fa-hashtag" },
+                java:       { label: "Java",         ext: ".java", icon: "fab fa-java" },
+                go:         { label: "Go",           ext: ".go",   icon: "fas fa-code" },
+                rust:       { label: "Rust",         ext: ".rs",   icon: "fas fa-cog" },
+                sql:        { label: "SQL",          ext: ".sql",  icon: "fas fa-database" },
+                markdown:   { label: "Markdown",     ext: ".md",   icon: "fab fa-markdown" },
+                yaml:       { label: "YAML",         ext: ".yaml", icon: "fas fa-list-ul" },
+                xml:        { label: "XML",          ext: ".xml",  icon: "fas fa-code" },
+                shell:      { label: "Shell / Bash", ext: ".sh",   icon: "fas fa-terminal" },
+                plaintext:  { label: "Plain Text",   ext: ".txt",  icon: "fas fa-file-alt" }
+            };
+
+            // Fix icon fallback for FontAwesome 5 Free (brackets-curly is Pro)
+            LANGUAGES.json.icon = "fas fa-code";
+
+            const EXT_TO_LANG = {
+                ".html": "html", ".htm": "html",
+                ".css": "css",
+                ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
+                ".ts": "typescript", ".tsx": "typescript",
+                ".json": "json",
+                ".py": "python",
+                ".php": "php",
+                ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp", ".hpp": "cpp", ".h": "cpp", ".c": "cpp",
+                ".cs": "csharp",
+                ".java": "java",
+                ".go": "go",
+                ".rs": "rust",
+                ".sql": "sql",
+                ".md": "markdown", ".markdown": "markdown",
+                ".yaml": "yaml", ".yml": "yaml",
+                ".xml": "xml", ".svg": "xml",
+                ".sh": "shell", ".bash": "shell", ".zsh": "shell",
+                ".txt": "plaintext", ".log": "plaintext"
+            };
+
+            const LEGACY_MODE_MAP = {
+                "htmlmixed": "html",
+                "xml": "xml",
+                "css": "css",
+                "javascript": "javascript",
+                "application/json": "json",
+                "python": "python",
+                "php": "php",
+                "text/x-c++src": "cpp"
+            };
+
+            const INDENT_MODES = [
+                { insertSpaces: false, tabSize: 4, label: "Tabs: 4" },
+                { insertSpaces: true,  tabSize: 4, label: "Spaces: 4" },
+                { insertSpaces: true,  tabSize: 2, label: "Spaces: 2" }
+            ];
+
+            const VALID_THEMES = ["nier-classic", "dark-theme", "light-theme", "high-contrast"];
+
+            // =========================================================
+            // APPLICATION STATE
+            // =========================================================
+            let editor = null;
+            let monacoRef = null;
+            let tabModels = new Map();       // tabId -> monaco.editor.ITextModel
+            let tabViewStates = new Map();   // tabId -> monaco.editor.ICodeEditorViewState
+            let saveTimer = null;
+            let previewTimer = null;
+            let isSwitchingTab = false;
+            let isFormatted = false;
+            let originalCodeData = "";
+            let formattedTabId = null;
+
+            let state = {
+                tabs: [],
+                activeTabId: null,
+                theme: "nier-classic",
+                fontSize: 15,
+                wordWrap: true,
+                minimap: true,
+                tabSize: 4,
+                insertSpaces: false,
+                previewOpen: false,
+                soundEnabled: true
+            };
+
+            // =========================================================
+            // SOUND HELPERS
+            // =========================================================
             const hoverSound = document.getElementById("hover-sound");
             const clickSound = document.getElementById("click-sound");
 
-            // Âm thanh tương tác
-            $(document).on('mouseenter', '.themebutton, .format-btn, .lang-select, .CodeMirror', function() { 
-                hoverSound.currentTime = 0; 
-                hoverSound.play(); 
-            });
+            function playHover() {
+                if (!state.soundEnabled || !hoverSound) return;
+                hoverSound.currentTime = 0;
+                hoverSound.play().catch(function () {});
+            }
 
-            // 1. Phục hồi dữ liệu từ LocalStorage
-            const LOCAL_STORAGE_CODE_KEY = "nier_editor_saved_code";
-            const LOCAL_STORAGE_LANG_KEY = "nier_editor_saved_lang";
+            function playClick() {
+                if (!state.soundEnabled || !clickSound) return;
+                clickSound.currentTime = 0;
+                clickSound.play().catch(function () {});
+            }
 
-            let savedCode = localStorage.getItem(LOCAL_STORAGE_CODE_KEY);
-            let savedLang = localStorage.getItem(LOCAL_STORAGE_LANG_KEY) || "htmlmixed";
+            function updateSoundIcon() {
+                const icon = state.soundEnabled ? "fa-volume-up" : "fa-volume-mute";
+                $("#soundToggleBtn").html('<i class="fas ' + icon + '"></i>')
+                    .toggleClass("active-modifier", !state.soundEnabled);
+            }
 
-            // Code mặc định nếu là lần đầu tiên truy cập
-            let defaultCode = ``;
+            // =========================================================
+            // UTILITY HELPERS
+            // =========================================================
+            function generateId() {
+                return "tab_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+            }
 
-            // Khôi phục dropdown ngôn ngữ
-            $('#languageSelect').val(savedLang);
+            function getFileExt(name) {
+                const idx = name.lastIndexOf(".");
+                return idx > 0 ? name.slice(idx).toLowerCase() : "";
+            }
 
-            // Gán dữ liệu ban đầu cho textarea trước khi khởi tạo CodeMirror
-            $('#codeEditor').val(savedCode !== null ? savedCode : defaultCode);
+            function detectLangFromFilename(name) {
+                const ext = getFileExt(name);
+                return EXT_TO_LANG[ext] || null;
+            }
 
-            // Khởi tạo CodeMirror
-            var editor = CodeMirror.fromTextArea(document.getElementById("codeEditor"), {
-                mode: savedLang, 
-                lineNumbers: true, 
-                matchBrackets: true,
-                autoCloseBrackets: true,
-                indentUnit: 4,
-                tabSize: 4,
-                indentWithTabs: true, 
-                lineWrapping: true,
-                extraKeys: {
-                    "Ctrl-S": function(cm) { $('#downloadBtn').click(); },
-                    "Cmd-S": function(cm) { $('#downloadBtn').click(); }
+            function getLangMeta(lang) {
+                return LANGUAGES[lang] || LANGUAGES.plaintext;
+            }
+
+            function getActiveTab() {
+                return state.tabs.find(function (t) { return t.id === state.activeTabId; }) || state.tabs[0] || null;
+            }
+
+            function escapeHtml(str) {
+                return String(str)
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;");
+            }
+
+            function getDefaultUntitledName(lang) {
+                const ext = getLangMeta(lang).ext;
+                let base = "untitled";
+                let candidate = base + ext;
+                let counter = 2;
+                while (state.tabs.some(function (t) { return t.name.toLowerCase() === candidate.toLowerCase(); })) {
+                    candidate = base + "-" + counter + ext;
+                    counter++;
                 }
-            });
+                return candidate;
+            }
 
-            // Ghi đè toàn cục sự kiện ấn Ctrl+S
-            $(window).on('keydown', function(e) {
-                if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
-                    e.preventDefault();
-                    $('#downloadBtn').click();
+            function ensureUniqueName(rawName) {
+                const clean = rawName.trim() || "untitled.txt";
+                if (!state.tabs.some(function (t) { return t.name.toLowerCase() === clean.toLowerCase(); })) {
+                    return clean;
                 }
-            });
+                const dotIdx = clean.lastIndexOf(".");
+                const base = dotIdx > 0 ? clean.slice(0, dotIdx) : clean;
+                const ext = dotIdx > 0 ? clean.slice(dotIdx) : "";
+                let counter = 2;
+                let candidate = base + " (" + counter + ")" + ext;
+                while (state.tabs.some(function (t) { return t.name.toLowerCase() === candidate.toLowerCase(); })) {
+                    counter++;
+                    candidate = base + " (" + counter + ")" + ext;
+                }
+                return candidate;
+            }
 
-            // THUẬT TOÁN TẠO INDENT GUIDES BẰNG OVERLAY
-            editor.addOverlay({
-                token: function(stream) {
-                    var ch = stream.peek();
-                    if (ch === " " || ch === "\t") {
-                        var col = stream.column();
-                        var isLeading = /^[ \t]*$/.test(stream.string.substring(0, col));
-                        if (isLeading) {
-                            stream.next();
-                            if (ch === "\t" || col % 4 === 0) {
-                                return "indent-guide"; 
-                            }
-                            return null;
+            // =========================================================
+            // PERSISTENCE (localStorage + Legacy Migration)
+            // =========================================================
+            function loadStateFromStorage() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY_V2);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && Array.isArray(parsed.tabs) && parsed.tabs.length > 0) {
+                            state.tabs = parsed.tabs.map(function (t) {
+                                const lang = LANGUAGES[t.language] ? t.language : (detectLangFromFilename(t.name || "") || "plaintext");
+                                return {
+                                    id: t.id || generateId(),
+                                    name: typeof t.name === "string" && t.name.trim() ? t.name.trim() : "untitled" + getLangMeta(lang).ext,
+                                    language: lang,
+                                    content: typeof t.content === "string" ? t.content : ""
+                                };
+                            });
+                            state.activeTabId = state.tabs.some(function (t) { return t.id === parsed.activeTabId; })
+                                ? parsed.activeTabId
+                                : state.tabs[0].id;
+                            state.theme = VALID_THEMES.includes(parsed.theme) ? parsed.theme : "nier-classic";
+                            state.fontSize = Math.min(28, Math.max(11, Number(parsed.fontSize) || 15));
+                            state.wordWrap = typeof parsed.wordWrap === "boolean" ? parsed.wordWrap : true;
+                            state.minimap = typeof parsed.minimap === "boolean" ? parsed.minimap : true;
+                            state.tabSize = parsed.tabSize === 2 ? 2 : 4;
+                            state.insertSpaces = typeof parsed.insertSpaces === "boolean" ? parsed.insertSpaces : false;
+                            state.previewOpen = Boolean(parsed.previewOpen);
+                            state.soundEnabled = typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true;
+                            return;
                         }
                     }
-                    stream.skipToEnd();
-                    return null;
+                } catch (err) {
+                    console.warn("Could not parse saved v2 state:", err);
                 }
-            });
 
-            // Xử lý đổi ngôn ngữ và LƯU LẠI VÀO CACHE
-            $('#languageSelect').on('change', function() {
-                clickSound.currentTime = 0;
-                clickSound.play();
-                var selectedMode = $(this).val();
-                editor.setOption("mode", selectedMode);
-                localStorage.setItem(LOCAL_STORAGE_LANG_KEY, selectedMode);
-            });
-
-            // Logic Format/Origin (Beautify)
-            let isFormatted = false;
-            let originalCodeData = "";
-
-            $('#formatToggleBtn').on('click', function() {
-                clickSound.currentTime = 0;
-                clickSound.play();
-
-                if (!isFormatted) {
-                    originalCodeData = editor.getValue();
-                    if (!originalCodeData.trim()) return;
-
-                    let selectedMode = $('#languageSelect').val();
-                    let formattedCode = originalCodeData;
-
-                    let beautifyOptions = {
-                        indent_size: 1,
-                        indent_char: "\t",
-                        indent_with_tabs: true,
-                        wrap_line_length: 0
-                    };
-
-                    try {
-                        if (selectedMode === "application/json") {
-                            formattedCode = JSON.stringify(JSON.parse(originalCodeData), null, "\t");
-                        } else if (selectedMode === "htmlmixed" || selectedMode === "xml") {
-                            formattedCode = html_beautify(originalCodeData, beautifyOptions);
-                        } else if (selectedMode === "css") {
-                            formattedCode = css_beautify(originalCodeData, beautifyOptions);
-                        } else if (selectedMode === "javascript") {
-                            formattedCode = js_beautify(originalCodeData, beautifyOptions);
-                        } 
-                        
-                        editor.setValue(formattedCode);
-                        isFormatted = true;
-                        $(this).html('<i class="fas fa-undo"></i> Origin');
-                    } catch (error) {
-                        showPopup("SYSTEM ALERT", "<p>Cannot beautify! Syntax error or Language not supported for auto-format.</p>");
+                // Legacy migration from CodeMirror 5 keys
+                let legacyCode = null;
+                let legacyLang = "html";
+                try {
+                    legacyCode = localStorage.getItem(LEGACY_CODE_KEY);
+                    const rawLegacyLang = localStorage.getItem(LEGACY_LANG_KEY);
+                    if (rawLegacyLang && LEGACY_MODE_MAP[rawLegacyLang]) {
+                        legacyLang = LEGACY_MODE_MAP[rawLegacyLang];
                     }
+                } catch (err) {
+                    console.warn("Could not read legacy storage keys:", err);
+                }
+
+                const firstTab = {
+                    id: generateId(),
+                    name: "untitled" + getLangMeta(legacyLang).ext,
+                    language: legacyLang,
+                    content: legacyCode !== null ? legacyCode : ""
+                };
+                state.tabs = [firstTab];
+                state.activeTabId = firstTab.id;
+            }
+
+            function syncActiveModelContent() {
+                const tab = getActiveTab();
+                if (!tab || !tabModels.has(tab.id)) return;
+                tab.content = tabModels.get(tab.id).getValue();
+            }
+
+            function persistStateNow() {
+                clearTimeout(saveTimer);
+                syncActiveModelContent();
+                try {
+                    localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(state));
+                    setSaveIndicator(false);
+                } catch (err) {
+                    console.error("Failed to save state to localStorage:", err);
+                    $("#saveDot").addClass("saving");
+                    $("#saveText").text("SAVE ERROR");
+                }
+            }
+
+            function scheduleSave() {
+                setSaveIndicator(true);
+                clearTimeout(saveTimer);
+                saveTimer = setTimeout(function () {
+                    persistStateNow();
+                }, 250);
+            }
+
+            function setSaveIndicator(saving) {
+                if (saving) {
+                    $("#saveDot").addClass("saving");
+                    $("#saveText").text("SAVING...");
                 } else {
-                    editor.setValue(originalCodeData);
-                    isFormatted = false;
-                    $(this).html('<i class="fas fa-align-left"></i> Beautify');
+                    $("#saveDot").removeClass("saving");
+                    $("#saveText").text("AUTO-SAVED");
                 }
-            });
+            }
 
-            // XỬ LÝ LƯU TỰ ĐỘNG (AUTO-SAVE) KHI GÕ CODE
-            editor.on("change", function(cm, changeObj) {
-                // Lưu code hiện tại vào LocalStorage
-                localStorage.setItem(LOCAL_STORAGE_CODE_KEY, cm.getValue());
+            // =========================================================
+            // MONACO THEMES (Color-only definitions)
+            // =========================================================
+            function defineMonacoThemes(monaco) {
+                // 1. NieR Classic (Default)
+                monaco.editor.defineTheme("nier-classic", {
+                    base: "vs",
+                    inherit: true,
+                    rules: [
+                        { token: "",               foreground: "4b4340" },
+                        { token: "comment",        foreground: "706b5b", fontStyle: "italic" },
+                        { token: "keyword",        foreground: "a32626", fontStyle: "bold" },
+                        { token: "keyword.json",   foreground: "8a3800", fontStyle: "bold" },
+                        { token: "string",         foreground: "1e6e1e" },
+                        { token: "string.value",   foreground: "1e6e1e" },
+                        { token: "number",         foreground: "004b87", fontStyle: "bold" },
+                        { token: "tag",            foreground: "a32626", fontStyle: "bold" },
+                        { token: "metatag",        foreground: "706b5b", fontStyle: "bold" },
+                        { token: "attribute.name", foreground: "8a3800", fontStyle: "bold" },
+                        { token: "attribute.value",foreground: "1e6e1e" },
+                        { token: "type",           foreground: "1a4675", fontStyle: "bold" },
+                        { token: "identifier",     foreground: "2c2725" },
+                        { token: "delimiter",      foreground: "4b4340" },
+                        { token: "operator",       foreground: "2c2725", fontStyle: "bold" },
+                        { token: "variable",       foreground: "1a4675" }
+                    ],
+                    colors: {
+                        "editor.background": "#dad4be",
+                        "editor.foreground": "#4b4340",
+                        "editorGutter.background": "#c8c1a8",
+                        "editorLineNumber.foreground": "#6c6556",
+                        "editorLineNumber.activeForeground": "#2f2926",
+                        "editor.lineHighlightBackground": "#cec7af",
+                        "editor.selectionBackground": "#9e967f80",
+                        "editor.inactiveSelectionBackground": "#b5ae9866",
+                        "editorCursor.foreground": "#4b4340",
+                        "editorIndentGuide.background": "#4b434038",
+                        "editorIndentGuide.activeBackground": "#4b434080",
+                        "editorBracketMatch.background": "#4e493a",
+                        "editorBracketMatch.border": "#4b4340",
+                        "editorWidget.background": "#d8d2ba",
+                        "editorWidget.border": "#4b4340",
+                        "editorSuggestWidget.background": "#d8d2ba",
+                        "editorSuggestWidget.border": "#4b4340",
+                        "editorSuggestWidget.selectedBackground": "#b8b199",
+                        "editorSuggestWidget.foreground": "#4b4340",
+                        "input.background": "#e5e0ca",
+                        "input.border": "#4b4340",
+                        "input.foreground": "#4b4340",
+                        "minimap.background": "#cfc9b2",
+                        "scrollbarSlider.background": "#64625680",
+                        "scrollbarSlider.hoverBackground": "#4b4340b3",
+                        "scrollbarSlider.activeBackground": "#4b4340"
+                    }
+                });
 
-                // Xử lý hủy chế độ Origin nếu đang gõ code
-                if (changeObj.origin !== "setValue" && isFormatted) {
-                    isFormatted = false;
-                    $('#formatToggleBtn').html('<i class="fas fa-align-left"></i> Beautify');
+                // 2. Dark Theme
+                monaco.editor.defineTheme("dark-theme", {
+                    base: "vs-dark",
+                    inherit: true,
+                    rules: [
+                        { token: "",                foreground: "f8f8f2" },
+                        { token: "comment",         foreground: "6272a4", fontStyle: "italic" },
+                        { token: "keyword",         foreground: "bd93f9", fontStyle: "bold" },
+                        { token: "operator",        foreground: "ff79c6" },
+                        { token: "string",          foreground: "50fa7b" },
+                        { token: "string.key.json", foreground: "8be9fd" },
+                        { token: "string.value.json", foreground: "f1fa8c" },
+                        { token: "number",          foreground: "ffb86c" },
+                        { token: "constant",        foreground: "f1fa8c" },
+                        { token: "tag",             foreground: "ff79c6" },
+                        { token: "metatag",         foreground: "ff79c6" },
+                        { token: "attribute.name",  foreground: "8be9fd" },
+                        { token: "attribute.value", foreground: "f1fa8c" },
+                        { token: "type",            foreground: "8be9fd", fontStyle: "italic" },
+                        { token: "delimiter",       foreground: "f8f8f2" },
+                        { token: "identifier",      foreground: "f8f8f2" },
+                        { token: "variable",        foreground: "f8f8f2" },
+                        { token: "regexp",          foreground: "ff5555" }
+                    ],
+                    colors: {
+                        "editor.background": "#1e1f29",
+                        "editor.foreground": "#f8f8f2",
+                        "editorGutter.background": "#1b1c26",
+                        "editorLineNumber.foreground": "#6272a4",
+                        "editorLineNumber.activeForeground": "#f8f8f2",
+                        "editor.lineHighlightBackground": "#2a2c3a",
+                        "editor.selectionBackground": "#44475a",
+                        "editor.inactiveSelectionBackground": "#44475a80",
+                        "editorCursor.foreground": "#f8f8f2",
+                        "editorIndentGuide.background": "#44475a70",
+                        "editorIndentGuide.activeBackground": "#bd93f999",
+                        "editorBracketMatch.background": "#44475a",
+                        "editorBracketMatch.border": "#bd93f9",
+                        "editorWidget.background": "#222430",
+                        "editorWidget.border": "#44475a",
+                        "minimap.background": "#191a23",
+                        "scrollbarSlider.background": "#44475a99",
+                        "scrollbarSlider.hoverBackground": "#6272a4cc"
+                    }
+                });
+
+                // 3. Light Theme
+                monaco.editor.defineTheme("light-theme", {
+                    base: "vs",
+                    inherit: true,
+                    rules: [
+                        { token: "comment",        foreground: "6b7280", fontStyle: "italic" },
+                        { token: "keyword",        foreground: "2563eb", fontStyle: "bold" },
+                        { token: "string",         foreground: "15803d" },
+                        { token: "number",         foreground: "b45309" },
+                        { token: "tag",            foreground: "1d4ed8" },
+                        { token: "attribute.name", foreground: "0369a1" },
+                        { token: "attribute.value",foreground: "15803d" },
+                        { token: "type",           foreground: "7c3aed" }
+                    ],
+                    colors: {
+                        "editor.background": "#ffffff",
+                        "editor.foreground": "#1f2937",
+                        "editorGutter.background": "#f9fafb",
+                        "editorLineNumber.foreground": "#9ca3af",
+                        "editorLineNumber.activeForeground": "#1f2937",
+                        "editor.lineHighlightBackground": "#f3f4f6",
+                        "editor.selectionBackground": "#bfdbfe",
+                        "editorCursor.foreground": "#2563eb",
+                        "editorIndentGuide.background": "#e5e7eb",
+                        "editorIndentGuide.activeBackground": "#93c5fd",
+                        "editorBracketMatch.background": "#dbeafe",
+                        "editorBracketMatch.border": "#2563eb"
+                    }
+                });
+
+                // 4. High Contrast
+                monaco.editor.defineTheme("high-contrast", {
+                    base: "hc-black",
+                    inherit: true,
+                    rules: [
+                        { token: "",               foreground: "ffffff" },
+                        { token: "comment",        foreground: "7ca668", fontStyle: "italic" },
+                        { token: "keyword",        foreground: "00ffff", fontStyle: "bold" },
+                        { token: "string",         foreground: "ffff00" },
+                        { token: "number",         foreground: "ff99ff" },
+                        { token: "tag",            foreground: "00ffff", fontStyle: "bold" },
+                        { token: "attribute.name", foreground: "00ff66" },
+                        { token: "attribute.value",foreground: "ffff00" },
+                        { token: "type",           foreground: "00ff66", fontStyle: "bold" },
+                        { token: "operator",       foreground: "ffffff", fontStyle: "bold" }
+                    ],
+                    colors: {
+                        "editor.background": "#000000",
+                        "editor.foreground": "#ffffff",
+                        "editorGutter.background": "#000000",
+                        "editorLineNumber.foreground": "#d4d4d4",
+                        "editorLineNumber.activeForeground": "#ffff00",
+                        "editor.lineHighlightBorder": "#00ffff",
+                        "editor.selectionBackground": "#264f78",
+                        "editorCursor.foreground": "#ffff00",
+                        "editorBracketMatch.border": "#ffff00",
+                        "editorIndentGuide.background": "#333333",
+                        "editorIndentGuide.activeBackground": "#00ffff"
+                    }
+                });
+            }
+
+            // =========================================================
+            // THEME & UI SYNC HELPERS
+            // =========================================================
+            function applyTheme(themeId) {
+                const chosen = VALID_THEMES.includes(themeId) ? themeId : "nier-classic";
+                state.theme = chosen;
+                document.documentElement.setAttribute("data-theme", chosen);
+                $("#themeSelect").val(chosen);
+                if (monacoRef) {
+                    monacoRef.editor.setTheme(chosen);
                 }
-            });
+                persistStateNow();
+            }
 
-            // Xử lý tải code xuống (Download)
-            $('#downloadBtn').on('click', function() {
-                clickSound.currentTime = 0;
-                clickSound.play();
+            function resetFormatToggle() {
+                isFormatted = false;
+                originalCodeData = "";
+                formattedTabId = null;
+                $("#formatToggleBtn")
+                    .html('<i class="fas fa-align-left"></i> Beautify')
+                    .removeClass("active-modifier");
+            }
 
-                var codeContent = editor.getValue();
-                
-                if(!codeContent.trim()) {
-                    showPopup("SYSTEM ALERT", "<p>Editor is empty. There is nothing to download.</p>");
+            function updateStatusBar() {
+                if (!editor) return;
+                const model = editor.getModel();
+                const pos = editor.getPosition();
+                const sel = editor.getSelection();
+
+                let selText = "";
+                if (sel && !sel.isEmpty() && model) {
+                    const selectedLen = model.getValueInRange(sel).length;
+                    selText = " (" + selectedLen + " selected)";
+                }
+
+                if (pos) {
+                    $("#statusCursor").text("Ln " + pos.lineNumber + ", Col " + pos.column + selText);
+                }
+                if (model) {
+                    $("#statusCounts").text(model.getLineCount() + " lines · " + model.getValueLength() + " chars");
+                }
+
+                $("#statusIndentBtn").text((state.insertSpaces ? "Spaces: " : "Tabs: ") + state.tabSize);
+                $("#statusWrapBtn").text("Wrap: " + (state.wordWrap ? "ON" : "OFF"));
+                $("#statusMinimapBtn").text("Minimap: " + (state.minimap ? "ON" : "OFF"));
+                $("#statusFontSize").text(state.fontSize + "px");
+
+                const tab = getActiveTab();
+                const lang = tab ? tab.language : "plaintext";
+                $("#statusLangBadge").text(getLangMeta(lang).label);
+                $("#languageSelect").val(lang);
+            }
+
+            function applyEditorOptions() {
+                if (!editor) return;
+                editor.updateOptions({
+                    fontSize: state.fontSize,
+                    wordWrap: state.wordWrap ? "on" : "off",
+                    minimap: { enabled: state.minimap },
+                    tabSize: state.tabSize,
+                    insertSpaces: state.insertSpaces
+                });
+                const model = editor.getModel();
+                if (model) {
+                    model.updateOptions({
+                        tabSize: state.tabSize,
+                        insertSpaces: state.insertSpaces
+                    });
+                }
+                updateStatusBar();
+            }
+
+            // =========================================================
+            // MULTI-TAB MANAGEMENT
+            // =========================================================
+            function getOrCreateModel(tab) {
+                if (tabModels.has(tab.id)) {
+                    return tabModels.get(tab.id);
+                }
+                const model = monacoRef.editor.createModel(tab.content || "", tab.language);
+                model.updateOptions({
+                    tabSize: state.tabSize,
+                    insertSpaces: state.insertSpaces
+                });
+                model.onDidChangeContent(function () {
+                    tab.content = model.getValue();
+                    if (!isSwitchingTab) {
+                        if (isFormatted && formattedTabId === tab.id) {
+                            resetFormatToggle();
+                        }
+                        scheduleSave();
+                        if (state.previewOpen && tab.id === state.activeTabId) {
+                            schedulePreviewUpdate();
+                        }
+                    }
+                    if (tab.id === state.activeTabId) {
+                        updateStatusBar();
+                    }
+                });
+                tabModels.set(tab.id, model);
+                return model;
+            }
+
+            function renderTabs() {
+                const container = $("#tabsList").empty();
+                state.tabs.forEach(function (tab) {
+                    const meta = getLangMeta(tab.language);
+                    const isActive = tab.id === state.activeTabId;
+                    const $tab = $("<div>")
+                        .addClass("editor-tab" + (isActive ? " active" : ""))
+                        .attr("data-tab-id", tab.id)
+                        .attr("title", tab.name + " (Double-click to rename)");
+
+                    $tab.append($("<i>").addClass(meta.icon + " tab-icon"));
+                    $tab.append($("<span>").addClass("tab-name").text(tab.name));
+
+                    const $close = $("<button>")
+                        .addClass("tab-close")
+                        .attr("type", "button")
+                        .attr("title", "Close tab")
+                        .html("&times;")
+                        .on("click", function (e) {
+                            e.stopPropagation();
+                            playClick();
+                            closeTab(tab.id);
+                        });
+                    $tab.append($close);
+
+                    $tab.on("click", function () {
+                        if (tab.id !== state.activeTabId) {
+                            playClick();
+                            switchToTab(tab.id);
+                        }
+                    });
+
+                    $tab.on("dblclick", function (e) {
+                        if ($(e.target).hasClass("tab-close")) return;
+                        playClick();
+                        openRenamePopup(tab.id);
+                    });
+
+                    container.append($tab);
+                });
+
+                const activeEl = container.find(".editor-tab.active")[0];
+                if (activeEl && activeEl.scrollIntoView) {
+                    activeEl.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+                }
+            }
+
+            function switchToTab(tabId) {
+                const target = state.tabs.find(function (t) { return t.id === tabId; });
+                if (!target || !editor) return;
+
+                const current = getActiveTab();
+                if (current && current.id !== tabId) {
+                    tabViewStates.set(current.id, editor.saveViewState());
+                }
+
+                isSwitchingTab = true;
+                state.activeTabId = tabId;
+                const model = getOrCreateModel(target);
+                editor.setModel(model);
+                const savedView = tabViewStates.get(tabId);
+                if (savedView) {
+                    editor.restoreViewState(savedView);
+                }
+                isSwitchingTab = false;
+
+                if (isFormatted && formattedTabId !== tabId) {
+                    resetFormatToggle();
+                }
+
+                renderTabs();
+                updateStatusBar();
+                if (state.previewOpen) {
+                    updatePreviewNow();
+                }
+                persistStateNow();
+                editor.focus();
+            }
+
+            function createNewTab(options) {
+                const opts = options || {};
+                const lang = opts.language && LANGUAGES[opts.language] ? opts.language : "html";
+                const name = opts.name ? ensureUniqueName(opts.name) : getDefaultUntitledName(lang);
+                const tab = {
+                    id: generateId(),
+                    name: name,
+                    language: lang,
+                    content: typeof opts.content === "string" ? opts.content : ""
+                };
+                state.tabs.push(tab);
+                if (editor) {
+                    getOrCreateModel(tab);
+                    switchToTab(tab.id);
+                } else {
+                    state.activeTabId = tab.id;
+                    renderTabs();
+                }
+                return tab;
+            }
+
+            function closeTab(tabId) {
+                const idx = state.tabs.findIndex(function (t) { return t.id === tabId; });
+                if (idx === -1) return;
+
+                // Closing last tab resets it to a fresh untitled.html
+                if (state.tabs.length === 1) {
+                    const oldModel = tabModels.get(tabId);
+                    if (oldModel) {
+                        oldModel.dispose();
+                        tabModels.delete(tabId);
+                    }
+                    tabViewStates.delete(tabId);
+
+                    const freshTab = {
+                        id: generateId(),
+                        name: "untitled.html",
+                        language: "html",
+                        content: ""
+                    };
+                    state.tabs = [freshTab];
+                    state.activeTabId = freshTab.id;
+                    resetFormatToggle();
+                    isSwitchingTab = true;
+                    editor.setModel(getOrCreateModel(freshTab));
+                    isSwitchingTab = false;
+                    renderTabs();
+                    updateStatusBar();
+                    if (state.previewOpen) updatePreviewNow();
+                    persistStateNow();
                     return;
                 }
 
-                var ext = $('#languageSelect').find(':selected').data('ext');
-                
-                let formHTML = `
-                    <p style="text-align:left;">Enter a name for your file:</p>
-                    <input type="text" id="fileNameInput" class="popup-input" value="nier_source_code" style="width: 100%; padding: 8px; margin-top: 10px; background: rgba(216,210,186,0.8); border: 2px solid #4b4340; outline: none; color:#4b4340; font-family: 'Montserrat', sans-serif; font-weight: bold;">
-                    <p style="text-align:left; font-size: 12px; margin-top: 5px;">Extension: <b>${ext}</b></p>
-                `;
+                const wasActive = tabId === state.activeTabId;
+                state.tabs.splice(idx, 1);
 
-                showPopup("DOWNLOAD FILE", formHTML, [
+                const oldModel = tabModels.get(tabId);
+                if (oldModel) {
+                    oldModel.dispose();
+                    tabModels.delete(tabId);
+                }
+                tabViewStates.delete(tabId);
+
+                if (formattedTabId === tabId) {
+                    resetFormatToggle();
+                }
+
+                if (wasActive) {
+                    const nextTab = state.tabs[Math.min(idx, state.tabs.length - 1)];
+                    switchToTab(nextTab.id);
+                } else {
+                    renderTabs();
+                    persistStateNow();
+                }
+            }
+
+            function openRenamePopup(tabId) {
+                const tab = state.tabs.find(function (t) { return t.id === tabId; });
+                if (!tab) return;
+
+                const formHTML =
+                    '<p style="text-align:left; margin-bottom:10px;">Enter a new file name:</p>' +
+                    '<input type="text" id="renameTabInput" class="popup-input" value="' + escapeHtml(tab.name) + '">' +
+                    '<p class="popup-helper">Changing extension (e.g. .js, .css, .md, .py) updates syntax language automatically.</p>';
+
+                showPopup("RENAME FILE", formHTML, [
                     {
-                        text: "SAVE TO DEVICE",
-                        action: function() {
-                            let inputName = $('#fileNameInput').val().trim();
-                            if(!inputName) inputName = "untitled";
-                            
-                            let finalFilename = inputName + ext;
-                            
-                            var blob = new Blob([codeContent], { type: "text/plain;charset=utf-8" });
-                            var link = document.createElement("a");
-                            link.href = URL.createObjectURL(blob);
-                            link.download = finalFilename;
-                            
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
-                            
-                            closePopup();
+                        text: "RENAME",
+                        action: function () {
+                            const raw = $("#renameTabInput").val().trim();
+                            if (!raw) return;
+                            tab.name = raw;
+                            const detected = detectLangFromFilename(raw);
+                            if (detected && LANGUAGES[detected]) {
+                                tab.language = detected;
+                                if (tabModels.has(tab.id)) {
+                                    monacoRef.editor.setModelLanguage(tabModels.get(tab.id), detected);
+                                }
+                            }
+                            renderTabs();
+                            updateStatusBar();
+                            if (state.previewOpen) updatePreviewNow();
+                            persistStateNow();
+                            closePopup(false);
                         }
                     },
                     {
                         text: "CANCEL",
-                        action: function() { closePopup(); }
+                        action: function () { closePopup(false); }
                     }
                 ]);
+
+                setTimeout(function () {
+                    const input = document.getElementById("renameTabInput");
+                    if (input) {
+                        input.focus();
+                        const dot = input.value.lastIndexOf(".");
+                        input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
+                        $(input).on("keydown", function (e) {
+                            if (e.key === "Enter") {
+                                $("#popupButtons .popup-btn").first().click();
+                            }
+                        });
+                    }
+                }, 60);
+            }
+
+            // =========================================================
+            // LIVE PREVIEW (HTML/XML iframe & Markdown)
+            // =========================================================
+            function togglePreview(forceState) {
+                state.previewOpen = typeof forceState === "boolean" ? forceState : !state.previewOpen;
+                $("#workspaceSplit").toggleClass("preview-open", state.previewOpen);
+                $("#previewToggleBtn").toggleClass("active-modifier", state.previewOpen);
+
+                if (state.previewOpen) {
+                    updatePreviewNow();
+                } else {
+                    clearTimeout(previewTimer);
+                }
+
+                if (editor) {
+                    setTimeout(function () { editor.layout(); }, 20);
+                }
+                persistStateNow();
+            }
+
+            function schedulePreviewUpdate() {
+                clearTimeout(previewTimer);
+                previewTimer = setTimeout(updatePreviewNow, 260);
+            }
+
+            function updatePreviewNow() {
+                if (!state.previewOpen) return;
+                const tab = getActiveTab();
+                if (!tab) return;
+
+                const $iframe = $("#htmlPreviewFrame");
+                const $md = $("#markdownPreview");
+                const $notice = $("#previewNotice");
+                const $jumpBtn = $("#jumpToHtmlTabBtn");
+                const content = tabModels.has(tab.id) ? tabModels.get(tab.id).getValue() : tab.content;
+
+                $iframe.hide();
+                $md.hide();
+                $notice.hide();
+                $jumpBtn.hide();
+
+                $("#previewTitle").text(tab.name);
+
+                if (tab.language === "html" || tab.language === "xml") {
+                    $("#previewModeTag").text(tab.language.toUpperCase());
+                    $iframe.show();
+                    $iframe[0].srcdoc = content || '<!DOCTYPE html><html><body style="font-family:sans-serif;color:#666;padding:24px;">Empty document — start typing HTML to preview live.</body></html>';
+                } else if (tab.language === "markdown") {
+                    $("#previewModeTag").text("MARKDOWN");
+                    $md.show();
+                    if (typeof marked !== "undefined" && typeof marked.parse === "function") {
+                        $md.html(marked.parse(content || "_Empty Markdown document._"));
+                    } else {
+                        $md.text(content || "Empty Markdown document.");
+                    }
+                } else {
+                    $("#previewModeTag").text(getLangMeta(tab.language).label);
+                    $notice.css("display", "flex");
+                    const htmlTab = state.tabs.find(function (t) { return t.language === "html"; });
+                    if (tab.language === "css" || tab.language === "javascript") {
+                        $("#previewNoticeText").text(
+                            "Live Preview renders HTML, XML, and Markdown tabs. Link your CSS/JS inside an HTML tab to preview it."
+                        );
+                    } else {
+                        $("#previewNoticeText").text(
+                            "Live Preview is available for HTML, XML, and Markdown files."
+                        );
+                    }
+                    if (htmlTab) {
+                        $jumpBtn.show().off("click").on("click", function () {
+                            playClick();
+                            switchToTab(htmlTab.id);
+                        });
+                    }
+                }
+            }
+
+            // Split Resizer drag logic
+            function initSplitResizer() {
+                const resizer = document.getElementById("splitResizer");
+                const split = document.getElementById("workspaceSplit");
+                const editorPane = document.getElementById("editorPane");
+                const previewPane = document.getElementById("previewPane");
+                const shield = document.getElementById("resizeShield");
+                let dragging = false;
+
+                resizer.addEventListener("mousedown", function (e) {
+                    e.preventDefault();
+                    dragging = true;
+                    resizer.classList.add("dragging");
+                    shield.classList.add("active");
+                });
+
+                window.addEventListener("mousemove", function (e) {
+                    if (!dragging) return;
+                    const rect = split.getBoundingClientRect();
+                    const offsetX = e.clientX - rect.left;
+                    const totalW = rect.width;
+                    const minPx = 220;
+                    const clamped = Math.max(minPx, Math.min(totalW - minPx, offsetX));
+                    const editorPct = (clamped / totalW) * 100;
+                    const previewPct = 100 - editorPct;
+                    editorPane.style.flex = "0 0 " + editorPct.toFixed(2) + "%";
+                    previewPane.style.flex = "1 1 " + previewPct.toFixed(2) + "%";
+                    if (editor) editor.layout();
+                });
+
+                window.addEventListener("mouseup", function () {
+                    if (!dragging) return;
+                    dragging = false;
+                    resizer.classList.remove("dragging");
+                    shield.classList.remove("active");
+                    if (editor) editor.layout();
+                });
+            }
+
+            // =========================================================
+            // FILE OPEN / DRAG & DROP
+            // =========================================================
+            function handleIncomingFiles(fileList) {
+                if (!fileList || !fileList.length) return;
+                Array.from(fileList).forEach(function (file) {
+                    const reader = new FileReader();
+                    reader.onload = function (ev) {
+                        const text = typeof ev.target.result === "string" ? ev.target.result : "";
+                        const lang = detectLangFromFilename(file.name) || "plaintext";
+                        createNewTab({
+                            name: file.name,
+                            language: lang,
+                            content: text
+                        });
+                    };
+                    reader.readAsText(file);
+                });
+            }
+
+            function initDragAndDrop() {
+                const shell = document.getElementById("ideShell");
+                const overlay = document.getElementById("dropOverlay");
+                let dragDepth = 0;
+
+                shell.addEventListener("dragenter", function (e) {
+                    if (e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files")) {
+                        e.preventDefault();
+                        dragDepth++;
+                        overlay.classList.add("visible");
+                    }
+                });
+
+                shell.addEventListener("dragover", function (e) {
+                    if (e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files")) {
+                        e.preventDefault();
+                    }
+                });
+
+                shell.addEventListener("dragleave", function () {
+                    dragDepth = Math.max(0, dragDepth - 1);
+                    if (dragDepth === 0) {
+                        overlay.classList.remove("visible");
+                    }
+                });
+
+                shell.addEventListener("drop", function (e) {
+                    dragDepth = 0;
+                    overlay.classList.remove("visible");
+                    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                        e.preventDefault();
+                        playClick();
+                        handleIncomingFiles(e.dataTransfer.files);
+                    }
+                });
+            }
+
+            // =========================================================
+            // BEAUTIFY / ORIGIN TOGGLE
+            // =========================================================
+            function handleBeautifyToggle() {
+                const tab = getActiveTab();
+                if (!editor || !tab) return;
+
+                if (!isFormatted) {
+                    const raw = editor.getValue();
+                    if (!raw.trim()) return;
+
+                    originalCodeData = raw;
+                    formattedTabId = tab.id;
+                    const beautifyOptions = {
+                        indent_size: state.insertSpaces ? state.tabSize : 1,
+                        indent_char: state.insertSpaces ? " " : "\t",
+                        indent_with_tabs: !state.insertSpaces,
+                        wrap_line_length: 0
+                    };
+
+                    try {
+                        let formatted = null;
+                        if (tab.language === "json") {
+                            const space = state.insertSpaces ? state.tabSize : "\t";
+                            formatted = JSON.stringify(JSON.parse(raw), null, space);
+                        } else if ((tab.language === "html" || tab.language === "xml") && typeof html_beautify === "function") {
+                            formatted = html_beautify(raw, beautifyOptions);
+                        } else if (tab.language === "css" && typeof css_beautify === "function") {
+                            formatted = css_beautify(raw, beautifyOptions);
+                        } else if ((tab.language === "javascript" || tab.language === "typescript") && typeof js_beautify === "function") {
+                            formatted = js_beautify(raw, beautifyOptions);
+                        }
+
+                        if (formatted !== null) {
+                            isSwitchingTab = true;
+                            editor.setValue(formatted);
+                            isSwitchingTab = false;
+                            isFormatted = true;
+                            $("#formatToggleBtn")
+                                .html('<i class="fas fa-undo"></i> Origin')
+                                .addClass("active-modifier");
+                            scheduleSave();
+                            if (state.previewOpen) schedulePreviewUpdate();
+                        } else {
+                            // Fallback to Monaco built-in formatter
+                            const action = editor.getAction("editor.action.formatDocument");
+                            if (action) {
+                                action.run().then(function () {
+                                    if (editor.getValue() !== originalCodeData) {
+                                        isFormatted = true;
+                                        $("#formatToggleBtn")
+                                            .html('<i class="fas fa-undo"></i> Origin')
+                                            .addClass("active-modifier");
+                                        scheduleSave();
+                                    } else {
+                                        showPopup("SYSTEM ALERT", "<p>No auto-formatter available for <b>" + escapeHtml(getLangMeta(tab.language).label) + "</b>.</p>");
+                                        resetFormatToggle();
+                                    }
+                                });
+                            } else {
+                                showPopup("SYSTEM ALERT", "<p>Auto-format is not supported for <b>" + escapeHtml(getLangMeta(tab.language).label) + "</b>.</p>");
+                                resetFormatToggle();
+                            }
+                        }
+                    } catch (err) {
+                        resetFormatToggle();
+                        showPopup("SYSTEM ALERT", "<p>Cannot beautify! Syntax error detected:<br><small style='opacity:0.85;'>" + escapeHtml(err.message) + "</small></p>");
+                    }
+                } else {
+                    isSwitchingTab = true;
+                    editor.setValue(originalCodeData);
+                    isSwitchingTab = false;
+                    resetFormatToggle();
+                    scheduleSave();
+                    if (state.previewOpen) schedulePreviewUpdate();
+                }
+            }
+
+            // =========================================================
+            // DOWNLOAD POPUP
+            // =========================================================
+            function openDownloadPopup() {
+                const tab = getActiveTab();
+                if (!editor || !tab) return;
+                const content = editor.getValue();
+
+                if (!content.trim()) {
+                    showPopup("SYSTEM ALERT", "<p>Active tab is empty. There is nothing to download.</p>");
+                    return;
+                }
+
+                const defaultExt = getLangMeta(tab.language).ext;
+                const formHTML =
+                    '<p style="text-align:left; margin-bottom:10px;">Enter a file name to save:</p>' +
+                    '<input type="text" id="fileNameInput" class="popup-input" value="' + escapeHtml(tab.name) + '">' +
+                    '<p class="popup-helper">Default extension if omitted: <b>' + escapeHtml(defaultExt) + '</b></p>';
+
+                showPopup("DOWNLOAD FILE", formHTML, [
+                    {
+                        text: "SAVE TO DEVICE",
+                        action: function () {
+                            let finalName = $("#fileNameInput").val().trim();
+                            if (!finalName) finalName = "untitled" + defaultExt;
+                            if (!getFileExt(finalName)) finalName += defaultExt;
+
+                            const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement("a");
+                            link.href = url;
+                            link.download = finalName;
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+                            closePopup(false);
+                        }
+                    },
+                    {
+                        text: "CANCEL",
+                        action: function () { closePopup(false); }
+                    }
+                ]);
+
+                setTimeout(function () {
+                    const input = document.getElementById("fileNameInput");
+                    if (input) {
+                        input.focus();
+                        const dot = input.value.lastIndexOf(".");
+                        input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
+                        $(input).on("keydown", function (e) {
+                            if (e.key === "Enter") {
+                                $("#popupButtons .popup-btn").first().click();
+                            }
+                        });
+                    }
+                }, 60);
+            }
+
+            // =========================================================
+            // EVENT BINDINGS
+            // =========================================================
+            function bindUIEvents() {
+                $(document).on("mouseenter", ".tool-btn, .themebutton, .nier-select, .status-btn, .editor-tab, .tab-action-btn", playHover);
+
+                $("#themeSelect").on("change", function () {
+                    playClick();
+                    applyTheme($(this).val());
+                });
+
+                $("#soundToggleBtn").on("click", function () {
+                    state.soundEnabled = !state.soundEnabled;
+                    updateSoundIcon();
+                    if (state.soundEnabled) playClick();
+                    persistStateNow();
+                });
+
+                $("#languageSelect").on("change", function () {
+                    playClick();
+                    const newLang = $(this).val();
+                    const tab = getActiveTab();
+                    if (!tab || !LANGUAGES[newLang]) return;
+                    tab.language = newLang;
+                    if (tabModels.has(tab.id)) {
+                        monacoRef.editor.setModelLanguage(tabModels.get(tab.id), newLang);
+                    }
+                    renderTabs();
+                    updateStatusBar();
+                    if (state.previewOpen) updatePreviewNow();
+                    persistStateNow();
+                });
+
+                $("#openFileBtn").on("click", function () {
+                    playClick();
+                    $("#openFileInput").click();
+                });
+
+                $("#openFileInput").on("change", function (e) {
+                    handleIncomingFiles(e.target.files);
+                    $(this).val("");
+                });
+
+                $("#newTabBtn, #tabAddQuickBtn").on("click", function () {
+                    playClick();
+                    const current = getActiveTab();
+                    createNewTab({ language: current ? current.language : "html" });
+                });
+
+                $("#renameTabBtn").on("click", function () {
+                    playClick();
+                    const tab = getActiveTab();
+                    if (tab) openRenamePopup(tab.id);
+                });
+
+                $("#formatToggleBtn").on("click", function () {
+                    playClick();
+                    handleBeautifyToggle();
+                });
+
+                $("#findBtn").on("click", function () {
+                    playClick();
+                    if (!editor) return;
+                    editor.focus();
+                    const action = editor.getAction("editor.action.startFindReplaceAction");
+                    if (action) action.run();
+                });
+
+                $("#commandPaletteBtn").on("click", function () {
+                    playClick();
+                    if (!editor) return;
+                    editor.focus();
+                    editor.trigger("toolbar", "editor.action.quickCommand");
+                });
+
+                $("#previewToggleBtn").on("click", function () {
+                    playClick();
+                    togglePreview();
+                });
+
+                $("#refreshPreviewBtn").on("click", function () {
+                    playClick();
+                    updatePreviewNow();
+                });
+
+                $("#closePreviewBtn").on("click", function () {
+                    playClick();
+                    togglePreview(false);
+                });
+
+                $("#copyAllBtn").on("click", function () {
+                    playClick();
+                    if (!editor) return;
+                    const text = editor.getValue();
+                    const $btn = $(this);
+                    const finishCopy = function () {
+                        $btn.addClass("copied-flash").html('<i class="fas fa-check"></i> Copied');
+                        setTimeout(function () {
+                            $btn.removeClass("copied-flash").html('<i class="fas fa-copy"></i> Copy');
+                        }, 1400);
+                    };
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(text).then(finishCopy).catch(function () {
+                            fallbackCopy(text);
+                            finishCopy();
+                        });
+                    } else {
+                        fallbackCopy(text);
+                        finishCopy();
+                    }
+                });
+
+                function fallbackCopy(text) {
+                    const ta = document.createElement("textarea");
+                    ta.value = text;
+                    ta.style.position = "fixed";
+                    ta.style.opacity = "0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(ta);
+                }
+
+                $("#downloadBtn").on("click", function () {
+                    playClick();
+                    openDownloadPopup();
+                });
+
+                // Status bar interactive buttons
+                $("#statusIndentBtn").on("click", function () {
+                    playClick();
+                    const idx = INDENT_MODES.findIndex(function (m) {
+                        return m.insertSpaces === state.insertSpaces && m.tabSize === state.tabSize;
+                    });
+                    const next = INDENT_MODES[(idx + 1) % INDENT_MODES.length];
+                    state.insertSpaces = next.insertSpaces;
+                    state.tabSize = next.tabSize;
+                    applyEditorOptions();
+                    persistStateNow();
+                });
+
+                $("#statusWrapBtn").on("click", function () {
+                    playClick();
+                    state.wordWrap = !state.wordWrap;
+                    applyEditorOptions();
+                    persistStateNow();
+                });
+
+                $("#statusMinimapBtn").on("click", function () {
+                    playClick();
+                    state.minimap = !state.minimap;
+                    applyEditorOptions();
+                    persistStateNow();
+                });
+
+                $("#fontDecBtn").on("click", function () {
+                    playClick();
+                    state.fontSize = Math.max(11, state.fontSize - 1);
+                    applyEditorOptions();
+                    persistStateNow();
+                });
+
+                $("#fontIncBtn").on("click", function () {
+                    playClick();
+                    state.fontSize = Math.min(28, state.fontSize + 1);
+                    applyEditorOptions();
+                    persistStateNow();
+                });
+
+                // Global Ctrl+S / Cmd+S shortcut
+                $(window).on("keydown", function (e) {
+                    if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+                        e.preventDefault();
+                        openDownloadPopup();
+                    }
+                });
+
+                // Save immediately before closing/refreshing tab
+                window.addEventListener("beforeunload", persistStateNow);
+
+                initSplitResizer();
+                initDragAndDrop();
+            }
+
+            // =========================================================
+            // BOOTSTRAP MONACO EDITOR
+            // =========================================================
+            function initMonaco() {
+                window.MonacoEnvironment = {
+                    getWorkerUrl: function () {
+                        const shim =
+                            "self.MonacoEnvironment = { baseUrl: '" + MONACO_CDN_BASE + "' };" +
+                            "importScripts('" + MONACO_CDN_BASE + "vs/base/worker/workerMain.js');";
+                        return "data:text/javascript;charset=utf-8," + encodeURIComponent(shim);
+                    }
+                };
+
+                if (typeof require !== "function") {
+                    $("#editorLoading").html('<span style="color:var(--error-color);">Failed to load Monaco loader. Check network connection.</span>');
+                    return;
+                }
+
+                require.config({ paths: { vs: MONACO_CDN_BASE + "vs" } });
+
+                require(["vs/editor/editor.main"], function (monaco) {
+                    monacoRef = monaco;
+                    defineMonacoThemes(monaco);
+
+                    const initialTab = getActiveTab();
+                    const initialModel = getOrCreateModel(initialTab);
+
+                    // Pre-create models for all cached tabs so state stays aligned
+                    state.tabs.forEach(function (t) {
+                        if (t.id !== initialTab.id) {
+                            getOrCreateModel(t);
+                        }
+                    });
+
+                    editor = monaco.editor.create(document.getElementById("monacoContainer"), {
+                        model: initialModel,
+                        theme: state.theme,
+                        automaticLayout: true,
+                        fontFamily: "Consolas, 'Cascadia Mono', 'Courier New', monospace",
+                        fontSize: state.fontSize,
+                        lineHeight: 22,
+                        wordWrap: state.wordWrap ? "on" : "off",
+                        minimap: { enabled: state.minimap },
+                        tabSize: state.tabSize,
+                        insertSpaces: state.insertSpaces,
+                        scrollBeyondLastLine: false,
+                        smoothScrolling: true,
+                        cursorBlinking: "smooth",
+                        renderWhitespace: "selection",
+                        bracketPairColorization: { enabled: true },
+                        guides: { indentation: true, bracketPairs: true },
+                        folding: true,
+                        padding: { top: 10, bottom: 10 }
+                    });
+
+                    editor.onDidChangeCursorPosition(updateStatusBar);
+                    editor.onDidChangeCursorSelection(updateStatusBar);
+
+                    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function () {
+                        openDownloadPopup();
+                    });
+
+                    $("#editorLoading").fadeOut(220);
+
+                    renderTabs();
+                    updateStatusBar();
+                    if (state.previewOpen) {
+                        $("#workspaceSplit").addClass("preview-open");
+                        $("#previewToggleBtn").addClass("active-modifier");
+                        updatePreviewNow();
+                    }
+                    editor.focus();
+                }, function (err) {
+                    console.error("Monaco load error:", err);
+                    $("#editorLoading").html('<span style="color:var(--error-color);">Failed to initialize Monaco Editor from CDN.</span>');
+                });
+            }
+
+            // =========================================================
+            // INITIALIZE APP
+            // =========================================================
+            $(document).ready(function () {
+                loadStateFromStorage();
+                document.documentElement.setAttribute("data-theme", state.theme);
+                $("#themeSelect").val(state.theme);
+                updateSoundIcon();
+                renderTabs();
+                bindUIEvents();
+                initMonaco();
             });
-        });
+        })();
     </script>
 </body>
 </html>
