@@ -31,6 +31,8 @@
   var activeRadarLoop = null;
   var activeMoveLoops = {};
   var activeSinkBubbleLoops = {};
+  var activeSinkAudioClips = {};
+  var activeDeckPopEntry = null;
   var activeDiveTimer = null;
   var activeDiveLoop = null;
 
@@ -209,6 +211,77 @@
     return playUrlOnce(url, volScale);
   }
 
+  function playTrackedClip(url, volScale, opts) {
+    opts = opts || {};
+    if (muted || !url || typeof Audio === 'undefined') return null;
+    try {
+      var el = new Audio(encodeURI(url));
+      var vs = volScale !== undefined ? volScale : 1.0;
+      el.volume = BB.clamp(sfxVol * vs, 0, 1);
+      var entry = {
+        el: el,
+        volScale: vs,
+        stopped: false,
+        fadeTimer: null,
+        maxTimer: null,
+        onCleanup: null
+      };
+
+      if (opts.sinkShipId) {
+        var bucketKey = opts.sinkShipId;
+        if (!activeSinkAudioClips[bucketKey]) activeSinkAudioClips[bucketKey] = [];
+        activeSinkAudioClips[bucketKey].push(entry);
+        entry.onCleanup = function () {
+          var arr = activeSinkAudioClips[bucketKey];
+          if (!arr) return;
+          var idx = arr.indexOf(entry);
+          if (idx >= 0) arr.splice(idx, 1);
+          if (arr.length === 0) delete activeSinkAudioClips[bucketKey];
+        };
+      } else if (opts.replaceDeckPop) {
+        if (activeDeckPopEntry) {
+          stopLoopEntry(activeDeckPopEntry, 80);
+        }
+        activeDeckPopEntry = entry;
+        entry.onCleanup = function () {
+          if (activeDeckPopEntry === entry) activeDeckPopEntry = null;
+        };
+      }
+
+      if (el.addEventListener) {
+        el.addEventListener('ended', function () {
+          entry.stopped = true;
+          if (entry.maxTimer) {
+            clearTimeout(entry.maxTimer);
+            entry.maxTimer = null;
+          }
+          if (entry.fadeTimer) {
+            clearInterval(entry.fadeTimer);
+            entry.fadeTimer = null;
+          }
+          if (entry.onCleanup) {
+            var fn = entry.onCleanup;
+            entry.onCleanup = null;
+            fn();
+          }
+        }, { once: true });
+      }
+
+      if (opts.maxDurationMs > 0) {
+        entry.maxTimer = setTimeout(function () {
+          entry.maxTimer = null;
+          stopLoopEntry(entry, opts.fadeOutMs !== undefined ? opts.fadeOutMs : 300);
+        }, opts.maxDurationMs);
+      }
+
+      var p = el.play();
+      if (p && p.catch) p.catch(function () {});
+      return entry;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function cancelPendingEchoes() {
     for (var i = 0; i < pendingEchoTimers.length; i++) {
       clearTimeout(pendingEchoTimers[i]);
@@ -298,9 +371,18 @@
   function stopLoopEntry(entry, fadeMs) {
     if (!entry || entry.stopped) return;
     entry.stopped = true;
+    if (entry.maxTimer) {
+      clearTimeout(entry.maxTimer);
+      entry.maxTimer = null;
+    }
     if (entry.fadeTimer) {
       clearInterval(entry.fadeTimer);
       entry.fadeTimer = null;
+    }
+    if (entry.onCleanup) {
+      var cleanupFn = entry.onCleanup;
+      entry.onCleanup = null;
+      cleanupFn();
     }
     var el = entry.el;
     if (!el) return;
@@ -350,6 +432,18 @@
         stopLoopEntry(activeSinkBubbleLoops[sbMuteKeys[sbi]], 60);
         delete activeSinkBubbleLoops[sbMuteKeys[sbi]];
       }
+      var saMuteKeys = Object.keys(activeSinkAudioClips);
+      for (var sai = 0; sai < saMuteKeys.length; sai++) {
+        var saMuteList = (activeSinkAudioClips[saMuteKeys[sai]] || []).slice();
+        delete activeSinkAudioClips[saMuteKeys[sai]];
+        for (var saj = 0; saj < saMuteList.length; saj++) {
+          stopLoopEntry(saMuteList[saj], 60);
+        }
+      }
+      if (activeDeckPopEntry) {
+        stopLoopEntry(activeDeckPopEntry, 60);
+        activeDeckPopEntry = null;
+      }
       return;
     }
     if (activeRadarLoop && !activeRadarLoop.stopped && activeRadarLoop.el && !activeRadarLoop.fadeTimer) {
@@ -371,6 +465,19 @@
       if (sb && !sb.stopped && sb.el && !sb.fadeTimer) {
         try { sb.el.volume = BB.clamp(sfxVol * sb.volScale, 0, 1); } catch (e) {}
       }
+    }
+    var saKeys = Object.keys(activeSinkAudioClips);
+    for (var sa = 0; sa < saKeys.length; sa++) {
+      var saList = activeSinkAudioClips[saKeys[sa]] || [];
+      for (var sj = 0; sj < saList.length; sj++) {
+        var saEntry = saList[sj];
+        if (saEntry && !saEntry.stopped && saEntry.el && !saEntry.fadeTimer) {
+          try { saEntry.el.volume = BB.clamp(sfxVol * saEntry.volScale, 0, 1); } catch (e) {}
+        }
+      }
+    }
+    if (activeDeckPopEntry && !activeDeckPopEntry.stopped && activeDeckPopEntry.el && !activeDeckPopEntry.fadeTimer) {
+      try { activeDeckPopEntry.el.volume = BB.clamp(sfxVol * activeDeckPopEntry.volScale, 0, 1); } catch (e) {}
     }
   }
 
@@ -726,18 +833,44 @@
       return false;
     },
 
-    stopShipSinkBubble: function (shipId) {
+    stopShipSinkBubble: function (shipId, fadeMs) {
       if (!shipId || !activeSinkBubbleLoops[shipId]) return;
-      stopLoopEntry(activeSinkBubbleLoops[shipId], 260);
+      stopLoopEntry(activeSinkBubbleLoops[shipId], fadeMs !== undefined ? fadeMs : 260);
       delete activeSinkBubbleLoops[shipId];
     },
 
-    stopAllSinkBubbleLoops: function () {
+    stopAllSinkBubbleLoops: function (fadeMs) {
+      var dur = fadeMs !== undefined ? fadeMs : 200;
       var keys = Object.keys(activeSinkBubbleLoops);
       for (var i = 0; i < keys.length; i++) {
-        stopLoopEntry(activeSinkBubbleLoops[keys[i]], 200);
+        stopLoopEntry(activeSinkBubbleLoops[keys[i]], dur);
         delete activeSinkBubbleLoops[keys[i]];
       }
+    },
+
+    stopShipSinkAudio: function (shipId, fadeMs) {
+      var dur = fadeMs !== undefined ? fadeMs : 420;
+      if (shipId && activeSinkAudioClips[shipId]) {
+        var list = activeSinkAudioClips[shipId].slice();
+        delete activeSinkAudioClips[shipId];
+        for (var i = 0; i < list.length; i++) {
+          stopLoopEntry(list[i], dur);
+        }
+      }
+      BB.Audio.stopShipSinkBubble(shipId, dur);
+    },
+
+    stopAllSinkAudio: function (fadeMs) {
+      var dur = fadeMs !== undefined ? fadeMs : 200;
+      var keys = Object.keys(activeSinkAudioClips);
+      for (var i = 0; i < keys.length; i++) {
+        var list = (activeSinkAudioClips[keys[i]] || []).slice();
+        delete activeSinkAudioClips[keys[i]];
+        for (var j = 0; j < list.length; j++) {
+          stopLoopEntry(list[j], dur);
+        }
+      }
+      BB.Audio.stopAllSinkBubbleLoops(dur);
     },
 
     playSubmarineDive: function () {
@@ -763,8 +896,9 @@
     stopAllLoops: function () {
       BB.Audio.stopRadarAimLoop();
       BB.Audio.stopAllMoveLoops();
-      BB.Audio.stopAllSinkBubbleLoops();
+      BB.Audio.stopAllSinkAudio(160);
       cancelPendingEchoes();
+      if (activeDeckPopEntry) { stopLoopEntry(activeDeckPopEntry, 80); activeDeckPopEntry = null; }
       if (activeDiveTimer) { clearTimeout(activeDiveTimer); activeDiveTimer = null; }
       if (activeDiveLoop) { stopLoopEntry(activeDiveLoop, 80); activeDiveLoop = null; }
     },
@@ -892,20 +1026,45 @@
       tone(82, 24, hitShip ? 0.50 : 0.28, 'square', 0.075, 0.04);
     },
 
-    // Destroyed explosion 1..4 + ship sinking siren simultaneously
-    playSink: function () {
-      var playedBlast = playManifestSfx('hitDestroyed', 0.95);
-      var playedSiren = playManifestSfx('sinkSiren', 0.82);
-      if (playedBlast || playedSiren) return;
+    // Destroyed explosion 1..4 + ship sinking siren simultaneously (tracked per shipId, capped at 8s total)
+    playSink: function (shipId) {
+      var bucketId = shipId || '__default__';
+      var blastBank = getSfxBank('hitDestroyed');
+      var blastUrl = Array.isArray(blastBank) ? pickRandomFromBank('hitDestroyed', blastBank) : blastBank;
+      var sirenBank = getSfxBank('sinkSiren');
+      var sirenUrl = Array.isArray(sirenBank) ? pickRandomFromBank('sinkSiren', sirenBank) : sirenBank;
+      var blastEntry = blastUrl ? playTrackedClip(blastUrl, 0.95, { sinkShipId: bucketId, maxDurationMs: 7600, fadeOutMs: 400 }) : null;
+      var sirenEntry = sirenUrl ? playTrackedClip(sirenUrl, 0.82, { sinkShipId: bucketId, maxDurationMs: 7600, fadeOutMs: 400 }) : null;
+      if (blastEntry || sirenEntry) return;
       tone(160, 28, 0.65, 'sawtooth', 0.11);
       tone(95, 22, 0.72, 'triangle', 0.09, 0.10);
     },
 
-    // Staggered muffled secondary hull explosions while a destroyed ship sinks
-    playSecondaryExplosion: function (volScale) {
-      if (playManifestSfx('hitSurvive', volScale || 0.62)) return;
+    // Staggered muffled secondary hull explosions while a destroyed ship sinks (tracked per shipId when given)
+    playSecondaryExplosion: function (volScale, shipId) {
+      var bank = getSfxBank('hitSurvive');
+      var url = Array.isArray(bank) ? pickRandomFromBank('hitSurvive', bank) : bank;
+      var vs = volScale || 0.62;
+      if (url) {
+        if (shipId) {
+          if (playTrackedClip(url, vs, { sinkShipId: shipId, maxDurationMs: 5000, fadeOutMs: 380 })) return;
+        } else if (playUrlOnce(url, vs)) {
+          return;
+        }
+      }
       tone(110, 26, 0.38, 'sawtooth', 0.075);
       tone(70, 20, 0.42, 'triangle', 0.06, 0.04);
+    },
+
+    // Ultra-quiet, brief muffled pop for close-zoom Tier 4 burning ships (never overlaps or drones)
+    playDeckPop: function (volScale) {
+      var v = BB.clamp(volScale !== undefined ? volScale : 0.08, 0.02, 0.14);
+      var bank = getSfxBank('hitSurvive');
+      var url = Array.isArray(bank) ? pickRandomFromBank('hitSurvive', bank) : bank;
+      if (url) {
+        if (playTrackedClip(url, v, { replaceDeckPop: true, maxDurationMs: 750, fadeOutMs: 300 })) return;
+      }
+      tone(92, 26, 0.18, 'triangle', 0.028 * (v / 0.10));
     },
 
     playMapGen: function () {

@@ -1744,7 +1744,8 @@
     this.critDeckBlastTimers = {};
     this.lastGlobalDeckPopMs = 0;
     if (BB.Audio && BB.Audio.stopAllMoveLoops) BB.Audio.stopAllMoveLoops();
-    if (BB.Audio && BB.Audio.stopAllSinkBubbleLoops) BB.Audio.stopAllSinkBubbleLoops();
+    if (BB.Audio && BB.Audio.stopAllSinkAudio) BB.Audio.stopAllSinkAudio(160);
+    else if (BB.Audio && BB.Audio.stopAllSinkBubbleLoops) BB.Audio.stopAllSinkBubbleLoops();
   };
 
   BB.WebGLAsciiRenderer.prototype.updateAnimations = function (sanitizedState, dt, uiContext) {
@@ -1987,7 +1988,7 @@
       var skCos = Math.cos(skObj.yaw), skSin = Math.sin(skObj.yaw);
       for (var sbi = 0; sbi < skObj.secBlasts.length; sbi++) {
         var sb = skObj.secBlasts[sbi];
-        if (!sb.fired && skAge >= sb.atMs) {
+        if (!skObj.audioFading && !sb.fired && skAge >= sb.atMs) {
           sb.fired = true;
           var secLocalX = (skParts && skParts.secCenters && skParts.secCenters[sb.secIdx] !== undefined)
             ? skParts.secCenters[sb.secIdx]
@@ -1996,12 +1997,21 @@
           var bzS = skObj.z + skSin * secLocalX * skScale;
           var remainFrac = Math.max(0.0, 1.0 - skAge / skObj.sinkDurationMs);
           this.spawnImpactBurst(bxS, bzS, 'SECONDARY_BLAST', { baseY: 0.35 + remainFrac * 0.45, scaleMul: 0.92 });
-          if (BB.Audio && BB.Audio.playSecondaryExplosion) BB.Audio.playSecondaryExplosion(0.64);
+          if (BB.Audio && BB.Audio.playSecondaryExplosion) BB.Audio.playSecondaryExplosion(0.64, skId);
         }
       }
+      if (!skObj.audioFading && skAge >= skObj.totalDurationMs - 450) {
+        skObj.audioFading = true;
+        if (BB.Audio && BB.Audio.stopShipSinkAudio) BB.Audio.stopShipSinkAudio(skId, 450);
+        else if (BB.Audio && BB.Audio.stopShipSinkBubble) BB.Audio.stopShipSinkBubble(skId);
+      }
       if (skAge >= skObj.totalDurationMs) {
-        if (BB.Audio && BB.Audio.stopShipSinkBubble) BB.Audio.stopShipSinkBubble(skId);
+        if (BB.Audio && BB.Audio.stopShipSinkAudio) BB.Audio.stopShipSinkAudio(skId, 80);
+        else if (BB.Audio && BB.Audio.stopShipSinkBubble) BB.Audio.stopShipSinkBubble(skId);
         delete this.sinkingShips[skId];
+        if (Object.keys(this.sinkingShips).length === 0 && BB.Audio && BB.Audio.stopAllSinkAudio) {
+          BB.Audio.stopAllSinkAudio(160);
+        }
       }
     }
 
@@ -2063,8 +2073,14 @@
         var pzP = cpZ + (cSin * sl.x + cCos * sl.z) * cpScale;
         var pyP = cpDepth + sl.y * cpScale;
         this.spawnImpactBurst(pxP, pzP, 'DECK_POP', { baseY: pyP, scaleMul: 0.52, durationMs: 1050 });
-        if (BB.dist(this.camera.targetX, this.camera.targetZ, pxP, pzP) <= 95 && BB.Audio && BB.Audio.playSecondaryExplosion) {
-          BB.Audio.playSecondaryExplosion(0.28);
+        var closeMaxDist = (BB.ZOOM && BB.ZOOM.CLOSE_MAX) ? BB.ZOOM.CLOSE_MAX : 28.0;
+        var camDistPop = this.camera.distance || 999;
+        var horizDistPop = BB.dist(this.camera.targetX, this.camera.targetZ, pxP, pzP);
+        if (camDistPop <= closeMaxDist && horizDistPop <= 22.0 && BB.Audio && BB.Audio.playDeckPop) {
+          var zoomAtten = BB.clamp(1.0 - (camDistPop - 4.0) / Math.max(1.0, closeMaxDist - 4.0), 0.0, 1.0);
+          var posAtten = BB.clamp(1.0 - horizDistPop / 22.0, 0.0, 1.0);
+          var popVol = 0.025 + 0.095 * zoomAtten * posAtten;
+          BB.Audio.playDeckPop(popVol);
         }
         this.lastGlobalDeckPopMs = nowMs;
         this.critDeckBlastTimers[cpId] = nowMs + 3400 + Math.random() * 2800;

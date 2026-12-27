@@ -763,10 +763,12 @@
             if (imp.reconAdded) self.pushLog(BB.i18n.t('log_fire_air_recon', { coord: BB.formatCoord(imp.impactX, imp.impactZ) }));
             if (imp.hits.length > 0) {
               var anySunk = false;
+              var firstSunkId = null;
               for (var hi = 0; hi < imp.hits.length; hi++) {
                 var hItem = imp.hits[hi];
                 if (hItem.sunk) {
                   anySunk = true;
+                  if (!firstSunkId) firstSunkId = hItem.targetId;
                   if (self.renderer && self.renderer.triggerShipSink) {
                     var sObjH = (self.state && self.state.ships && self.state.ships[hItem.targetId]) || { id: hItem.targetId, x: hItem.x, z: hItem.z };
                     self.renderer.triggerShipSink(sObjH);
@@ -783,7 +785,7 @@
                   sunk: hItem.sunk ? ' [SUNK!]' : ''
                 }));
               }
-              if (anySunk) BB.Audio.playSink();
+              if (anySunk) BB.Audio.playSink(firstSunkId);
               else BB.Audio.playExplosion(true);
             } else {
               BB.Audio.playExplosion(false);
@@ -827,7 +829,7 @@
         if (mRes.mineHit.sunk) {
           if (BB.Audio.stopShipMoveLoop) BB.Audio.stopShipMoveLoop(ship.id);
           if (this.renderer && this.renderer.triggerShipSink) this.renderer.triggerShipSink(ship);
-          BB.Audio.playSink();
+          BB.Audio.playSink(ship.id);
         } else {
           BB.Audio.playMineBlast();
         }
@@ -2903,7 +2905,7 @@
             var sEvM = (this.state && this.state.ships && this.state.ships[ev.shipId]) || { id: ev.shipId, x: ev.x, z: ev.z, classId: ev.classId };
             this.renderer.triggerShipSink(sEvM);
           }
-          BB.Audio.playSink();
+          BB.Audio.playSink(ev.shipId);
         } else {
           BB.Audio.playMineBlast();
         }
@@ -2917,10 +2919,12 @@
             if (self.renderer.spawnImpactBurst) self.renderer.spawnImpactBurst(ev.x2, ev.z2, 'INTERCEPT');
           } else if (ev.hits && ev.hits.length > 0) {
             var anySunk = false;
+            var firstSunkId = null;
             for (var hi = 0; hi < ev.hits.length; hi++) {
               var hItem = ev.hits[hi];
               if (hItem.sunk) {
                 anySunk = true;
+                if (!firstSunkId) firstSunkId = hItem.targetId;
                 if (self.renderer.triggerShipSink) {
                   var sObjE = (self.state && self.state.ships && self.state.ships[hItem.targetId]) || {
                     id: hItem.targetId,
@@ -2937,7 +2941,7 @@
                 self.renderer.spawnImpactBurst(hItem.x !== undefined ? hItem.x : ev.x2, hItem.z !== undefined ? hItem.z : ev.z2, hItem.sunk ? 'SINK' : 'HIT');
               }
             }
-            if (anySunk) BB.Audio.playSink();
+            if (anySunk) BB.Audio.playSink(firstSunkId);
             else BB.Audio.playExplosion(true);
           } else {
             BB.Audio.playExplosion(false);
