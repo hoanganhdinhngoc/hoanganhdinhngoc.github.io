@@ -1584,7 +1584,7 @@
                                 const lang = LANGUAGES[t.language] ? t.language : (detectLangFromFilename(t.name || "") || "plaintext");
                                 return {
                                     id: t.id || generateId(),
-                                    name: typeof t.name === "string" && t.name.trim() ? t.name.trim() : "untitled" + getLangMeta(lang).ext,
+                                    name: ensureExtensionForLang(typeof t.name === "string" ? t.name : "", lang),
                                     language: lang,
                                     content: typeof t.content === "string" ? t.content : ""
                                 };
@@ -2009,6 +2009,19 @@
                     return clean.slice(0, dotIdx) + newExt;
                 }
                 return clean + newExt;
+            }
+
+            function ensureExtensionForLang(rawName, lang) {
+                const defaultExt = getLangMeta(lang).ext;
+                const clean = (rawName || "").trim().replace(/\.+$/, "");
+                if (!clean) {
+                    return "untitled" + defaultExt;
+                }
+                const existingExt = getFileExt(clean);
+                if (existingExt && EXT_TO_LANG[existingExt] === lang) {
+                    return clean;
+                }
+                return clean + defaultExt;
             }
 
             function renderTabs() {
@@ -2522,14 +2535,9 @@
                     const tab = getActiveTab();
                     if (!tab) return;
                     const trimmed = $(this).val().trim();
-                    if (!trimmed) return;
-                    tab.name = trimmed;
+                    const detected = trimmed ? detectLangFromFilename(trimmed) : null;
                     const $activeTab = $('#tabsList .editor-tab[data-tab-id="' + tab.id + '"]');
-                    $activeTab.find(".tab-name").text(tab.name);
-                    $activeTab.attr("title", tab.name + " (Double-click to rename)");
-                    $("#previewTitle").text(tab.name);
 
-                    const detected = detectLangFromFilename(tab.name);
                     if (detected && LANGUAGES[detected] && detected !== tab.language) {
                         tab.language = detected;
                         if (tabModels.has(tab.id) && monacoRef) {
@@ -2539,18 +2547,18 @@
                         updateStatusBar();
                         if (state.previewOpen) updatePreviewNow();
                     }
+
+                    tab.name = ensureExtensionForLang(trimmed, tab.language);
+                    $activeTab.find(".tab-name").text(tab.name);
+                    $activeTab.attr("title", tab.name + " (Double-click to rename)");
+                    $("#previewTitle").text(tab.name);
                     scheduleSave();
                 });
 
                 $("#activeFileNameInput").on("blur", function () {
                     const tab = getActiveTab();
                     if (!tab) return;
-                    const trimmed = $(this).val().trim();
-                    if (!trimmed) {
-                        tab.name = "untitled" + getLangMeta(tab.language).ext;
-                    } else {
-                        tab.name = trimmed;
-                    }
+                    tab.name = ensureExtensionForLang($(this).val(), tab.language);
                     syncHeaderFileNameInput(true);
                     renderTabs();
                     updateStatusBar();
