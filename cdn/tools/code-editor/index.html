@@ -137,6 +137,59 @@
             --badge-bg: rgba(211, 206, 187, 0.1);
         }
 
+        [data-theme="dark-modern"] {
+            --bg-base: #181818;
+            --bg-grid: rgba(255, 255, 255, 0.015);
+            --vignette: rgba(0, 0, 0, 0);
+            --panel-bg: #181818;
+            --panel-solid: #1f1f1f;
+            --panel-alt: #202020;
+            --header-bar-bg: #181818;
+            --header-bar-text: #cccccc;
+            --text-primary: #cccccc;
+            --text-muted: #9d9d9d;
+            --text-inverse: #ffffff;
+            --accent-bg: #0078d4;
+            --accent-border: #2b2b2b;
+            --accent-subtle: rgba(255, 255, 255, 0.12);
+            --accent-highlight: #0078d4;
+            --title-shadow: none;
+            --shadow-color: rgba(0, 0, 0, 0.45);
+            --btn-bg: #2b2b2b;
+            --btn-hover-bg: #3c3c3c;
+            --btn-hover-text: #ffffff;
+            --btn-active-bg: #0078d4;
+            --btn-active-text: #ffffff;
+            --btn-active-inset: #026ec1;
+            --input-bg: #313131;
+            --tab-bg: #181818;
+            --tab-hover: #1f1f1f;
+            --tab-active-bg: #1f1f1f;
+            --tab-active-text: #ffffff;
+            --tab-indicator: #0078d4;
+            --editor-bg: #1f1f1f;
+            --status-bg: #181818;
+            --status-text: #cccccc;
+            --status-muted: #9d9d9d;
+            --status-accent: #3794ff;
+            --status-hover: rgba(255, 255, 255, 0.12);
+            --resizer-bg: #2b2b2b;
+            --resizer-hover: #0078d4;
+            --preview-bg: #1f1f1f;
+            --preview-text: #cccccc;
+            --preview-code-bg: #2b2b2b;
+            --error-color: #f85149;
+            --success-color: #2ea043;
+            --selection-bg: #264f78;
+            --selection-text: #ffffff;
+            --scroll-thumb: rgba(121, 121, 121, 0.45);
+            --scroll-track: #181818;
+            --popup-bg: #202020;
+            --popup-title-bg: #181818;
+            --popup-overlay: rgba(0, 0, 0, 0.65);
+            --badge-bg: #2b2b2b;
+        }
+
         [data-theme="dark-theme"] {
             --bg-base: #181920;
             --bg-grid: rgba(45, 48, 64, 0.42);
@@ -597,6 +650,42 @@
         [data-theme="high-contrast"] .tool-btn.primary-action:hover {
             background: #ffff00;
             color: #000000;
+        }
+
+        /* VS Code Dark Modern targeted refinements */
+        [data-theme="dark-modern"] .nier-toolbar {
+            border-left-color: #0078d4;
+        }
+
+        [data-theme="dark-modern"] .tool-btn.primary-action {
+            background: #0078d4;
+            border-color: #0078d4;
+            color: #ffffff;
+        }
+
+        [data-theme="dark-modern"] .tool-btn.primary-action:hover:not(:disabled) {
+            background: #026ec1;
+            border-color: #026ec1;
+            color: #ffffff;
+        }
+
+        [data-theme="dark-modern"] .nier-select,
+        [data-theme="dark-modern"] .header-filename-input {
+            border-color: #3c3c3c;
+        }
+
+        [data-theme="dark-modern"] .nier-select:focus,
+        [data-theme="dark-modern"] .header-filename-input:hover,
+        [data-theme="dark-modern"] .header-filename-input:focus {
+            border-color: #0078d4;
+            box-shadow: inset 0 0 0 1px rgba(0, 120, 212, 0.35);
+        }
+
+        [data-theme="dark-modern"] .control-chip-label,
+        [data-theme="dark-modern"] .toolbar-label {
+            background: #202020;
+            border-color: #2b2b2b;
+            color: #cccccc;
         }
 
         /* =========================================================
@@ -1225,6 +1314,7 @@
                     <select id="themeSelect" class="nier-select" title="Switch color theme">
                         <option value="nier-classic">NieR Classic</option>
                         <option value="nier-dark">NieR Dark</option>
+                        <option value="dark-modern">Dark Modern</option>
                         <option value="dark-theme">Dark Theme</option>
                         <option value="light-theme">Light Theme</option>
                         <option value="high-contrast">High Contrast</option>
@@ -1456,7 +1546,7 @@
                 { insertSpaces: true,  tabSize: 2, label: "Spaces: 2" }
             ];
 
-            const VALID_THEMES = ["nier-classic", "nier-dark", "dark-theme", "light-theme", "high-contrast"];
+            const VALID_THEMES = ["nier-classic", "nier-dark", "dark-modern", "dark-theme", "light-theme", "high-contrast"];
 
             // =========================================================
             // APPLICATION STATE
@@ -1775,7 +1865,82 @@
                     }
                 });
 
-                // 3. Dark Theme
+                // 3. Dark Modern (VS Code Dark Modern exact workbench & syntax colors)
+                monaco.editor.defineTheme("dark-modern", {
+                    base: "vs-dark",
+                    inherit: true,
+                    rules: [
+                        { token: "",                        foreground: "cccccc" },
+                        { token: "comment",                 foreground: "6a9955", fontStyle: "" },
+                        { token: "keyword",                 foreground: "569cd6" },
+                        { token: "keyword.control",         foreground: "c586c0" },
+                        { token: "keyword.flow",            foreground: "c586c0" },
+                        { token: "metatag.css",             foreground: "c586c0" },
+                        { token: "keyword.css",             foreground: "c586c0" },
+                        { token: "tag",                     foreground: "569cd6" },
+                        { token: "tag.css",                 foreground: "d7ba7d" },
+                        { token: "attribute.class.css",     foreground: "d7ba7d" },
+                        { token: "attribute.id.css",        foreground: "d7ba7d" },
+                        { token: "attribute.name",          foreground: "9cdcfe" },
+                        { token: "attribute.name.css",      foreground: "9cdcfe" },
+                        { token: "attribute.value",         foreground: "ce9178" },
+                        { token: "attribute.value.css",     foreground: "ce9178" },
+                        { token: "attribute.value.number.css", foreground: "b5cea8" },
+                        { token: "attribute.value.unit.css",   foreground: "b5cea8" },
+                        { token: "attribute.value.hex.css",    foreground: "ce9178" },
+                        { token: "number",                  foreground: "b5cea8" },
+                        { token: "string",                  foreground: "ce9178" },
+                        { token: "string.value.json",       foreground: "ce9178" },
+                        { token: "string.key.json",         foreground: "9cdcfe" },
+                        { token: "metatag",                 foreground: "569cd6" },
+                        { token: "metatag.content.html",    foreground: "569cd6" },
+                        { token: "delimiter.html",          foreground: "808080" },
+                        { token: "delimiter.xml",           foreground: "808080" },
+                        { token: "delimiter",               foreground: "d4d4d4" },
+                        { token: "operator",                foreground: "d4d4d4" },
+                        { token: "identifier",              foreground: "9cdcfe" },
+                        { token: "variable",                foreground: "9cdcfe" },
+                        { token: "type",                    foreground: "4ec9b0" },
+                        { token: "type.identifier",         foreground: "4ec9b0" },
+                        { token: "function",                foreground: "dcdcaa" },
+                        { token: "support.function",        foreground: "dcdcaa" },
+                        { token: "regexp",                  foreground: "d16969" }
+                    ],
+                    colors: {
+                        "editor.background": "#1f1f1f",
+                        "editor.foreground": "#cccccc",
+                        "editorGutter.background": "#1f1f1f",
+                        "editorLineNumber.foreground": "#6e7681",
+                        "editorLineNumber.activeForeground": "#cccccc",
+                        "editor.lineHighlightBackground": "#282828",
+                        "editor.selectionBackground": "#264f78",
+                        "editor.inactiveSelectionBackground": "#3a3d41",
+                        "editorCursor.foreground": "#aeafad",
+                        "editorIndentGuide.background": "#404040",
+                        "editorIndentGuide.activeBackground": "#707070",
+                        "editorBracketMatch.background": "#0064001a",
+                        "editorBracketMatch.border": "#888888",
+                        "editorBracketHighlight.foreground1": "#ffd700",
+                        "editorBracketHighlight.foreground2": "#da70d6",
+                        "editorBracketHighlight.foreground3": "#179fff",
+                        "editorWidget.background": "#202020",
+                        "editorWidget.border": "#454545",
+                        "editorSuggestWidget.background": "#202020",
+                        "editorSuggestWidget.border": "#454545",
+                        "editorSuggestWidget.selectedBackground": "#04395e",
+                        "editorSuggestWidget.foreground": "#cccccc",
+                        "input.background": "#313131",
+                        "input.border": "#3c3c3c",
+                        "input.foreground": "#cccccc",
+                        "focusBorder": "#0078d4",
+                        "minimap.background": "#1f1f1f",
+                        "scrollbarSlider.background": "#79797966",
+                        "scrollbarSlider.hoverBackground": "#646464b3",
+                        "scrollbarSlider.activeBackground": "#bfbfbf66"
+                    }
+                });
+
+                // 4. Dark Theme
                 monaco.editor.defineTheme("dark-theme", {
                     base: "vs-dark",
                     inherit: true,
@@ -1821,7 +1986,7 @@
                     }
                 });
 
-                // 4. Light Theme
+                // 5. Light Theme
                 monaco.editor.defineTheme("light-theme", {
                     base: "vs",
                     inherit: true,
@@ -1851,7 +2016,7 @@
                     }
                 });
 
-                // 5. High Contrast
+                // 6. High Contrast
                 monaco.editor.defineTheme("high-contrast", {
                     base: "hc-black",
                     inherit: true,
