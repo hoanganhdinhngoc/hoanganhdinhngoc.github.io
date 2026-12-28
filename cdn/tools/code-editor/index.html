@@ -82,6 +82,8 @@
             --popup-title-bg: rgba(68, 66, 60, 0.98);
             --popup-overlay: rgba(0, 0, 0, 0.58);
             --badge-bg: rgba(75, 67, 64, 0.14);
+            --dropdown-hover-bg: #4e493a;
+            --dropdown-hover-text: #d3cebb;
         }
 
         [data-theme="nier-dark"] {
@@ -135,6 +137,8 @@
             --popup-title-bg: rgba(28, 26, 25, 0.98);
             --popup-overlay: rgba(0, 0, 0, 0.72);
             --badge-bg: rgba(211, 206, 187, 0.1);
+            --dropdown-hover-bg: #8a8275;
+            --dropdown-hover-text: #201e1d;
         }
 
         [data-theme="dark-modern"] {
@@ -188,6 +192,8 @@
             --popup-title-bg: #181818;
             --popup-overlay: rgba(0, 0, 0, 0.65);
             --badge-bg: #2b2b2b;
+            --dropdown-hover-bg: #04395e;
+            --dropdown-hover-text: #ffffff;
         }
 
         [data-theme="dark-theme"] {
@@ -241,6 +247,8 @@
             --popup-title-bg: #2d3042;
             --popup-overlay: rgba(0, 0, 0, 0.72);
             --badge-bg: rgba(189, 147, 249, 0.16);
+            --dropdown-hover-bg: #bd93f9;
+            --dropdown-hover-text: #181920;
         }
 
         [data-theme="light-theme"] {
@@ -294,6 +302,8 @@
             --popup-title-bg: #1f2937;
             --popup-overlay: rgba(15, 23, 42, 0.45);
             --badge-bg: rgba(37, 99, 235, 0.1);
+            --dropdown-hover-bg: #2563eb;
+            --dropdown-hover-text: #ffffff;
         }
 
         [data-theme="high-contrast"] {
@@ -347,6 +357,8 @@
             --popup-title-bg: #000000;
             --popup-overlay: rgba(0, 0, 0, 0.85);
             --badge-bg: #000000;
+            --dropdown-hover-bg: #ffff00;
+            --dropdown-hover-text: #000000;
         }
 
         /* =========================================================
@@ -421,6 +433,8 @@
             flex-shrink: 0;
             padding: 2px 4px;
             gap: 12px;
+            position: relative;
+            z-index: 3200;
         }
 
         .brand-wrap {
@@ -518,6 +532,153 @@
 
         .nier-select:focus {
             border-color: var(--accent-highlight);
+        }
+
+        .nier-select-native {
+            display: none !important;
+        }
+
+        /* =========================================================
+           CUSTOM THEME-AWARE NIER DROPDOWN
+           ========================================================= */
+        .nier-dropdown {
+            position: relative;
+            display: inline-block;
+            z-index: 3000;
+        }
+
+        .nier-dropdown.open {
+            z-index: 3500;
+        }
+
+        .nier-dropdown-trigger {
+            display: inline-flex;
+            align-items: stretch;
+            height: 27px;
+            min-width: 136px;
+            background: var(--input-bg);
+            border: 1.5px solid var(--accent-border);
+            color: var(--text-primary);
+            font-family: 'Montserrat', sans-serif;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            padding: 0;
+            outline: none;
+            user-select: none;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+
+        .nier-dropdown-value {
+            flex: 1;
+            display: inline-flex;
+            align-items: center;
+            padding: 0 9px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-align: left;
+            letter-spacing: 0.3px;
+        }
+
+        .nier-dropdown-arrow {
+            width: 24px;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-left: 1px solid var(--accent-subtle);
+            background: transparent;
+            color: var(--text-primary);
+            font-size: 9px;
+            transition: background-color 0.16s ease, color 0.16s ease;
+        }
+
+        .nier-dropdown-arrow i {
+            transition: transform 0.16s ease;
+        }
+
+        .nier-dropdown-trigger:hover,
+        .nier-dropdown-trigger:focus-visible,
+        .nier-dropdown.open .nier-dropdown-trigger {
+            border-color: var(--accent-highlight);
+        }
+
+        .nier-dropdown-trigger:hover .nier-dropdown-arrow,
+        .nier-dropdown.open .nier-dropdown-arrow {
+            background: var(--dropdown-hover-bg);
+            color: var(--dropdown-hover-text);
+        }
+
+        .nier-dropdown.open .nier-dropdown-arrow i {
+            transform: rotate(180deg);
+        }
+
+        .nier-dropdown-menu {
+            display: none;
+            position: absolute;
+            top: calc(100% + 2px);
+            left: 0;
+            min-width: 100%;
+            width: max-content;
+            max-height: 280px;
+            overflow-y: auto;
+            background: var(--panel-solid);
+            border: 1.5px solid var(--accent-border);
+            box-shadow: 3px 3px 0px var(--shadow-color);
+            z-index: 3600;
+            padding: 3px 0;
+        }
+
+        .nier-dropdown.align-right .nier-dropdown-menu {
+            left: auto;
+            right: 0;
+        }
+
+        .nier-dropdown.open .nier-dropdown-menu {
+            display: block;
+        }
+
+        .nier-dropdown-option {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 6px 10px;
+            border: none;
+            border-left: 3px solid transparent;
+            background: transparent;
+            color: var(--text-primary);
+            font-family: 'Montserrat', sans-serif;
+            font-size: 11px;
+            font-weight: 600;
+            text-align: left;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .nier-dropdown-option .nier-dropdown-check {
+            font-size: 9px;
+            opacity: 0;
+            flex-shrink: 0;
+        }
+
+        .nier-dropdown-option.selected {
+            border-left-color: var(--accent-highlight);
+            background: var(--panel-alt);
+            font-weight: 700;
+        }
+
+        .nier-dropdown-option.selected .nier-dropdown-check {
+            opacity: 1;
+        }
+
+        .nier-dropdown-option:hover,
+        .nier-dropdown-option.focused {
+            background: var(--dropdown-hover-bg);
+            color: var(--dropdown-hover-text);
+            border-left-color: var(--dropdown-hover-text);
         }
 
         /* =========================================================
@@ -670,15 +831,23 @@
         }
 
         [data-theme="dark-modern"] .nier-select,
+        [data-theme="dark-modern"] .nier-dropdown-trigger,
         [data-theme="dark-modern"] .header-filename-input {
             border-color: #3c3c3c;
         }
 
         [data-theme="dark-modern"] .nier-select:focus,
+        [data-theme="dark-modern"] .nier-dropdown-trigger:hover,
+        [data-theme="dark-modern"] .nier-dropdown.open .nier-dropdown-trigger,
         [data-theme="dark-modern"] .header-filename-input:hover,
         [data-theme="dark-modern"] .header-filename-input:focus {
             border-color: #0078d4;
             box-shadow: inset 0 0 0 1px rgba(0, 120, 212, 0.35);
+        }
+
+        [data-theme="dark-modern"] .nier-dropdown-menu {
+            border-color: #454545;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
         }
 
         [data-theme="dark-modern"] .control-chip-label,
@@ -2261,6 +2430,7 @@
                 resetFormatToggle();
                 document.documentElement.setAttribute("data-theme", state.theme);
                 $("#themeSelect").val(state.theme);
+                syncCustomDropdown("themeSelect");
                 if (monacoRef) {
                     monacoRef.editor.setTheme(state.theme);
                 }
@@ -2717,6 +2887,149 @@
             }
 
             // =========================================================
+            // CUSTOM THEME-AWARE DROPDOWN CONTROLLER
+            // =========================================================
+            const customDropdowns = new Map();
+
+            function closeAllCustomDropdowns(exceptId) {
+                customDropdowns.forEach(function (entry, id) {
+                    if (id !== exceptId) {
+                        entry.$wrap.removeClass("open");
+                        entry.$trigger.attr("aria-expanded", "false");
+                        entry.$menu.find(".nier-dropdown-option").removeClass("focused");
+                    }
+                });
+            }
+
+            function syncCustomDropdown(selectId) {
+                const entry = customDropdowns.get(selectId);
+                if (!entry) return;
+                const val = entry.$select.val();
+                const $selectedOpt = entry.$select.find("option:selected");
+                const label = $selectedOpt.length ? $selectedOpt.text() : "";
+                entry.$value.text(label);
+                entry.$menu.find(".nier-dropdown-option").each(function () {
+                    const isSelected = $(this).attr("data-value") === val;
+                    $(this).toggleClass("selected", isSelected).attr("aria-selected", isSelected ? "true" : "false");
+                });
+            }
+
+            function initCustomDropdown(selectId, options) {
+                const opts = options || {};
+                const $select = $("#" + selectId);
+                if (!$select.length || customDropdowns.has(selectId)) return;
+
+                $select.addClass("nier-select-native").attr("tabindex", "-1");
+
+                const $wrap = $("<div>").addClass("nier-dropdown" + (opts.alignRight ? " align-right" : ""));
+                $wrap.attr("data-for", selectId);
+
+                const $trigger = $("<button>")
+                    .addClass("nier-dropdown-trigger")
+                    .attr({ type: "button", "aria-haspopup": "listbox", "aria-expanded": "false", title: $select.attr("title") || "" });
+                const $value = $("<span>").addClass("nier-dropdown-value");
+                const $arrow = $("<span>").addClass("nier-dropdown-arrow").html('<i class="fas fa-chevron-down"></i>');
+                $trigger.append($value, $arrow);
+
+                const $menu = $("<div>").addClass("nier-dropdown-menu").attr("role", "listbox");
+
+                $select.find("option").each(function () {
+                    const optVal = $(this).val();
+                    const optLabel = $(this).text();
+                    const $opt = $("<button>")
+                        .addClass("nier-dropdown-option")
+                        .attr({ type: "button", role: "option", "data-value": optVal });
+                    $opt.append($("<span>").text(optLabel));
+                    $opt.append($('<i class="fas fa-check nier-dropdown-check"></i>'));
+
+                    $opt.on("mouseenter", function () {
+                        $menu.find(".nier-dropdown-option").removeClass("focused");
+                        $(this).addClass("focused");
+                        playHover();
+                    });
+
+                    $opt.on("click", function (e) {
+                        e.stopPropagation();
+                        playClick();
+                        if ($select.val() !== optVal) {
+                            $select.val(optVal).trigger("change");
+                        }
+                        syncCustomDropdown(selectId);
+                        $wrap.removeClass("open");
+                        $trigger.attr("aria-expanded", "false");
+                        $trigger.focus();
+                    });
+
+                    $menu.append($opt);
+                });
+
+                const openMenu = function () {
+                    closeAllCustomDropdowns(selectId);
+                    syncCustomDropdown(selectId);
+                    $wrap.addClass("open");
+                    $trigger.attr("aria-expanded", "true");
+                    const $sel = $menu.find(".nier-dropdown-option.selected");
+                    $menu.find(".nier-dropdown-option").removeClass("focused");
+                    if ($sel.length) {
+                        $sel.addClass("focused");
+                        if ($sel[0].scrollIntoView) {
+                            $sel[0].scrollIntoView({ block: "nearest" });
+                        }
+                    }
+                };
+
+                $trigger.on("click", function (e) {
+                    e.stopPropagation();
+                    playClick();
+                    if ($wrap.hasClass("open")) {
+                        $wrap.removeClass("open");
+                        $trigger.attr("aria-expanded", "false");
+                    } else {
+                        openMenu();
+                    }
+                });
+
+                $trigger.on("keydown", function (e) {
+                    const $items = $menu.find(".nier-dropdown-option");
+                    if (!$items.length) return;
+                    const isOpen = $wrap.hasClass("open");
+
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        if (!isOpen) {
+                            openMenu();
+                            return;
+                        }
+                        let curIdx = $items.index($menu.find(".nier-dropdown-option.focused"));
+                        if (curIdx === -1) curIdx = $items.index($menu.find(".nier-dropdown-option.selected"));
+                        const nextIdx = e.key === "ArrowDown"
+                            ? (curIdx + 1) % $items.length
+                            : (curIdx - 1 + $items.length) % $items.length;
+                        $items.removeClass("focused");
+                        const $next = $items.eq(nextIdx).addClass("focused");
+                        if ($next[0].scrollIntoView) $next[0].scrollIntoView({ block: "nearest" });
+                    } else if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        if (!isOpen) {
+                            openMenu();
+                        } else {
+                            const $focused = $menu.find(".nier-dropdown-option.focused");
+                            if ($focused.length) $focused.click();
+                        }
+                    } else if (e.key === "Escape" && isOpen) {
+                        e.preventDefault();
+                        $wrap.removeClass("open");
+                        $trigger.attr("aria-expanded", "false");
+                    }
+                });
+
+                $wrap.append($trigger, $menu);
+                $select.after($wrap);
+                customDropdowns.set(selectId, { $select: $select, $wrap: $wrap, $trigger: $trigger, $value: $value, $menu: $menu });
+                syncCustomDropdown(selectId);
+            }
+
+            // =========================================================
             // THEME & UI SYNC HELPERS
             // =========================================================
             function applyTheme(themeId) {
@@ -2724,6 +3037,7 @@
                 state.theme = chosen;
                 document.documentElement.setAttribute("data-theme", chosen);
                 $("#themeSelect").val(chosen);
+                syncCustomDropdown("themeSelect");
                 if (monacoRef) {
                     monacoRef.editor.setTheme(chosen);
                 }
@@ -2768,6 +3082,7 @@
                 const lang = tab ? tab.language : "plaintext";
                 $("#statusLangBadge").text(getLangMeta(lang).label);
                 $("#languageSelect").val(lang);
+                syncCustomDropdown("languageSelect");
             }
 
             function applyEditorOptions() {
@@ -3338,7 +3653,16 @@
             // EVENT BINDINGS
             // =========================================================
             function bindUIEvents() {
-                $(document).on("mouseenter", ".tool-btn, .themebutton, .nier-select, .status-btn, .editor-tab, .tab-action-btn", playHover);
+                initCustomDropdown("themeSelect", { alignRight: true });
+                initCustomDropdown("languageSelect", { alignRight: false });
+
+                $(document).on("mousedown", function (e) {
+                    if (!$(e.target).closest(".nier-dropdown").length) {
+                        closeAllCustomDropdowns();
+                    }
+                });
+
+                $(document).on("mouseenter", ".tool-btn, .themebutton, .nier-dropdown-trigger, .status-btn, .editor-tab, .tab-action-btn", playHover);
 
                 $("#themeSelect").on("change", function () {
                     playClick();
@@ -3692,6 +4016,7 @@
                 loadStateFromStorageAsync().then(function () {
                     document.documentElement.setAttribute("data-theme", state.theme);
                     $("#themeSelect").val(state.theme);
+                    syncCustomDropdown("themeSelect");
                     updateSoundIcon();
                     renderTabs();
                     syncHeaderFileNameInput(true);
@@ -3705,6 +4030,7 @@
                     }
                     document.documentElement.setAttribute("data-theme", state.theme);
                     $("#themeSelect").val(state.theme);
+                    syncCustomDropdown("themeSelect");
                     updateSoundIcon();
                     renderTabs();
                     syncHeaderFileNameInput(true);
