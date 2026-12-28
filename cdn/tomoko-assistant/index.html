@@ -337,6 +337,7 @@
         const API_URL = "https://tomoko-chat.kurotheblackbear.io.vn/chat";
         const STORAGE_HISTORY = "tomoko_chat_history_v2";
         const STORAGE_PIN = "tomoko_owner_pin";
+        const STORAGE_SESSION = "tomokoOwnerSession";
         const MAX_RECORD_SECONDS = 25;
 
         const chatBody = document.getElementById("chatBody");
@@ -356,14 +357,19 @@
         let recordStartMs = 0;
         let cancelRequested = false;
         let busy = false;
+        let activeChallengeToken = "";
 
         function getOwnerPin() {
             return (localStorage.getItem(STORAGE_PIN) || "").trim();
         }
 
+        function getOwnerSession() {
+            return (sessionStorage.getItem(STORAGE_SESSION) || "").trim();
+        }
+
         function updateModeUi(mode) {
-            const hasPin = Boolean(getOwnerPin());
-            const isOwner = mode === "owner" || (mode !== "guest" && hasPin);
+            const hasAuth = Boolean(getOwnerPin() || getOwnerSession());
+            const isOwner = mode === "owner" || (mode !== "guest" && hasAuth);
             if (isOwner) {
                 modeBadge.textContent = "Sir ✓";
                 modeBadge.classList.add("owner");
@@ -374,15 +380,17 @@
                 modeBadge.textContent = "Guest";
                 modeBadge.classList.remove("owner");
                 pinBtn.textContent = "🔒";
-                pinBtn.title = "Unlock Owner Mode with PIN";
+                pinBtn.title = "Unlock Owner Mode with PIN or verify identity in chat";
                 userMessageInput.placeholder = "Ask Tomoko anything...";
             }
         }
 
         function handlePinClick() {
-            if (getOwnerPin()) {
+            if (getOwnerPin() || getOwnerSession()) {
                 if (confirm("Lock Owner Mode and switch back to Guest Mode?")) {
                     localStorage.removeItem(STORAGE_PIN);
+                    sessionStorage.removeItem(STORAGE_SESSION);
+                    activeChallengeToken = "";
                     updateModeUi("guest");
                 }
                 return;
@@ -390,6 +398,7 @@
             const entered = prompt("Enter Owner PIN to unlock full Tomoko (OpenClaw):");
             if (entered && entered.trim()) {
                 localStorage.setItem(STORAGE_PIN, entered.trim());
+                activeChallengeToken = "";
                 updateModeUi("owner");
             }
         }
@@ -397,8 +406,15 @@
         function clearChat() {
             if (!confirm("Clear local chat history?")) return;
             localStorage.removeItem(STORAGE_HISTORY);
+            activeChallengeToken = "";
             chatBody.innerHTML = "";
-            appendBubble("bot", "Sir, I'm listening! 🌸");
+            const isOwner = Boolean(getOwnerPin() || getOwnerSession());
+            appendBubble(
+                "bot",
+                isOwner
+                    ? "Dạ, em đang lắng nghe ạ, Sir! 🌸"
+                    : "Xin chào! Tôi là Tomoko. Hãy nhập tin nhắn hoặc bấm 🎤 để gửi ghi âm."
+            );
         }
 
         function loadHistoryArray() {
@@ -444,7 +460,13 @@
                     appendBubble(m.type === "user" ? "user" : "bot", m.text || "");
                 });
             } else {
-                appendBubble("bot", "Hi! I'm Tomoko. Type a message or tap 🎤 to send a voice note! 🌸");
+                const isOwner = Boolean(getOwnerPin() || getOwnerSession());
+                appendBubble(
+                    "bot",
+                    isOwner
+                        ? "Dạ, em đang lắng nghe ạ, Sir! 🌸"
+                        : "Xin chào! Tôi là Tomoko. Hãy nhập tin nhắn hoặc bấm 🎤 để gửi ghi âm."
+                );
             }
             updateModeUi();
         }
@@ -497,28 +519,48 @@
             try {
                 const headers = { "Content-Type": "application/json" };
                 const pin = getOwnerPin();
+                const session = getOwnerSession();
                 if (pin) headers["X-Tomoko-Pin"] = pin;
+                if (session) headers["X-Tomoko-Session"] = session;
+
+                const payload = { ...bodyObj };
+                if (activeChallengeToken) {
+                    payload.challengeToken = activeChallengeToken;
+                }
 
                 const response = await fetch(API_URL, {
                     method: "POST",
                     headers,
-                    body: JSON.stringify(bodyObj),
+                    body: JSON.stringify(payload),
                 });
 
                 const data = await response.json().catch(() => ({}));
                 typingDiv.remove();
 
                 if (!response.ok || !data.ok) {
+                    if (pendingUserBubble) {
+                        pendingUserBubble.remove();
+                    }
                     const errMsg = data.message || data.error || `Server error (${response.status})`;
-                    appendBubble("bot", `Oops: ${errMsg}`);
+                    appendBubble("bot", errMsg);
                     saveChatHistory();
                     return;
                 }
 
+                if (data.clearChallenge) {
+                    activeChallengeToken = "";
+                } else if (data.challengeToken) {
+                    activeChallengeToken = data.challengeToken;
+                }
+
+                if (data.ownerToken) {
+                    sessionStorage.setItem(STORAGE_SESSION, data.ownerToken);
+                }
+
                 if (data.mode) {
-                    if (data.mode === "guest" && pin) {
-                        // Wrong PIN entered -> clear it quietly
-                        localStorage.removeItem(STORAGE_PIN);
+                    if (data.mode === "guest" && !data.ownerToken) {
+                        if (pin) localStorage.removeItem(STORAGE_PIN);
+                        if (session) sessionStorage.removeItem(STORAGE_SESSION);
                     }
                     updateModeUi(data.mode);
                 }
@@ -533,6 +575,9 @@
                 saveChatHistory();
             } catch (err) {
                 typingDiv.remove();
+                if (pendingUserBubble) {
+                    pendingUserBubble.remove();
+                }
                 appendBubble("bot", `Connection error: ${err.message}`);
                 saveChatHistory();
             } finally {
@@ -554,7 +599,7 @@
             });
         }
 
-        // ---- Telegram-style Voice Note Recording ----
+        // ---- Telegram-style Voice Note Recording (16kHz Mono PCM WAV + Silence Gate) ----
         function pickMimeType() {
             const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
             if (typeof MediaRecorder === "undefined") return "";
@@ -570,6 +615,91 @@
             return `${m}:${String(s).padStart(2, "0")}`;
         }
 
+        function encodeWav16kMono(samples, sampleRate) {
+            const buffer = new ArrayBuffer(44 + samples.length * 2);
+            const view = new DataView(buffer);
+            const writeStr = (off, str) => {
+                for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+            };
+            writeStr(0, "RIFF");
+            view.setUint32(4, 36 + samples.length * 2, true);
+            writeStr(8, "WAVE");
+            writeStr(12, "fmt ");
+            view.setUint32(16, 16, true); // PCM chunk size
+            view.setUint16(20, 1, true);  // PCM format
+            view.setUint16(22, 1, true);  // mono
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true); // byte rate
+            view.setUint16(32, 2, true);  // block align
+            view.setUint16(34, 16, true); // bits per sample
+            writeStr(36, "data");
+            view.setUint32(40, samples.length * 2, true);
+
+            let offset = 44;
+            for (let i = 0; i < samples.length; i++, offset += 2) {
+                const s = Math.max(-1, Math.min(1, samples[i]));
+                view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+            }
+            return new Blob([buffer], { type: "audio/wav" });
+        }
+
+        async function blobToWav16k(blob) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return { blob, mime: blob.type || "audio/webm", tooQuiet: false };
+            const ctx = new AudioCtx();
+            try {
+                const arrBuf = await blob.arrayBuffer();
+                const decoded = await ctx.decodeAudioData(arrBuf);
+                const targetRate = 16000;
+                const srcRate = decoded.sampleRate;
+                const numChannels = decoded.numberOfChannels;
+                const srcLen = decoded.length;
+                const outLen = Math.max(1, Math.round((srcLen * targetRate) / srcRate));
+                const out = new Float32Array(outLen);
+
+                // Mix to mono + linear resample to 16kHz
+                const ratio = srcRate / targetRate;
+                let peak = 0;
+                for (let i = 0; i < outLen; i++) {
+                    const srcIdx = i * ratio;
+                    const idx0 = Math.floor(srcIdx);
+                    const idx1 = Math.min(srcLen - 1, idx0 + 1);
+                    const frac = srcIdx - idx0;
+                    let sample = 0;
+                    for (let ch = 0; ch < numChannels; ch++) {
+                        const data = decoded.getChannelData(ch);
+                        sample += data[idx0] * (1 - frac) + data[idx1] * frac;
+                    }
+                    sample /= numChannels;
+                    out[i] = sample;
+                    const abs = Math.abs(sample);
+                    if (abs > peak) peak = abs;
+                }
+
+                if (peak < 0.008) {
+                    return { blob: null, mime: "audio/wav", tooQuiet: true };
+                }
+
+                // Gently normalize quiet speech up to 0.6 peak
+                if (peak < 0.25) {
+                    const gain = Math.min(12, 0.6 / peak);
+                    for (let i = 0; i < outLen; i++) {
+                        out[i] = Math.max(-1, Math.min(1, out[i] * gain));
+                    }
+                }
+
+                const wavBlob = encodeWav16kMono(out, targetRate);
+                return { blob: wavBlob, mime: "audio/wav", tooQuiet: false };
+            } catch {
+                // Fallback to raw MediaRecorder blob if browser cannot decode WebM/MP4 locally
+                return { blob, mime: blob.type || "audio/webm", tooQuiet: false };
+            } finally {
+                if (ctx && typeof ctx.close === "function") {
+                    ctx.close().catch(() => {});
+                }
+            }
+        }
+
         async function startRecording() {
             if (busy) return;
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -577,7 +707,14 @@
                 return;
             }
             try {
-                recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                recordStream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        channelCount: 1,
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true,
+                    },
+                });
             } catch {
                 appendBubble("bot", "Microphone permission denied.");
                 return;
@@ -593,6 +730,7 @@
             };
 
             mediaRecorder.onstop = async () => {
+                const elapsedMs = Date.now() - recordStartMs;
                 stopStreamTracks();
                 normalInputBar.classList.remove("hidden");
                 recordingBar.classList.add("hidden");
@@ -600,22 +738,36 @@
 
                 if (cancelRequested || recordChunks.length === 0) return;
 
+                if (elapsedMs < 400) {
+                    appendBubble("bot", "Đoạn ghi âm quá ngắn, hãy nói ít nhất 1 giây rồi bấm gửi.");
+                    return;
+                }
+
                 const finalMime = mediaRecorder.mimeType || mimeType || "audio/webm";
-                const blob = new Blob(recordChunks, { type: finalMime });
-                const base64 = await blobToBase64(blob);
-                const userVoiceBubble = appendBubble("user", "🎤 Sending voice note...");
+                const rawBlob = new Blob(recordChunks, { type: finalMime });
+                const userVoiceBubble = appendBubble("user", "🎤 Processing voice note...");
+                const converted = await blobToWav16k(rawBlob);
+                if (converted.tooQuiet || !converted.blob) {
+                    userVoiceBubble.remove();
+                    appendBubble("bot", "Không thu được âm thanh từ micro (tín hiệu quá nhỏ). Hãy kiểm tra lại micro trên trình duyệt.");
+                    return;
+                }
+
+                const base64 = await blobToBase64(converted.blob);
+                userVoiceBubble.dataset.rawText = "🎤 Sending voice note...";
+                userVoiceBubble.innerHTML = linkifyText("🎤 Sending voice note...");
                 saveChatHistory();
                 await postToTomoko(
                     {
                         audioBase64: base64,
-                        audioMime: finalMime,
+                        audioMime: converted.mime,
                         history: getRecentGuestHistory(),
                     },
                     userVoiceBubble
                 );
             };
 
-            mediaRecorder.start();
+            mediaRecorder.start(200);
             recordStartMs = Date.now();
             recTimerEl.textContent = `0:00 / 0:${MAX_RECORD_SECONDS}`;
             normalInputBar.classList.add("hidden");
