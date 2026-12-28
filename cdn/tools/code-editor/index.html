@@ -1225,6 +1225,113 @@
             background: #f59e0b;
         }
 
+        .save-dot.error {
+            background: var(--error-color);
+        }
+
+        .storage-meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .storage-meta-item {
+            background: var(--panel-alt);
+            border: 1px solid var(--accent-subtle);
+            padding: 7px 9px;
+            font-size: 11px;
+            line-height: 1.4;
+        }
+
+        .storage-meta-item strong {
+            display: block;
+            font-size: 9.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: var(--text-muted);
+            margin-bottom: 2px;
+        }
+
+        .storage-badge-ok {
+            color: var(--success-color);
+            font-weight: 700;
+        }
+
+        .storage-badge-warn {
+            color: var(--error-color);
+            font-weight: 700;
+        }
+
+        .storage-note {
+            font-size: 11px !important;
+            text-align: left !important;
+            line-height: 1.5 !important;
+            color: var(--text-muted) !important;
+            background: var(--panel-alt);
+            border-left: 3px solid var(--accent-border);
+            padding: 8px 10px;
+            margin-bottom: 12px !important;
+        }
+
+        .snapshot-heading {
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--text-primary);
+            margin: 8px 0 6px;
+        }
+
+        .snapshot-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 170px;
+            overflow-y: auto;
+            margin-bottom: 8px;
+        }
+
+        .snapshot-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 9px;
+            background: var(--input-bg);
+            border: 1px solid var(--accent-subtle);
+            font-size: 11px;
+        }
+
+        .snapshot-info {
+            min-width: 0;
+            flex: 1;
+            line-height: 1.35;
+        }
+
+        .snapshot-info small {
+            display: block;
+            color: var(--text-muted);
+            font-size: 10px;
+        }
+
+        .storage-actions-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+            margin-top: 10px;
+        }
+
+        .storage-popup-wide {
+            max-width: 600px !important;
+        }
+
+        .storage-popup-wide .popup-button-group {
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
         /* =========================================================
            THEME-AWARE OVERRIDES FOR NIER-POPUP
            ========================================================= */
@@ -1298,6 +1405,7 @@
     </audio>
 
     <input type="file" id="openFileInput" multiple style="display: none;">
+    <input type="file" id="importWorkspaceInput" accept=".json,application/json" style="display: none;">
     <div id="resizeShield" class="resize-shield"></div>
 
     <div class="coreSystem">
@@ -1451,10 +1559,10 @@
                 <div class="status-group">
                     <span class="status-item" id="statusCursor">Ln 1, Col 1</span>
                     <span class="status-item muted" id="statusCounts">1 lines · 0 chars</span>
-                    <span class="status-item" id="statusSaveState">
-                        <span class="save-dot" id="saveDot"></span>
-                        <span id="saveText">AUTO-SAVED</span>
-                    </span>
+                    <button type="button" class="status-btn" id="statusSaveState" title="Click to view storage health, auto-snapshots & workspace backup">
+                        <span class="save-dot saving" id="saveDot"></span>
+                        <span id="saveText">LOADING...</span>
+                    </button>
                 </div>
                 <div class="status-group">
                     <span class="status-item muted">UTF-8</span>
@@ -1481,8 +1589,20 @@
             // =========================================================
             const MONACO_CDN_BASE = "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/";
             const STORAGE_KEY_V2 = "nier_code_editor_v2_state";
+            const STORAGE_BACKUP_KEY = "nier_code_editor_v2_last_nonempty";
             const LEGACY_CODE_KEY = "nier_editor_saved_code";
             const LEGACY_LANG_KEY = "nier_editor_saved_lang";
+            const IDB_NAME = "NieRCodeEditorDB";
+            const IDB_VERSION = 1;
+            const IDB_STORE = "workspace";
+            const IDB_CURRENT_KEY = "current";
+            const IDB_SNAPSHOTS_KEY = "snapshots";
+            const MAX_SNAPSHOTS = 5;
+            const SNAPSHOT_INTERVAL_MS = 60000;
+            const SAVE_DEBOUNCE_MS = 250;
+            const SAVE_MAX_WAIT_MS = 3000;
+            const BROADCAST_CHANNEL_NAME = "nier_code_editor_sync";
+            const INSTANCE_ID = "inst_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
 
             const LANGUAGES = {
                 html:       { label: "HTML",         ext: ".html", icon: "fab fa-html5" },
@@ -1556,11 +1676,24 @@
             let tabModels = new Map();       // tabId -> monaco.editor.ITextModel
             let tabViewStates = new Map();   // tabId -> monaco.editor.ICodeEditorViewState
             let saveTimer = null;
+            let maxWaitSaveTimer = null;
             let previewTimer = null;
             let isSwitchingTab = false;
             let isFormatted = false;
             let originalCodeData = "";
             let formattedTabId = null;
+
+            // Persistence runtime tracking
+            let isHydrated = false;
+            let isDirty = false;
+            let lastSnapshotTime = 0;
+            let lastSnapshotSig = "";
+            let lastSavedAt = 0;
+            let idbAvailable = false;
+            let lsAvailable = false;
+            let storagePersisted = false;
+            let storageChannel = null;
+            let dbPromise = null;
 
             let state = {
                 tabs: [],
@@ -1572,7 +1705,9 @@
                 tabSize: 4,
                 insertSpaces: false,
                 previewOpen: false,
-                soundEnabled: true
+                soundEnabled: true,
+                updatedAt: 0,
+                revision: 0
             };
 
             // =========================================================
@@ -1662,39 +1797,244 @@
             }
 
             // =========================================================
-            // PERSISTENCE (localStorage + Legacy Migration)
+            // PERSISTENCE (IndexedDB + localStorage Mirror + Snapshots)
             // =========================================================
-            function loadStateFromStorage() {
+            function formatClockTime(ts) {
+                if (!ts) return "";
+                const d = new Date(ts);
+                return String(d.getHours()).padStart(2, "0") + ":" +
+                    String(d.getMinutes()).padStart(2, "0") + ":" +
+                    String(d.getSeconds()).padStart(2, "0");
+            }
+
+            function formatDateTime(ts) {
+                if (!ts) return "Never";
+                const d = new Date(ts);
+                return d.getFullYear() + "-" +
+                    String(d.getMonth() + 1).padStart(2, "0") + "-" +
+                    String(d.getDate()).padStart(2, "0") + " " +
+                    formatClockTime(ts);
+            }
+
+            function formatBytes(bytes) {
+                if (bytes < 1024) return bytes + " B";
+                if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+                return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+            }
+
+            function getTotalChars(workspace) {
+                if (!workspace || !Array.isArray(workspace.tabs)) return 0;
+                return workspace.tabs.reduce(function (sum, t) {
+                    return sum + (typeof t.content === "string" ? t.content.length : 0);
+                }, 0);
+            }
+
+            function hasMeaningfulContent(workspace) {
+                if (!workspace || !Array.isArray(workspace.tabs) || workspace.tabs.length === 0) return false;
+                if (workspace.tabs.length > 1) return true;
+                const onlyTab = workspace.tabs[0];
+                if (typeof onlyTab.content === "string" && onlyTab.content.length > 0) return true;
+                if (typeof onlyTab.name === "string" && !/^untitled(\.[a-z0-9]+)?$/i.test(onlyTab.name.trim())) return true;
+                return false;
+            }
+
+            function computeContentSignature(workspace) {
+                if (!workspace || !Array.isArray(workspace.tabs)) return "";
+                return workspace.tabs.map(function (t) {
+                    return t.name + "|" + t.language + "|" + (t.content || "");
+                }).join("\n<<__TAB_BOUNDARY__>>\n");
+            }
+
+            function normalizeWorkspace(parsed) {
+                if (!parsed || !Array.isArray(parsed.tabs) || parsed.tabs.length === 0) return null;
+                if (parsed.__idbPointer) return null;
+                const tabs = parsed.tabs.map(function (t) {
+                    const rawName = typeof t.name === "string" ? t.name : "";
+                    const lang = LANGUAGES[t.language] ? t.language : (detectLangFromFilename(rawName) || "plaintext");
+                    return {
+                        id: (typeof t.id === "string" && t.id) ? t.id : generateId(),
+                        name: ensureExtensionForLang(rawName, lang),
+                        language: lang,
+                        content: typeof t.content === "string" ? t.content : ""
+                    };
+                });
+                const activeTabId = tabs.some(function (t) { return t.id === parsed.activeTabId; })
+                    ? parsed.activeTabId
+                    : tabs[0].id;
+                return {
+                    tabs: tabs,
+                    activeTabId: activeTabId,
+                    theme: VALID_THEMES.includes(parsed.theme) ? parsed.theme : "nier-classic",
+                    fontSize: Math.min(28, Math.max(11, Number(parsed.fontSize) || 15)),
+                    wordWrap: typeof parsed.wordWrap === "boolean" ? parsed.wordWrap : true,
+                    minimap: typeof parsed.minimap === "boolean" ? parsed.minimap : true,
+                    tabSize: parsed.tabSize === 2 ? 2 : 4,
+                    insertSpaces: typeof parsed.insertSpaces === "boolean" ? parsed.insertSpaces : false,
+                    previewOpen: Boolean(parsed.previewOpen),
+                    soundEnabled: typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true,
+                    updatedAt: Number(parsed.updatedAt) || 0,
+                    revision: Number(parsed.revision) || 0
+                };
+            }
+
+            function openWorkspaceDB() {
+                if (dbPromise) return dbPromise;
+                if (typeof indexedDB === "undefined") {
+                    idbAvailable = false;
+                    return Promise.resolve(null);
+                }
+                dbPromise = new Promise(function (resolve) {
+                    try {
+                        const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+                        req.onupgradeneeded = function (ev) {
+                            const db = ev.target.result;
+                            if (!db.objectStoreNames.contains(IDB_STORE)) {
+                                db.createObjectStore(IDB_STORE);
+                            }
+                        };
+                        req.onsuccess = function (ev) {
+                            idbAvailable = true;
+                            resolve(ev.target.result);
+                        };
+                        req.onerror = function () {
+                            idbAvailable = false;
+                            resolve(null);
+                        };
+                        req.onblocked = function () {
+                            idbAvailable = false;
+                            resolve(null);
+                        };
+                    } catch (err) {
+                        idbAvailable = false;
+                        resolve(null);
+                    }
+                });
+                return dbPromise;
+            }
+
+            function idbGet(key) {
+                return openWorkspaceDB().then(function (db) {
+                    if (!db) return undefined;
+                    return new Promise(function (resolve) {
+                        try {
+                            const tx = db.transaction(IDB_STORE, "readonly");
+                            const store = tx.objectStore(IDB_STORE);
+                            const req = store.get(key);
+                            req.onsuccess = function () { resolve(req.result); };
+                            req.onerror = function () { resolve(undefined); };
+                        } catch (err) {
+                            resolve(undefined);
+                        }
+                    });
+                });
+            }
+
+            function idbPut(key, value) {
+                return openWorkspaceDB().then(function (db) {
+                    if (!db) return false;
+                    return new Promise(function (resolve) {
+                        try {
+                            const tx = db.transaction(IDB_STORE, "readwrite");
+                            const store = tx.objectStore(IDB_STORE);
+                            const req = store.put(value, key);
+                            req.onsuccess = function () {
+                                idbAvailable = true;
+                                resolve(true);
+                            };
+                            req.onerror = function () { resolve(false); };
+                            tx.onerror = function () { resolve(false); };
+                        } catch (err) {
+                            resolve(false);
+                        }
+                    });
+                });
+            }
+
+            function requestPersistentStorage() {
+                if (navigator.storage && typeof navigator.storage.persisted === "function") {
+                    navigator.storage.persisted().then(function (already) {
+                        if (already) {
+                            storagePersisted = true;
+                        } else if (typeof navigator.storage.persist === "function") {
+                            navigator.storage.persist().then(function (granted) {
+                                storagePersisted = Boolean(granted);
+                            }).catch(function () {});
+                        }
+                    }).catch(function () {});
+                }
+            }
+
+            function readLocalStorageCandidate(key) {
                 try {
-                    const raw = localStorage.getItem(STORAGE_KEY_V2);
-                    if (raw) {
-                        const parsed = JSON.parse(raw);
-                        if (parsed && Array.isArray(parsed.tabs) && parsed.tabs.length > 0) {
-                            state.tabs = parsed.tabs.map(function (t) {
-                                const lang = LANGUAGES[t.language] ? t.language : (detectLangFromFilename(t.name || "") || "plaintext");
-                                return {
-                                    id: t.id || generateId(),
-                                    name: ensureExtensionForLang(typeof t.name === "string" ? t.name : "", lang),
-                                    language: lang,
-                                    content: typeof t.content === "string" ? t.content : ""
-                                };
-                            });
-                            state.activeTabId = state.tabs.some(function (t) { return t.id === parsed.activeTabId; })
-                                ? parsed.activeTabId
-                                : state.tabs[0].id;
-                            state.theme = VALID_THEMES.includes(parsed.theme) ? parsed.theme : "nier-classic";
-                            state.fontSize = Math.min(28, Math.max(11, Number(parsed.fontSize) || 15));
-                            state.wordWrap = typeof parsed.wordWrap === "boolean" ? parsed.wordWrap : true;
-                            state.minimap = typeof parsed.minimap === "boolean" ? parsed.minimap : true;
-                            state.tabSize = parsed.tabSize === 2 ? 2 : 4;
-                            state.insertSpaces = typeof parsed.insertSpaces === "boolean" ? parsed.insertSpaces : false;
-                            state.previewOpen = Boolean(parsed.previewOpen);
-                            state.soundEnabled = typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true;
-                            return;
+                    const raw = localStorage.getItem(key);
+                    lsAvailable = true;
+                    if (!raw) return null;
+                    const parsed = JSON.parse(raw);
+                    return normalizeWorkspace(parsed);
+                } catch (err) {
+                    if (err && err.name === "SecurityError") {
+                        lsAvailable = false;
+                    }
+                    return null;
+                }
+            }
+
+            function pickBestCandidate(candidates) {
+                const valid = candidates.filter(Boolean);
+                if (valid.length === 0) return null;
+                const nonEmpty = valid.filter(hasMeaningfulContent);
+                const pool = nonEmpty.length > 0 ? nonEmpty : valid;
+                pool.sort(function (a, b) {
+                    if ((b.updatedAt || 0) !== (a.updatedAt || 0)) return (b.updatedAt || 0) - (a.updatedAt || 0);
+                    if ((b.revision || 0) !== (a.revision || 0)) return (b.revision || 0) - (a.revision || 0);
+                    return getTotalChars(b) - getTotalChars(a);
+                });
+                return pool[0];
+            }
+
+            async function loadStateFromStorageAsync() {
+                requestPersistentStorage();
+
+                const lsCurrent = readLocalStorageCandidate(STORAGE_KEY_V2);
+                const lsBackup = readLocalStorageCandidate(STORAGE_BACKUP_KEY);
+
+                let idbCurrent = null;
+                let idbSnapshots = [];
+                try {
+                    const rawCurrent = await idbGet(IDB_CURRENT_KEY);
+                    idbCurrent = normalizeWorkspace(rawCurrent);
+                    const rawSnaps = await idbGet(IDB_SNAPSHOTS_KEY);
+                    if (Array.isArray(rawSnaps)) {
+                        idbSnapshots = rawSnaps;
+                        if (idbSnapshots.length > 0) {
+                            lastSnapshotTime = Number(idbSnapshots[0].savedAt) || 0;
+                            lastSnapshotSig = computeContentSignature(idbSnapshots[0].workspace);
                         }
                     }
                 } catch (err) {
-                    console.warn("Could not parse saved v2 state:", err);
+                    console.warn("IndexedDB load warning:", err);
+                }
+
+                const candidates = [idbCurrent, lsCurrent, lsBackup];
+                // Fallback to latest non-empty snapshot if primary entries are missing or empty
+                if (!candidates.some(hasMeaningfulContent) && idbSnapshots.length > 0) {
+                    for (let i = 0; i < idbSnapshots.length; i++) {
+                        const snapWs = normalizeWorkspace(idbSnapshots[i] && idbSnapshots[i].workspace);
+                        if (snapWs && hasMeaningfulContent(snapWs)) {
+                            candidates.push(snapWs);
+                            break;
+                        }
+                    }
+                }
+
+                const best = pickBestCandidate(candidates);
+                if (best) {
+                    state = best;
+                    isHydrated = true;
+                    isDirty = false;
+                    lastSavedAt = state.updatedAt || Date.now();
+                    setSaveIndicator("saved", lastSavedAt);
+                    return;
                 }
 
                 // Legacy migration from CodeMirror 5 keys
@@ -1718,42 +2058,370 @@
                 };
                 state.tabs = [firstTab];
                 state.activeTabId = firstTab.id;
-            }
-
-            function syncActiveModelContent() {
-                const tab = getActiveTab();
-                if (!tab || !tabModels.has(tab.id)) return;
-                tab.content = tabModels.get(tab.id).getValue();
-            }
-
-            function persistStateNow() {
-                clearTimeout(saveTimer);
-                syncActiveModelContent();
-                try {
-                    localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(state));
-                    setSaveIndicator(false);
-                } catch (err) {
-                    console.error("Failed to save state to localStorage:", err);
-                    $("#saveDot").addClass("saving");
-                    $("#saveText").text("SAVE ERROR");
+                state.updatedAt = 0;
+                state.revision = 0;
+                isHydrated = true;
+                isDirty = false;
+                if (legacyCode !== null && legacyCode.length > 0) {
+                    isDirty = true;
+                    persistStateNow({ forceSnapshot: true });
+                } else {
+                    setSaveIndicator("ready");
                 }
             }
 
+            function syncAllModelsContent() {
+                state.tabs.forEach(function (tab) {
+                    if (tabModels.has(tab.id)) {
+                        tab.content = tabModels.get(tab.id).getValue();
+                    }
+                });
+            }
+
+            function saveRollingSnapshot(payload, forceSnapshot) {
+                if (getTotalChars(payload) === 0 && payload.tabs.length <= 1) return Promise.resolve(false);
+                const now = Date.now();
+                if (!forceSnapshot && now - lastSnapshotTime < SNAPSHOT_INTERVAL_MS) return Promise.resolve(false);
+
+                const sig = computeContentSignature(payload);
+                if (sig === lastSnapshotSig) {
+                    lastSnapshotTime = now;
+                    return Promise.resolve(false);
+                }
+
+                lastSnapshotTime = now;
+                lastSnapshotSig = sig;
+                return idbGet(IDB_SNAPSHOTS_KEY).then(function (existing) {
+                    const list = Array.isArray(existing) ? existing.slice() : [];
+                    list.unshift({
+                        savedAt: payload.updatedAt,
+                        tabCount: payload.tabs.length,
+                        totalChars: getTotalChars(payload),
+                        workspace: payload
+                    });
+                    const trimmed = list.slice(0, MAX_SNAPSHOTS);
+                    return idbPut(IDB_SNAPSHOTS_KEY, trimmed);
+                }).catch(function () { return false; });
+            }
+
+            function updateSaveStatusAfterWrite(lsOk, idbOk) {
+                if (lsOk || idbOk) {
+                    setSaveIndicator("saved", state.updatedAt);
+                } else {
+                    setSaveIndicator("error");
+                }
+            }
+
+            function persistStateNow(options) {
+                const opts = options || {};
+                if (!isHydrated) return;
+
+                clearTimeout(saveTimer);
+                saveTimer = null;
+                clearTimeout(maxWaitSaveTimer);
+                maxWaitSaveTimer = null;
+
+                syncAllModelsContent();
+
+                if (opts.fromUnload && !isDirty) return;
+
+                // Anti-clobber: never overwrite non-empty stored state with untouched empty state
+                if (!isDirty && !hasMeaningfulContent(state)) {
+                    const storedLs = readLocalStorageCandidate(STORAGE_KEY_V2);
+                    const storedBk = readLocalStorageCandidate(STORAGE_BACKUP_KEY);
+                    if (hasMeaningfulContent(storedLs) || hasMeaningfulContent(storedBk)) {
+                        return;
+                    }
+                }
+
+                state.revision = (state.revision || 0) + 1;
+                state.updatedAt = Date.now();
+
+                let serialized = "";
+                let payload = null;
+                try {
+                    serialized = JSON.stringify(state);
+                    payload = JSON.parse(serialized);
+                } catch (err) {
+                    console.error("Failed to serialize workspace state:", err);
+                    setSaveIndicator("error");
+                    return;
+                }
+
+                // 1. Synchronous write to localStorage mirror
+                let lsOk = false;
+                try {
+                    localStorage.setItem(STORAGE_KEY_V2, serialized);
+                    lsAvailable = true;
+                    lsOk = true;
+                    if (hasMeaningfulContent(state)) {
+                        try {
+                            localStorage.setItem(STORAGE_BACKUP_KEY, serialized);
+                        } catch (backupErr) {
+                            // Backup key is best-effort if origin quota is tight
+                        }
+                    }
+                } catch (err) {
+                    if (err && err.name === "QuotaExceededError") {
+                        try {
+                            localStorage.setItem(STORAGE_KEY_V2, JSON.stringify({
+                                __idbPointer: true,
+                                updatedAt: state.updatedAt,
+                                revision: state.revision,
+                                tabCount: state.tabs.length
+                            }));
+                        } catch (ptrErr) {}
+                    } else {
+                        lsAvailable = false;
+                    }
+                }
+
+                isDirty = false;
+                lastSavedAt = state.updatedAt;
+
+                if (lsOk) {
+                    setSaveIndicator("saved", state.updatedAt);
+                } else {
+                    setSaveIndicator("saving");
+                }
+
+                // 2. Async durable write to IndexedDB (much larger quota)
+                const idbPromise = idbPut(IDB_CURRENT_KEY, payload).then(function (idbOk) {
+                    updateSaveStatusAfterWrite(lsOk, idbOk);
+                    if (idbOk) {
+                        return saveRollingSnapshot(payload, Boolean(opts.forceSnapshot)).then(function () {
+                            return idbOk;
+                        });
+                    }
+                    return false;
+                }).catch(function () {
+                    updateSaveStatusAfterWrite(lsOk, false);
+                    return false;
+                });
+
+                if (storageChannel) {
+                    try {
+                        storageChannel.postMessage({
+                            type: "workspace-updated",
+                            updatedAt: state.updatedAt,
+                            revision: state.revision,
+                            instanceId: INSTANCE_ID
+                        });
+                    } catch (err) {}
+                }
+
+                return idbPromise;
+            }
+
             function scheduleSave() {
-                setSaveIndicator(true);
+                if (!isHydrated) return;
+                isDirty = true;
+                setSaveIndicator("saving");
                 clearTimeout(saveTimer);
                 saveTimer = setTimeout(function () {
                     persistStateNow();
-                }, 250);
+                }, SAVE_DEBOUNCE_MS);
+                if (!maxWaitSaveTimer) {
+                    maxWaitSaveTimer = setTimeout(function () {
+                        persistStateNow();
+                    }, SAVE_MAX_WAIT_MS);
+                }
             }
 
-            function setSaveIndicator(saving) {
-                if (saving) {
-                    $("#saveDot").addClass("saving");
-                    $("#saveText").text("SAVING...");
+            function setSaveIndicator(mode, timestamp) {
+                const $dot = $("#saveDot");
+                const $text = $("#saveText");
+                $dot.removeClass("saving error");
+                if (mode === "saving") {
+                    $dot.addClass("saving");
+                    $text.text("SAVING...");
+                } else if (mode === "error") {
+                    $dot.addClass("error");
+                    $text.text("STORAGE BLOCKED");
+                } else if (mode === "ready") {
+                    $text.text("READY");
                 } else {
-                    $("#saveDot").removeClass("saving");
-                    $("#saveText").text("AUTO-SAVED");
+                    const t = timestamp ? formatClockTime(timestamp) : "";
+                    $text.text(t ? "SAVED " + t : "SAVED");
+                }
+            }
+
+            function applyWorkspaceObject(ws) {
+                const normalized = normalizeWorkspace(ws);
+                if (!normalized) return false;
+
+                // Dispose old models cleanly
+                tabModels.forEach(function (model) {
+                    try { model.dispose(); } catch (err) {}
+                });
+                tabModels.clear();
+                tabViewStates.clear();
+
+                state = normalized;
+                resetFormatToggle();
+                document.documentElement.setAttribute("data-theme", state.theme);
+                $("#themeSelect").val(state.theme);
+                if (monacoRef) {
+                    monacoRef.editor.setTheme(state.theme);
+                }
+                updateSoundIcon();
+
+                if (editor && monacoRef) {
+                    const active = getActiveTab();
+                    state.tabs.forEach(function (t) { getOrCreateModel(t); });
+                    isSwitchingTab = true;
+                    editor.setModel(getOrCreateModel(active));
+                    isSwitchingTab = false;
+                    applyEditorOptions();
+                }
+
+                renderTabs();
+                syncHeaderFileNameInput(true);
+                updateStatusBar();
+                if (state.previewOpen) {
+                    $("#workspaceSplit").addClass("preview-open");
+                    $("#previewToggleBtn").addClass("active-modifier");
+                    updatePreviewNow();
+                } else {
+                    $("#workspaceSplit").removeClass("preview-open");
+                    $("#previewToggleBtn").removeClass("active-modifier");
+                }
+
+                isDirty = true;
+                persistStateNow({ forceSnapshot: true });
+                return true;
+            }
+
+            function exportWorkspaceBackup() {
+                syncAllModelsContent();
+                const d = new Date();
+                const stamp = d.getFullYear() +
+                    String(d.getMonth() + 1).padStart(2, "0") +
+                    String(d.getDate()).padStart(2, "0") + "-" +
+                    String(d.getHours()).padStart(2, "0") +
+                    String(d.getMinutes()).padStart(2, "0");
+                const exportData = {
+                    format: "nier-code-editor-workspace-v1",
+                    exportedAt: Date.now(),
+                    origin: window.location.origin,
+                    workspace: state
+                };
+                const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = "nier-workspace-backup-" + stamp + ".json";
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            }
+
+            function importWorkspaceBackup(file) {
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function (ev) {
+                    try {
+                        const parsed = JSON.parse(String(ev.target.result || ""));
+                        const ws = parsed && parsed.workspace ? parsed.workspace : parsed;
+                        if (!applyWorkspaceObject(ws)) {
+                            showPopup("IMPORT FAILED", "<p>Invalid workspace backup JSON file.</p>");
+                            return;
+                        }
+                        showPopup("WORKSPACE RESTORED", "<p>Imported <b>" + state.tabs.length + "</b> tab(s) and saved to browser storage.</p>");
+                    } catch (err) {
+                        showPopup("IMPORT FAILED", "<p>Could not parse JSON backup:<br><small>" + escapeHtml(err.message) + "</small></p>");
+                    }
+                };
+                reader.readAsText(file);
+            }
+
+            async function openStoragePopup() {
+                syncAllModelsContent();
+                const totalBytes = new Blob([JSON.stringify(state)]).size;
+                let snaps = [];
+                try {
+                    const rawSnaps = await idbGet(IDB_SNAPSHOTS_KEY);
+                    if (Array.isArray(rawSnaps)) snaps = rawSnaps;
+                } catch (err) {}
+
+                const snapHtml = snaps.length === 0
+                    ? '<p style="text-align:left; font-size:11px; color:var(--text-muted); margin-bottom:8px;">No auto-snapshots yet. Snapshots are created automatically when editing non-empty tabs or clicking Save Now.</p>'
+                    : '<div class="snapshot-list">' + snaps.map(function (s, idx) {
+                        const label = escapeHtml(formatDateTime(s.savedAt));
+                        const meta = (s.tabCount || 0) + " tab(s) · " + (s.totalChars || 0) + " chars";
+                        return '<div class="snapshot-row">' +
+                            '<div class="snapshot-info"><strong>' + label + '</strong><small>' + escapeHtml(meta) + '</small></div>' +
+                            '<button type="button" class="tool-btn snapshot-restore-btn" data-snap-idx="' + idx + '"><i class="fas fa-history"></i> Restore</button>' +
+                            '</div>';
+                    }).join("") + '</div>';
+
+                const html =
+                    '<div class="storage-meta-grid">' +
+                        '<div class="storage-meta-item"><strong>Origin</strong><span>' + escapeHtml(window.location.origin) + '</span></div>' +
+                        '<div class="storage-meta-item"><strong>Last Saved</strong><span>' + escapeHtml(formatDateTime(lastSavedAt)) + '</span></div>' +
+                        '<div class="storage-meta-item"><strong>IndexedDB</strong><span class="' + (idbAvailable ? "storage-badge-ok" : "storage-badge-warn") + '">' + (idbAvailable ? "OK (Primary)" : "Unavailable") + '</span></div>' +
+                        '<div class="storage-meta-item"><strong>LocalStorage</strong><span class="' + (lsAvailable ? "storage-badge-ok" : "storage-badge-warn") + '">' + (lsAvailable ? "OK (Mirror)" : "Blocked / Full") + '</span></div>' +
+                        '<div class="storage-meta-item"><strong>Persistent Flag</strong><span class="' + (storagePersisted ? "storage-badge-ok" : "") + '">' + (storagePersisted ? "Granted" : "Browser Default") + '</span></div>' +
+                        '<div class="storage-meta-item"><strong>Workspace Size</strong><span>' + state.tabs.length + ' tab(s) · ' + escapeHtml(formatBytes(totalBytes)) + '</span></div>' +
+                    '</div>' +
+                    '<p class="storage-note"><strong>Note:</strong> Browser storage is isolated per domain &amp; port. Data saved on <code>hoanganhdinhngoc.github.io</code>, <code>hoanganhdinhngoc.io.vn</code>, <code>127.0.0.1:PORT</code>, or Incognito windows are completely separate.</p>' +
+                    '<div class="snapshot-heading">Auto-Snapshots (' + snaps.length + '/' + MAX_SNAPSHOTS + ')</div>' +
+                    snapHtml;
+
+                $("#customPopup").addClass("storage-popup-wide");
+                showPopup("STORAGE & RECOVERY", html, [
+                    {
+                        text: "SAVE NOW",
+                        action: function () {
+                            isDirty = true;
+                            const saveTask = persistStateNow({ forceSnapshot: true });
+                            if (saveTask && typeof saveTask.then === "function") {
+                                saveTask.then(function () {
+                                    openStoragePopup();
+                                });
+                            } else {
+                                openStoragePopup();
+                            }
+                        }
+                    },
+                    {
+                        text: "EXPORT JSON",
+                        action: function () {
+                            exportWorkspaceBackup();
+                        }
+                    },
+                    {
+                        text: "IMPORT JSON",
+                        action: function () {
+                            $("#importWorkspaceInput").click();
+                        }
+                    },
+                    {
+                        text: "CLOSE",
+                        action: function () {
+                            closePopup(false);
+                        }
+                    }
+                ]);
+
+                $("#popupBody .snapshot-restore-btn").off("click").on("click", function () {
+                    playClick();
+                    const idx = Number($(this).attr("data-snap-idx"));
+                    const chosen = snaps[idx];
+                    if (chosen && chosen.workspace) {
+                        applyWorkspaceObject(chosen.workspace);
+                        closePopup(false);
+                    }
+                });
+            }
+
+            function initBroadcastChannel() {
+                if (typeof BroadcastChannel === "undefined") return;
+                try {
+                    storageChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+                } catch (err) {
+                    storageChannel = null;
                 }
             }
 
@@ -2059,6 +2727,7 @@
                 if (monacoRef) {
                     monacoRef.editor.setTheme(chosen);
                 }
+                isDirty = true;
                 persistStateNow();
             }
 
@@ -2268,6 +2937,7 @@
                 if (state.previewOpen) {
                     updatePreviewNow();
                 }
+                isDirty = true;
                 persistStateNow();
                 editor.focus();
             }
@@ -2323,6 +2993,7 @@
                     syncHeaderFileNameInput(true);
                     updateStatusBar();
                     if (state.previewOpen) updatePreviewNow();
+                    isDirty = true;
                     persistStateNow();
                     return;
                 }
@@ -2346,6 +3017,7 @@
                     switchToTab(nextTab.id);
                 } else {
                     renderTabs();
+                    isDirty = true;
                     persistStateNow();
                 }
             }
@@ -2367,6 +3039,7 @@
                 if (editor) {
                     setTimeout(function () { editor.layout(); }, 20);
                 }
+                isDirty = true;
                 persistStateNow();
             }
 
@@ -2676,6 +3349,7 @@
                     state.soundEnabled = !state.soundEnabled;
                     updateSoundIcon();
                     if (state.soundEnabled) playClick();
+                    isDirty = true;
                     persistStateNow();
                 });
 
@@ -2693,6 +3367,7 @@
                     renderTabs();
                     updateStatusBar();
                     if (state.previewOpen) updatePreviewNow();
+                    isDirty = true;
                     persistStateNow();
                 });
 
@@ -2728,6 +3403,7 @@
                     renderTabs();
                     updateStatusBar();
                     if (state.previewOpen) updatePreviewNow();
+                    isDirty = true;
                     persistStateNow();
                 });
 
@@ -2832,6 +3508,29 @@
                 });
 
                 // Status bar interactive buttons
+                $("#statusSaveState").on("click", function () {
+                    playClick();
+                    openStoragePopup();
+                });
+
+                $("#importWorkspaceInput").on("change", function (e) {
+                    if (e.target.files && e.target.files[0]) {
+                        importWorkspaceBackup(e.target.files[0]);
+                    }
+                    $(this).val("");
+                });
+
+                // Strip wide class when any normal popup opens
+                const origShowPopup = window.showPopup;
+                if (typeof origShowPopup === "function") {
+                    window.showPopup = function (title, contentHTML, buttons) {
+                        if (title !== "STORAGE & RECOVERY") {
+                            $("#customPopup").removeClass("storage-popup-wide");
+                        }
+                        return origShowPopup(title, contentHTML, buttons);
+                    };
+                }
+
                 $("#statusIndentBtn").on("click", function () {
                     playClick();
                     const idx = INDENT_MODES.findIndex(function (m) {
@@ -2841,6 +3540,7 @@
                     state.insertSpaces = next.insertSpaces;
                     state.tabSize = next.tabSize;
                     applyEditorOptions();
+                    isDirty = true;
                     persistStateNow();
                 });
 
@@ -2848,6 +3548,7 @@
                     playClick();
                     state.wordWrap = !state.wordWrap;
                     applyEditorOptions();
+                    isDirty = true;
                     persistStateNow();
                 });
 
@@ -2855,6 +3556,7 @@
                     playClick();
                     state.minimap = !state.minimap;
                     applyEditorOptions();
+                    isDirty = true;
                     persistStateNow();
                 });
 
@@ -2862,6 +3564,7 @@
                     playClick();
                     state.fontSize = Math.max(11, state.fontSize - 1);
                     applyEditorOptions();
+                    isDirty = true;
                     persistStateNow();
                 });
 
@@ -2869,6 +3572,7 @@
                     playClick();
                     state.fontSize = Math.min(28, state.fontSize + 1);
                     applyEditorOptions();
+                    isDirty = true;
                     persistStateNow();
                 });
 
@@ -2880,8 +3584,22 @@
                     }
                 });
 
-                // Save immediately before closing/refreshing tab
-                window.addEventListener("beforeunload", persistStateNow);
+                // Flush unsaved changes reliably across tab switch, shutdown, reload, close
+                document.addEventListener("visibilitychange", function () {
+                    if (document.visibilityState === "hidden" && isDirty) {
+                        persistStateNow({ fromUnload: true, forceSnapshot: true });
+                    }
+                });
+                window.addEventListener("pagehide", function () {
+                    if (isDirty) {
+                        persistStateNow({ fromUnload: true });
+                    }
+                });
+                window.addEventListener("beforeunload", function () {
+                    if (isDirty) {
+                        persistStateNow({ fromUnload: true });
+                    }
+                });
 
                 initSplitResizer();
                 initDragAndDrop();
@@ -2969,14 +3687,29 @@
             // INITIALIZE APP
             // =========================================================
             $(document).ready(function () {
-                loadStateFromStorage();
-                document.documentElement.setAttribute("data-theme", state.theme);
-                $("#themeSelect").val(state.theme);
-                updateSoundIcon();
-                renderTabs();
-                syncHeaderFileNameInput(true);
+                initBroadcastChannel();
                 bindUIEvents();
-                initMonaco();
+                loadStateFromStorageAsync().then(function () {
+                    document.documentElement.setAttribute("data-theme", state.theme);
+                    $("#themeSelect").val(state.theme);
+                    updateSoundIcon();
+                    renderTabs();
+                    syncHeaderFileNameInput(true);
+                    initMonaco();
+                }).catch(function (err) {
+                    console.error("Failed to initialize storage:", err);
+                    isHydrated = true;
+                    if (state.tabs.length === 0) {
+                        state.tabs = [{ id: generateId(), name: "untitled.html", language: "html", content: "" }];
+                        state.activeTabId = state.tabs[0].id;
+                    }
+                    document.documentElement.setAttribute("data-theme", state.theme);
+                    $("#themeSelect").val(state.theme);
+                    updateSoundIcon();
+                    renderTabs();
+                    syncHeaderFileNameInput(true);
+                    initMonaco();
+                });
             });
         })();
     </script>
