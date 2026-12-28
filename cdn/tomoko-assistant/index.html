@@ -6,20 +6,22 @@
     <link rel="icon" href="https://hoanganhdinhngoc.github.io/cdn/images/Koi-Kanji.png">
     <title>CDN || Tomoko Assistant</title>
     <style>
-        @import url('https://fonts.googleapis.com/css?family=Montserrat:200,400');
+        @import url('https://fonts.googleapis.com/css?family=Montserrat:200,400,600');
 
         * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; }
         body { margin: 0; padding: 0; }
-        
+
         .chatbox-wrapper {
             position: fixed;
             bottom: 20px;
             right: 20px;
-            width: 350px;
-            height: 450px;
+            width: 360px;
+            max-width: calc(100vw - 24px);
+            height: 480px;
+            max-height: calc(100vh - 40px);
             background: white;
             border-radius: 10px;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
             flex-direction: column;
             overflow: hidden;
             scrollbar-color: rgba(100,98,86,0.8) rgba(204, 198, 176, 0.5);
@@ -28,21 +30,54 @@
         }
         .chat-header {
             background: #6e6d62;
-            font-weight: bold;
+            font-weight: 600;
             color: white;
-            padding: 10px;
+            padding: 10px 12px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 16px;
+            font-size: 14px;
+            gap: 6px;
+        }
+        .header-title {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .mode-badge {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.2);
+            letter-spacing: 0.3px;
+        }
+        .mode-badge.owner {
+            background: #4e7a52;
+            color: #fff;
+        }
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
         }
         .chat-header button {
             background: transparent;
             border: none;
             color: white;
-            font-size: 18px;
+            font-size: 16px;
             cursor: pointer;
+            padding: 2px 5px;
+            border-radius: 4px;
+            line-height: 1;
         }
+        .chat-header button:hover {
+            background: rgba(255,255,255,0.18);
+        }
+
         .chat-body {
             flex: 1;
             padding: 10px;
@@ -54,7 +89,8 @@
         }
         .chat-input {
             display: flex;
-            border-top: 1px solid #ccc;
+            align-items: center;
+            border-top: 1px solid #b5af99;
             background-color: #ccc6b0;
             background-image: linear-gradient(90deg, rgba(198, 192, 170, .5) 30%, transparent 30%),
                 linear-gradient(rgba(198, 192, 170, .5) 30%, transparent 30%);
@@ -66,31 +102,95 @@
             padding: 10px;
             border: none;
             outline: none;
-        }   
+            font-size: 13px;
+            min-width: 0;
+        }
         .chat-input button {
-            background: rgba(100,98,86,0.8);
+            background: rgba(100,98,86,0.85);
             color: white;
             border: none;
-            padding: 10px;
+            padding: 10px 12px;
             cursor: pointer;
+            font-size: 13px;
+            transition: background 0.15s ease;
         }
+        .chat-input button:hover:not(:disabled) {
+            background: rgba(79,75,66,0.95);
+        }
+        .chat-input button:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+        .chat-input .mic-btn {
+            background: rgba(100,98,86,0.65);
+            border-right: 1px solid rgba(255,255,255,0.2);
+            padding: 10px 11px;
+            font-size: 14px;
+        }
+
+        .recording-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex: 1;
+            padding: 6px 10px;
+            background: rgba(155, 58, 52, 0.16);
+            gap: 8px;
+        }
+        .rec-indicator {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #6b2622;
+        }
+        .rec-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #c0392b;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.8); }
+        }
+        .rec-actions {
+            display: flex;
+            gap: 6px;
+        }
+        .rec-actions button {
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        .rec-cancel {
+            background: rgba(100,98,86,0.6) !important;
+        }
+        .rec-send {
+            background: #4e7a52 !important;
+        }
+
         .message {
-            background: rgba(216, 210, 186, .5);
+            background: rgba(216, 210, 186, .65);
             box-shadow: 1px 1px 1px #4f4b42;
-            padding: 8px;
-            border-radius: 5px;
-            margin-bottom: 5px;
-            max-width: 80%;
+            padding: 8px 10px;
+            border-radius: 6px;
+            margin-bottom: 6px;
+            max-width: 84%;
             word-break: normal;
             overflow-wrap: break-word;
             white-space: normal;
             margin-right: auto;
             text-align: left;
+            font-size: 13px;
+            line-height: 1.42;
         }
-        .user-message { 
-            background: rgba(100,98,86,0.8); 
-            color: white; 
-            max-width: 80%;
+        .user-message {
+            background: rgba(100,98,86,0.85);
+            color: white;
+            max-width: 84%;
             word-break: normal;
             overflow-wrap: break-word;
             white-space: normal;
@@ -98,32 +198,31 @@
             margin-right: 0;
             text-align: left;
         }
-        /* Container for images */
+        .typing-message {
+            opacity: 0.72;
+            font-style: italic;
+        }
         .message .image-container {
             margin-top: 5px;
             display: flex;
             flex-direction: column;
             align-items: flex-start;
         }
-        /* For a single image, full width */
         .message .image-container.single img {
             max-width: 100%;
             width: 100%;
             border-radius: 5px;
             cursor: pointer;
-            margin-bottom: 0;
         }
-        /* For exactly 2 images, side by side */
         .message .image-container.pair {
             flex-direction: row;
             justify-content: space-between;
         }
         .message .image-container.pair img {
-            width: calc(50% - 2.5px); /* Total width including 5px gap equals full width */
+            width: calc(50% - 2.5px);
             border-radius: 5px;
             cursor: pointer;
         }
-        /* For 3 or more images, small squares in rows of 3 */
         .message .image-container.multiple {
             flex-direction: row;
             flex-wrap: wrap;
@@ -133,7 +232,7 @@
         .message .image-container.multiple img {
             width: 75px;
             height: 75px;
-            object-fit: cover; /* Crop image to fit square */
+            object-fit: cover;
             border-radius: 5px;
             cursor: pointer;
         }
@@ -145,17 +244,19 @@
             position: fixed;
             bottom: 20px;
             right: 20px;
-            background: rgba(100,98,86,0.8);
+            background: rgba(100,98,86,0.85);
             color: white;
-            height: 50px;
-            width: 150px;
+            height: 48px;
+            width: 144px;
             text-align: center;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
             border-radius: 10px;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.22);
+            font-weight: 600;
+            font-size: 14px;
         }
         .hidden {
             display: none !important;
@@ -192,275 +293,391 @@
         .message a, .user-message a {
             color: inherit;
             text-decoration: underline;
-            transition: font-weight 0.2s ease;
         }
         .message a:hover, .user-message a:hover {
-            font-weight: bold;
+            font-weight: 600;
         }
     </style>
 </head>
 <body>
     <div id="chatToggle" class="chat-toggle" onclick="toggleChat()">Tomoko</div>
     <div id="chatbox" class="chatbox-wrapper hidden">
-        <elevenlabs-convai agent-id="KGqjsqtvt080Iv4nLHLY" style="position: fixed; bottom: 480px; right: 20px; box-shadow: none;"></elevenlabs-convai>
-        <script src="https://elevenlabs.io/convai-widget/index.js" async type="text/javascript"></script>
         <div class="chat-header">
-            Your Assistant
-            <button onclick="toggleChat()">✖</button>
+            <div class="header-title">
+                <span>Tomoko Saeki</span>
+                <span id="modeBadge" class="mode-badge">Guest</span>
+            </div>
+            <div class="header-actions">
+                <button id="pinBtn" title="Owner PIN" onclick="handlePinClick()">🔒</button>
+                <button title="Clear chat" onclick="clearChat()">🗑</button>
+                <button title="Close" onclick="toggleChat()">✖</button>
+            </div>
         </div>
         <div class="chat-body" id="chatBody"></div>
-        <div class="chat-input">
-            <input type="text" id="userMessage" placeholder="Do you need my help, sir?" onkeydown="handleKey(event)">
-            <button onclick="sendMessage()">Send</button>
+        <div class="chat-input" id="normalInputBar">
+            <button id="micBtn" class="mic-btn" title="Send voice message" onclick="startRecording()">🎤</button>
+            <input type="text" id="userMessage" placeholder="Do you need my help?" onkeydown="handleKey(event)">
+            <button id="sendBtn" onclick="sendMessage()">Send</button>
+        </div>
+        <div class="chat-input hidden" id="recordingBar">
+            <div class="recording-bar">
+                <div class="rec-indicator">
+                    <span class="rec-dot"></span>
+                    <span id="recTimer">0:00 / 0:25</span>
+                </div>
+                <div class="rec-actions">
+                    <button class="rec-cancel" title="Cancel" onclick="cancelRecording()">✕</button>
+                    <button class="rec-send" title="Send voice" onclick="stopAndSendRecording()">➤</button>
+                </div>
+            </div>
         </div>
     </div>
-    
+
     <script>
-        let userId;
-        async function getUserId() {
-            const response = await fetch('https://api64.ipify.org?format=json');
-            const data = await response.json();
-            userId = btoa(data.ip);
-        }
-        getUserId();
+        const API_URL = "https://tomoko-chat.kurotheblackbear.io.vn/chat";
+        const STORAGE_HISTORY = "tomoko_chat_history_v2";
+        const STORAGE_PIN = "tomoko_owner_pin";
+        const MAX_RECORD_SECONDS = 25;
 
         const chatBody = document.getElementById("chatBody");
+        const userMessageInput = document.getElementById("userMessage");
+        const modeBadge = document.getElementById("modeBadge");
+        const pinBtn = document.getElementById("pinBtn");
+        const sendBtn = document.getElementById("sendBtn");
+        const micBtn = document.getElementById("micBtn");
+        const normalInputBar = document.getElementById("normalInputBar");
+        const recordingBar = document.getElementById("recordingBar");
+        const recTimerEl = document.getElementById("recTimer");
 
-        function loadChatHistory() {
-            const savedChat = localStorage.getItem("chatHistory");
-            if (savedChat) {
-                const messages = JSON.parse(savedChat);
-                messages.forEach(message => {
-                    const messageDiv = document.createElement("div");
-                    messageDiv.className = message.type === "user" ? "message user-message" : "message";
-                    messageDiv.innerHTML = linkifyText(message.text);
-                    
-                    if (message.images && message.images.length > 0) {
-                        const imageContainer = document.createElement("div");
-                        imageContainer.className = "image-container";
-                        if (message.images.length === 1) {
-                            imageContainer.classList.add("single");
-                        } else if (message.images.length === 2) {
-                            imageContainer.classList.add("pair");
-                        } else {
-                            imageContainer.classList.add("multiple");
-                        }
-                        message.images.forEach(url => {
-                            const img = document.createElement("img");
-                            img.src = url;
-                            img.alt = "Assistant image";
-                            imageContainer.appendChild(img);
-                        });
-                        messageDiv.appendChild(imageContainer);
-                    }
-                    
-                    chatBody.appendChild(messageDiv);
-                });
-                chatBody.scrollTop = chatBody.scrollHeight;
-                addImageClickListeners();
+        let mediaRecorder = null;
+        let recordChunks = [];
+        let recordStream = null;
+        let recordInterval = null;
+        let recordStartMs = 0;
+        let cancelRequested = false;
+        let busy = false;
+
+        function getOwnerPin() {
+            return (localStorage.getItem(STORAGE_PIN) || "").trim();
+        }
+
+        function updateModeUi(mode) {
+            const hasPin = Boolean(getOwnerPin());
+            const isOwner = mode === "owner" || (mode !== "guest" && hasPin);
+            if (isOwner) {
+                modeBadge.textContent = "Sir ✓";
+                modeBadge.classList.add("owner");
+                pinBtn.textContent = "🔓";
+                pinBtn.title = "Owner mode active (click to lock)";
+                userMessageInput.placeholder = "Do you need my help, sir?";
             } else {
-                const systemMessageDiv = document.createElement("div");
-                systemMessageDiv.className = "message";
-                systemMessageDiv.innerHTML = linkifyText("Sir, I'm listening! ☺️");
-                chatBody.appendChild(systemMessageDiv);
+                modeBadge.textContent = "Guest";
+                modeBadge.classList.remove("owner");
+                pinBtn.textContent = "🔒";
+                pinBtn.title = "Unlock Owner Mode with PIN";
+                userMessageInput.placeholder = "Ask Tomoko anything...";
+            }
+        }
+
+        function handlePinClick() {
+            if (getOwnerPin()) {
+                if (confirm("Lock Owner Mode and switch back to Guest Mode?")) {
+                    localStorage.removeItem(STORAGE_PIN);
+                    updateModeUi("guest");
+                }
+                return;
+            }
+            const entered = prompt("Enter Owner PIN to unlock full Tomoko (OpenClaw):");
+            if (entered && entered.trim()) {
+                localStorage.setItem(STORAGE_PIN, entered.trim());
+                updateModeUi("owner");
+            }
+        }
+
+        function clearChat() {
+            if (!confirm("Clear local chat history?")) return;
+            localStorage.removeItem(STORAGE_HISTORY);
+            chatBody.innerHTML = "";
+            appendBubble("bot", "Sir, I'm listening! 🌸");
+        }
+
+        function loadHistoryArray() {
+            try {
+                const raw = localStorage.getItem(STORAGE_HISTORY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch {
+                return [];
             }
         }
 
         function saveChatHistory() {
             const messages = [];
-            const messageElements = chatBody.querySelectorAll(".message, .user-message");
-            messageElements.forEach(element => {
-                const text = element.innerText;
-                const images = Array.from(element.querySelectorAll(".image-container img")).map(img => img.src);
+            const elements = chatBody.querySelectorAll(".message:not(.typing-message)");
+            elements.forEach((el) => {
+                const images = Array.from(el.querySelectorAll(".image-container img")).map((img) => img.src);
                 messages.push({
-                    type: element.classList.contains("user-message") ? "user" : "bot",
-                    text: text,
-                    images: images
+                    type: el.classList.contains("user-message") ? "user" : "bot",
+                    text: el.dataset.rawText || el.innerText,
+                    images,
                 });
             });
-
-            const maxMessages = 100;
-            if (messages.length > maxMessages) {
-                messages.splice(0, messages.length - maxMessages);
-            }
-
-            localStorage.setItem("chatHistory", JSON.stringify(messages));
+            localStorage.setItem(STORAGE_HISTORY, JSON.stringify(messages.slice(-80)));
         }
 
-        loadChatHistory();
-        
+        function appendBubble(type, text, isTyping = false) {
+            const div = document.createElement("div");
+            div.className = type === "user" ? "message user-message" : "message";
+            if (isTyping) div.classList.add("typing-message");
+            div.dataset.rawText = text;
+            div.innerHTML = linkifyText(text);
+            chatBody.appendChild(div);
+            chatBody.scrollTop = chatBody.scrollHeight;
+            return div;
+        }
+
+        function loadChatHistory() {
+            const saved = loadHistoryArray();
+            if (saved.length > 0) {
+                saved.forEach((m) => {
+                    appendBubble(m.type === "user" ? "user" : "bot", m.text || "");
+                });
+            } else {
+                appendBubble("bot", "Hi! I'm Tomoko. Type a message or tap 🎤 to send a voice note! 🌸");
+            }
+            updateModeUi();
+        }
+
         function handleKey(event) {
-            if (event.key === "Enter") sendMessage();
+            if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
         }
 
         function linkifyText(text) {
-            // Replace newlines with <br> and escape HTML characters to prevent XSS
-            let result = text.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+            let result = String(text || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+                .replace(/\n/g, "<br>");
 
-            // Process Markdown-style links: [text](url)
-            result = result.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (match, displayText, url) => {
-                return `<a href="${url}" target="_blank">${displayText}</a>`;
+            result = result.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
+                return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
             });
 
-            // Process plain URLs
-            const urlRegex = /(https?:\/\/[^\s<]+)(?=[.,!?]?(\s|$))/g;
-            result = result.replace(urlRegex, (match, url) => {
-                const cleanUrl = url.replace(/[.,!?]$/, '');
-                const isAlreadyLinked = result.includes(`<a href="${cleanUrl}"`) || result.includes(`<a href="${cleanUrl.slice(0, -1)}"`);
-                if (!isAlreadyLinked) {
-                    return `<a href="${cleanUrl}" target="_blank">${cleanUrl}</a>`;
-                }
-                return match;
+            result = result.replace(/(^|[\s>])(https?:\/\/[^\s<]+)(?=[.,!?]?(\s|$|<))/g, (match, prefix, url) => {
+                const cleanUrl = url.replace(/[.,!?]$/, "");
+                return `${prefix}<a href="${cleanUrl}" target="_blank" rel="noopener noreferrer">${cleanUrl}</a>`;
             });
-
             return result;
         }
-        
-        async function sendMessage() {
-            const messageInput = document.getElementById("userMessage");
-            const message = messageInput.value.trim();
-            if (!message) return;
-            
-            const userMessageDiv = document.createElement("div");
-            userMessageDiv.className = "message user-message";
-            userMessageDiv.innerHTML = linkifyText(message);
-            chatBody.appendChild(userMessageDiv);
-            messageInput.value = "";
-            chatBody.scrollTop = chatBody.scrollHeight;
-            
-            saveChatHistory();
-            
+
+        function setBusy(state) {
+            busy = state;
+            sendBtn.disabled = state;
+            micBtn.disabled = state;
+            userMessageInput.disabled = state;
+        }
+
+        function getRecentGuestHistory() {
+            return loadHistoryArray()
+                .slice(-6)
+                .map((m) => ({
+                    role: m.type === "user" ? "user" : "assistant",
+                    text: String(m.text || "").slice(0, 500),
+                }));
+        }
+
+        async function postToTomoko(bodyObj, pendingUserBubble = null) {
+            setBusy(true);
+            const typingDiv = appendBubble("bot", "Tomoko is thinking...", true);
             try {
-                const response = await fetch("https://interdata.kurotheblackbear.io.vn/webhook/personal-assistant", {
+                const headers = { "Content-Type": "application/json" };
+                const pin = getOwnerPin();
+                if (pin) headers["X-Tomoko-Pin"] = pin;
+
+                const response = await fetch(API_URL, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ userId, message })
+                    headers,
+                    body: JSON.stringify(bodyObj),
                 });
-                
-                if (!response.ok) throw new Error(`Server error: ${response.status}`);
 
-                const result = await response.json();
-                console.log("Parsed response:", result);
-                
-                const botMessageDiv = document.createElement("div");
-                botMessageDiv.className = "message";
-                
-                const normalizedResult = Array.isArray(result) ? result : [result];
-                
-                if (normalizedResult.length === 0) {
-                    console.warn("Response array is empty");
-                    botMessageDiv.innerText = "Error: Empty response";
-                } else if (!normalizedResult[0].output) {
-                    console.warn("Missing 'output' in response[0]:", normalizedResult[0]);
-                    botMessageDiv.innerText = "Error: Missing output data";
-                } else {
-                    const output = normalizedResult[0].output;
-                    if (typeof output.outputMessage === "string" && output.outputMessage.trim()) {
-                        botMessageDiv.innerHTML = linkifyText(output.outputMessage);
-                    } else {
-                        console.warn("outputMessage is missing or invalid:", output.outputMessage);
-                        botMessageDiv.innerText = "Error: No valid message received";
-                    }
-                    
-                    if (Array.isArray(output.photoUrl) && output.photoUrl.length > 0) {
-                        const imageContainer = document.createElement("div");
-                        imageContainer.className = "image-container";
-                        if (output.photoUrl.length === 1) {
-                            imageContainer.classList.add("single");
-                        } else if (output.photoUrl.length === 2) {
-                            imageContainer.classList.add("pair");
-                        } else {
-                            imageContainer.classList.add("multiple");
-                        }
-                        output.photoUrl.forEach(url => {
-                            if (typeof url === "string" && url.trim() !== "") {
-                                const img = document.createElement("img");
-                                img.src = url;
-                                img.alt = "Assistant image";
-                                imageContainer.appendChild(img);
-                            }
-                        });
-                        botMessageDiv.appendChild(imageContainer);
-                    }
+                const data = await response.json().catch(() => ({}));
+                typingDiv.remove();
+
+                if (!response.ok || !data.ok) {
+                    const errMsg = data.message || data.error || `Server error (${response.status})`;
+                    appendBubble("bot", `Oops: ${errMsg}`);
+                    saveChatHistory();
+                    return;
                 }
-                
-                chatBody.appendChild(botMessageDiv);
-                chatBody.scrollTop = chatBody.scrollHeight;
 
+                if (data.mode) {
+                    if (data.mode === "guest" && pin) {
+                        // Wrong PIN entered -> clear it quietly
+                        localStorage.removeItem(STORAGE_PIN);
+                    }
+                    updateModeUi(data.mode);
+                }
+
+                if (pendingUserBubble && data.transcript) {
+                    const tText = `🎤 ${data.transcript}`;
+                    pendingUserBubble.dataset.rawText = tText;
+                    pendingUserBubble.innerHTML = linkifyText(tText);
+                }
+
+                appendBubble("bot", data.reply || "Done!");
                 saveChatHistory();
-
-                addImageClickListeners();
-            } catch (error) {
-                console.error("Error:", error);
-                const errorMessageDiv = document.createElement("div");
-                errorMessageDiv.className = "message";
-                errorMessageDiv.innerText = `Error: ${error.message}`;
-                chatBody.appendChild(errorMessageDiv);
-                chatBody.scrollTop = chatBody.scrollHeight;
-
+            } catch (err) {
+                typingDiv.remove();
+                appendBubble("bot", `Connection error: ${err.message}`);
                 saveChatHistory();
+            } finally {
+                setBusy(false);
+                userMessageInput.focus();
             }
         }
-        
+
+        async function sendMessage() {
+            if (busy) return;
+            const message = userMessageInput.value.trim();
+            if (!message) return;
+            userMessageInput.value = "";
+            appendBubble("user", message);
+            saveChatHistory();
+            await postToTomoko({
+                message,
+                history: getRecentGuestHistory(),
+            });
+        }
+
+        // ---- Telegram-style Voice Note Recording ----
+        function pickMimeType() {
+            const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+            if (typeof MediaRecorder === "undefined") return "";
+            for (const c of candidates) {
+                if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(c)) return c;
+            }
+            return "";
+        }
+
+        function formatElapsed(sec) {
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            return `${m}:${String(s).padStart(2, "0")}`;
+        }
+
+        async function startRecording() {
+            if (busy) return;
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+                appendBubble("bot", "Voice recording is not supported in this browser.");
+                return;
+            }
+            try {
+                recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch {
+                appendBubble("bot", "Microphone permission denied.");
+                return;
+            }
+
+            const mimeType = pickMimeType();
+            recordChunks = [];
+            cancelRequested = false;
+            mediaRecorder = mimeType ? new MediaRecorder(recordStream, { mimeType }) : new MediaRecorder(recordStream);
+
+            mediaRecorder.ondataavailable = (ev) => {
+                if (ev.data && ev.data.size > 0) recordChunks.push(ev.data);
+            };
+
+            mediaRecorder.onstop = async () => {
+                stopStreamTracks();
+                normalInputBar.classList.remove("hidden");
+                recordingBar.classList.add("hidden");
+                clearInterval(recordInterval);
+
+                if (cancelRequested || recordChunks.length === 0) return;
+
+                const finalMime = mediaRecorder.mimeType || mimeType || "audio/webm";
+                const blob = new Blob(recordChunks, { type: finalMime });
+                const base64 = await blobToBase64(blob);
+                const userVoiceBubble = appendBubble("user", "🎤 Sending voice note...");
+                saveChatHistory();
+                await postToTomoko(
+                    {
+                        audioBase64: base64,
+                        audioMime: finalMime,
+                        history: getRecentGuestHistory(),
+                    },
+                    userVoiceBubble
+                );
+            };
+
+            mediaRecorder.start();
+            recordStartMs = Date.now();
+            recTimerEl.textContent = `0:00 / 0:${MAX_RECORD_SECONDS}`;
+            normalInputBar.classList.add("hidden");
+            recordingBar.classList.remove("hidden");
+
+            recordInterval = setInterval(() => {
+                const sec = Math.floor((Date.now() - recordStartMs) / 1000);
+                recTimerEl.textContent = `${formatElapsed(sec)} / 0:${MAX_RECORD_SECONDS}`;
+                if (sec >= MAX_RECORD_SECONDS) stopAndSendRecording();
+            }, 300);
+        }
+
+        function stopStreamTracks() {
+            if (recordStream) {
+                recordStream.getTracks().forEach((t) => t.stop());
+                recordStream = null;
+            }
+        }
+
+        function cancelRecording() {
+            cancelRequested = true;
+            if (mediaRecorder && mediaRecorder.state !== "inactive") {
+                mediaRecorder.stop();
+            } else {
+                stopStreamTracks();
+                normalInputBar.classList.remove("hidden");
+                recordingBar.classList.add("hidden");
+                clearInterval(recordInterval);
+            }
+        }
+
+        function stopAndSendRecording() {
+            cancelRequested = false;
+            if (mediaRecorder && mediaRecorder.state !== "inactive") {
+                mediaRecorder.stop();
+            }
+        }
+
+        function blobToBase64(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const dataUrl = String(reader.result || "");
+                    const idx = dataUrl.indexOf(",");
+                    resolve(idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl);
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+        }
+
         function toggleChat() {
             const chatbox = document.getElementById("chatbox");
             const chatToggle = document.getElementById("chatToggle");
-            
             chatbox.classList.toggle("hidden");
             chatToggle.classList.toggle("hidden");
-
             const isExpanded = !chatbox.classList.contains("hidden");
-            if (isExpanded) {
-                chatBody.scrollTop = chatBody.scrollHeight;
-            }
-
-            window.parent.postMessage({
-                type: "chatState",
-                expanded: isExpanded
-            }, "*");
+            if (isExpanded) chatBody.scrollTop = chatBody.scrollHeight;
+            window.parent.postMessage({ type: "chatState", expanded: isExpanded }, "*");
         }
 
-        function addImageClickListeners() {
-            const images = document.querySelectorAll(".message img");
-            images.forEach(img => {
-                img.removeEventListener("click", openImageModal);
-                img.addEventListener("click", openImageModal);
-            });
-        }
-
-        function openImageModal(event) {
-            const src = event.target.src;
-
-            const modal = document.createElement("div");
-            modal.className = "image-modal";
-
-            const img = document.createElement("img");
-            img.src = src;
-            img.alt = "Enlarged image";
-
-            const closeBtn = document.createElement("button");
-            closeBtn.className = "close-btn";
-            closeBtn.innerText = "✖";
-            closeBtn.addEventListener("click", closeImageModal);
-
-            modal.appendChild(img);
-            modal.appendChild(closeBtn);
-
-            modal.addEventListener("click", (e) => {
-                if (e.target === modal) {
-                    closeImageModal();
-                }
-            });
-
-            document.body.appendChild(modal);
-        }
-
-        function closeImageModal() {
-            const modal = document.querySelector(".image-modal");
-            if (modal) {
-                modal.remove();
-            }
-        }
+        loadChatHistory();
     </script>
 </body>
 </html>
