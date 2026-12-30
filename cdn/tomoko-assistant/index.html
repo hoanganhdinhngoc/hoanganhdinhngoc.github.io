@@ -50,20 +50,14 @@
         .sir-badge {
             display: inline-flex;
             align-items: center;
-            gap: 4px;
+            gap: 3px;
             font-size: 10px;
-            font-weight: 700;
+            font-weight: 600;
             padding: 2px 7px;
-            border: 1px solid #d3cebb;
-            background: #4e493a;
-            color: #e6dfb8;
-            letter-spacing: 0.9px;
-            text-transform: uppercase;
-            box-shadow: inset 0 0 0 1px rgba(211, 206, 187, 0.25);
-        }
-        .sir-badge .sir-diamond {
-            font-size: 8px;
-            color: #d8c27a;
+            border-radius: 999px;
+            background: #4e7a52;
+            color: #fff;
+            letter-spacing: 0.3px;
         }
         /* Custom NieR:Automata modal overlay inside chatbox */
         .nier-overlay {
@@ -114,8 +108,8 @@
             width: 100%;
             padding: 10px 12px;
             border: 2px solid rgba(100, 98, 86, 1);
-            background: rgba(240, 236, 220, 0.85);
-            color: #3a342f;
+            background: rgba(216, 210, 186, 0.55);
+            color: #4b4340;
             font-size: 20px;
             font-weight: 700;
             letter-spacing: 10px;
@@ -123,9 +117,12 @@
             outline: none;
             margin-bottom: 8px;
         }
+        .nier-passcode-input::placeholder {
+            color: rgba(75, 67, 64, 0.5);
+        }
         .nier-passcode-input:focus {
-            border-color: #2f2a24;
-            background: #f5f2e6;
+            border-color: #4b4340;
+            background: rgba(204, 198, 176, 0.85);
         }
         .nier-modal-msg {
             font-size: 11px;
@@ -412,7 +409,7 @@
         <div class="chat-header">
             <div class="header-title">
                 <span>Tomoko Saeki</span>
-                <span id="sirBadge" class="sir-badge hidden" title="Verified Sir Session"><span class="sir-diamond">◆</span><span>Sir</span></span>
+                <span id="sirBadge" class="sir-badge hidden" title="Verified Sir session">Sir ✓</span>
             </div>
             <div class="header-actions">
                 <button id="pinBtn" title="Access" onclick="handlePinClick()">🔒</button>
@@ -426,12 +423,12 @@
             <div class="nier-modal">
                 <div class="nier-modal-header" id="nierPassTitle">▪ SYSTEM VERIFICATION</div>
                 <div class="nier-modal-body">
-                    <p class="nier-hint">Nhập passcode (mã 6 số)</p>
+                    <p class="nier-hint">Enter passcode (6-digit code)</p>
                     <input id="nierPassInput" class="nier-passcode-input" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••" onkeydown="handlePasscodeKey(event)">
                     <div id="nierPassMsg" class="nier-modal-msg"></div>
                     <div class="nier-btn-row">
-                        <button id="nierPassSubmitBtn" class="nier-btn" onclick="submitPasscode()">Xác nhận</button>
-                        <button class="nier-btn" onclick="closePasscodeModal()">Hủy</button>
+                        <button id="nierPassSubmitBtn" class="nier-btn" onclick="submitPasscode()">Confirm</button>
+                        <button class="nier-btn" onclick="closePasscodeModal()">Cancel</button>
                     </div>
                 </div>
             </div>
@@ -443,8 +440,8 @@
                 <div class="nier-modal-body">
                     <p class="nier-hint" id="nierConfirmText"></p>
                     <div class="nier-btn-row">
-                        <button id="nierConfirmYesBtn" class="nier-btn">Xác nhận</button>
-                        <button class="nier-btn" onclick="closeConfirmModal()">Hủy</button>
+                        <button id="nierConfirmYesBtn" class="nier-btn">Confirm</button>
+                        <button class="nier-btn" onclick="closeConfirmModal()">Cancel</button>
                     </div>
                 </div>
             </div>
@@ -543,7 +540,7 @@
                 if (expiresAt) {
                     const expDate = new Date(expiresAt);
                     if (!Number.isNaN(expDate.getTime())) {
-                        sirBadge.title = `Phiên Sir đã xác thực (hết hạn lúc ${expDate.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})`;
+                        sirBadge.title = `Verified Sir session (expires at ${expDate.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })})`;
                     }
                 }
                 pinBtn.textContent = "🔓";
@@ -612,13 +609,13 @@
             const code = nierPassInput.value.replace(/\D/g, "").slice(0, 6);
             if (code.length !== 6) {
                 nierPassMsg.classList.remove("ok");
-                nierPassMsg.textContent = "Vui lòng nhập đủ mã 6 số.";
+                nierPassMsg.textContent = "Please enter a 6-digit passcode.";
                 nierPassInput.focus();
                 return;
             }
             nierPassSubmitBtn.disabled = true;
             nierPassMsg.classList.remove("ok");
-            nierPassMsg.textContent = "Đang xác thực chữ ký server...";
+            nierPassMsg.textContent = "Verifying server signature...";
             try {
                 const resp = await fetch(`${API_BASE}/auth/verify-passcode`, {
                     method: "POST",
@@ -630,7 +627,7 @@
                     saveSirSession(data.sessionToken, data.expiresAt);
                     updateModeUi(true, data.expiresAt);
                     nierPassMsg.classList.add("ok");
-                    nierPassMsg.textContent = "Xác thực thành công.";
+                    nierPassMsg.textContent = "Verification successful.";
                     setTimeout(() => {
                         closePasscodeModal();
                         appendBubble("bot", SIR_GREETING);
@@ -639,11 +636,15 @@
                     return;
                 }
                 nierPassMsg.classList.remove("ok");
-                nierPassMsg.textContent = data.message || "Mã passcode không chính xác.";
+                if (resp.status === 429) {
+                    nierPassMsg.textContent = "Too many failed attempts. Please try again in 15 minutes.";
+                } else {
+                    nierPassMsg.textContent = "Invalid passcode.";
+                }
                 nierPassInput.select();
             } catch (err) {
                 nierPassMsg.classList.remove("ok");
-                nierPassMsg.textContent = "Lỗi kết nối máy chủ xác thực.";
+                nierPassMsg.textContent = "Authentication server connection error.";
             } finally {
                 nierPassSubmitBtn.disabled = false;
             }
@@ -683,7 +684,7 @@
             if (serverVerifiedSir) {
                 openConfirmModal(
                     "▪ LOCK SESSION",
-                    "Khóa phiên Sir và thu hồi chữ ký trên máy chủ?",
+                    "Lock Sir session and revoke the server signature?",
                     logoutSirSession
                 );
                 return;
@@ -694,7 +695,7 @@
         function clearChat() {
             openConfirmModal(
                 "▪ CLEAR LOG",
-                "Xóa lịch sử trò chuyện lưu trên trình duyệt này?",
+                "Clear local chat history in this browser?",
                 () => {
                     localStorage.removeItem(STORAGE_HISTORY);
                     chatBody.innerHTML = "";
