@@ -47,17 +47,124 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        .mode-badge {
+        .sir-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
             font-size: 10px;
-            font-weight: 600;
-            padding: 2px 6px;
-            border-radius: 999px;
-            background: rgba(255,255,255,0.2);
-            letter-spacing: 0.3px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border: 1px solid #d3cebb;
+            background: #4e493a;
+            color: #e6dfb8;
+            letter-spacing: 0.9px;
+            text-transform: uppercase;
+            box-shadow: inset 0 0 0 1px rgba(211, 206, 187, 0.25);
         }
-        .mode-badge.owner {
-            background: #4e7a52;
-            color: #fff;
+        .sir-badge .sir-diamond {
+            font-size: 8px;
+            color: #d8c27a;
+        }
+        /* Custom NieR:Automata modal overlay inside chatbox */
+        .nier-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(34, 32, 28, 0.72);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 50;
+        }
+        .nier-modal {
+            width: 100%;
+            max-width: 300px;
+            background-color: #d8d2ba;
+            background-image: linear-gradient(90deg, rgba(198, 192, 170, 0.4) 30%, transparent 30%),
+                linear-gradient(rgba(198, 192, 170, 0.4) 30%, transparent 30%);
+            background-size: 5px 5px;
+            border: 2px solid #44423c;
+            box-shadow: 4px 4px 0 rgba(56, 53, 46, 0.78);
+            color: #4b4340;
+            overflow: hidden;
+        }
+        .nier-modal-header {
+            background: rgba(68, 66, 60, 0.98);
+            color: #d3cebb;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.4px;
+            text-transform: uppercase;
+            padding: 9px 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .nier-modal-body {
+            padding: 16px 14px 14px;
+        }
+        .nier-hint {
+            font-size: 12px;
+            font-weight: 600;
+            color: #4b4340;
+            margin: 0 0 10px;
+            text-align: center;
+        }
+        .nier-passcode-input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 2px solid rgba(100, 98, 86, 1);
+            background: rgba(240, 236, 220, 0.85);
+            color: #3a342f;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 10px;
+            text-align: center;
+            outline: none;
+            margin-bottom: 8px;
+        }
+        .nier-passcode-input:focus {
+            border-color: #2f2a24;
+            background: #f5f2e6;
+        }
+        .nier-modal-msg {
+            font-size: 11px;
+            min-height: 16px;
+            margin: 2px 0 12px;
+            text-align: center;
+            color: #7d2e28;
+            font-weight: 600;
+        }
+        .nier-modal-msg.ok {
+            color: #355e3b;
+        }
+        .nier-btn-row {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+        }
+        .nier-btn {
+            flex: 1;
+            padding: 8px 10px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            color: #4b4340;
+            border: 1px solid #4e493a;
+            cursor: pointer;
+            background: linear-gradient(to right, #4e493a 50%, rgba(100, 98, 86, 0.16) 50%);
+            background-size: 200% 100%;
+            background-position: right bottom;
+            transition: all 0.2s ease-out;
+        }
+        .nier-btn:hover:not(:disabled) {
+            color: #d3cebb;
+            background-position: left bottom;
+        }
+        .nier-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
         }
         .header-actions {
             display: flex;
@@ -305,15 +412,43 @@
         <div class="chat-header">
             <div class="header-title">
                 <span>Tomoko Saeki</span>
-                <span id="modeBadge" class="mode-badge">Guest</span>
+                <span id="sirBadge" class="sir-badge hidden" title="Verified Sir Session"><span class="sir-diamond">◆</span><span>Sir</span></span>
             </div>
             <div class="header-actions">
-                <button id="pinBtn" title="Owner PIN" onclick="handlePinClick()">🔒</button>
+                <button id="pinBtn" title="Access" onclick="handlePinClick()">🔒</button>
                 <button title="Clear chat" onclick="clearChat()">🗑</button>
                 <button title="Close" onclick="toggleChat()">✖</button>
             </div>
         </div>
         <div class="chat-body" id="chatBody"></div>
+        <!-- Custom NieR:Automata Passcode Modal (zero browser prompt) -->
+        <div id="nierPassModal" class="nier-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="nierPassTitle">
+            <div class="nier-modal">
+                <div class="nier-modal-header" id="nierPassTitle">▪ SYSTEM VERIFICATION</div>
+                <div class="nier-modal-body">
+                    <p class="nier-hint">Nhập passcode (mã 6 số)</p>
+                    <input id="nierPassInput" class="nier-passcode-input" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••" onkeydown="handlePasscodeKey(event)">
+                    <div id="nierPassMsg" class="nier-modal-msg"></div>
+                    <div class="nier-btn-row">
+                        <button id="nierPassSubmitBtn" class="nier-btn" onclick="submitPasscode()">Xác nhận</button>
+                        <button class="nier-btn" onclick="closePasscodeModal()">Hủy</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Custom NieR:Automata Confirm Modal (zero browser confirm) -->
+        <div id="nierConfirmModal" class="nier-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="nierConfirmTitle">
+            <div class="nier-modal">
+                <div class="nier-modal-header" id="nierConfirmTitle">▪ CONFIRM</div>
+                <div class="nier-modal-body">
+                    <p class="nier-hint" id="nierConfirmText"></p>
+                    <div class="nier-btn-row">
+                        <button id="nierConfirmYesBtn" class="nier-btn">Xác nhận</button>
+                        <button class="nier-btn" onclick="closeConfirmModal()">Hủy</button>
+                    </div>
+                </div>
+            </div>
+        </div>
         <div class="chat-input" id="normalInputBar">
             <button id="micBtn" class="mic-btn" title="Send voice message" onclick="startRecording()">🎤</button>
             <input type="text" id="userMessage" placeholder="Do you need my help?" onkeydown="handleKey(event)">
@@ -334,21 +469,33 @@
     </div>
 
     <script>
-        const API_URL = "https://tomoko-chat.kurotheblackbear.io.vn/chat";
+        const API_BASE = "https://tomoko-chat.kurotheblackbear.io.vn";
+        const API_URL = `${API_BASE}/chat`;
         const STORAGE_HISTORY = "tomoko_chat_history_v2";
-        const STORAGE_PIN = "tomoko_owner_pin";
-        const STORAGE_SESSION = "tomokoOwnerSession";
+        const STORAGE_SIR_SESSION = "tomoko_sir_session_v1";
         const MAX_RECORD_SECONDS = 25;
+
+        // Clear any legacy plaintext PIN / old session keys
+        localStorage.removeItem("tomoko_owner_pin");
+        sessionStorage.removeItem("tomokoOwnerSession");
 
         const chatBody = document.getElementById("chatBody");
         const userMessageInput = document.getElementById("userMessage");
-        const modeBadge = document.getElementById("modeBadge");
+        const sirBadge = document.getElementById("sirBadge");
         const pinBtn = document.getElementById("pinBtn");
         const sendBtn = document.getElementById("sendBtn");
         const micBtn = document.getElementById("micBtn");
         const normalInputBar = document.getElementById("normalInputBar");
         const recordingBar = document.getElementById("recordingBar");
         const recTimerEl = document.getElementById("recTimer");
+        const nierPassModal = document.getElementById("nierPassModal");
+        const nierPassInput = document.getElementById("nierPassInput");
+        const nierPassMsg = document.getElementById("nierPassMsg");
+        const nierPassSubmitBtn = document.getElementById("nierPassSubmitBtn");
+        const nierConfirmModal = document.getElementById("nierConfirmModal");
+        const nierConfirmTitle = document.getElementById("nierConfirmTitle");
+        const nierConfirmText = document.getElementById("nierConfirmText");
+        const nierConfirmYesBtn = document.getElementById("nierConfirmYesBtn");
 
         let mediaRecorder = null;
         let recordChunks = [];
@@ -357,63 +504,202 @@
         let recordStartMs = 0;
         let cancelRequested = false;
         let busy = false;
-        let activeChallengeToken = "";
+        let serverVerifiedSir = false;
+        let confirmActionFn = null;
 
-        function getOwnerPin() {
-            return (localStorage.getItem(STORAGE_PIN) || "").trim();
+        const GUEST_GREETING = "Xin chào bạn! Tôi là Tomoko, trợ lý trên trang web của Hoàng Anh. Bạn đang tìm công cụ nào hoặc cần hướng dẫn sử dụng tool trên trang? Hãy nhắn hoặc bấm 🎤 để gửi ghi âm nhé.";
+        const SIR_GREETING = "Dạ, em đã xác thực phiên Sir (hiệu lực 6 giờ). Anh cần em kiểm tra lịch, ghi chú hay điều khiển thiết bị trong nhà ạ?";
+
+        function readStoredSirSession() {
+            try {
+                const raw = localStorage.getItem(STORAGE_SIR_SESSION);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (!parsed || !parsed.token || !parsed.expiresAt) return null;
+                if (Date.parse(parsed.expiresAt) <= Date.now()) {
+                    localStorage.removeItem(STORAGE_SIR_SESSION);
+                    return null;
+                }
+                return parsed;
+            } catch {
+                localStorage.removeItem(STORAGE_SIR_SESSION);
+                return null;
+            }
         }
 
-        function getOwnerSession() {
-            return (sessionStorage.getItem(STORAGE_SESSION) || "").trim();
+        function saveSirSession(token, expiresAt) {
+            localStorage.setItem(STORAGE_SIR_SESSION, JSON.stringify({ token, expiresAt }));
         }
 
-        function updateModeUi(mode) {
-            const hasAuth = Boolean(getOwnerPin() || getOwnerSession());
-            const isOwner = mode === "owner" || (mode !== "guest" && hasAuth);
-            if (isOwner) {
-                modeBadge.textContent = "Sir ✓";
-                modeBadge.classList.add("owner");
+        function clearSirSessionLocal() {
+            localStorage.removeItem(STORAGE_SIR_SESSION);
+            serverVerifiedSir = false;
+        }
+
+        function updateModeUi(isSir, expiresAt = "") {
+            serverVerifiedSir = Boolean(isSir);
+            if (serverVerifiedSir) {
+                sirBadge.classList.remove("hidden");
+                if (expiresAt) {
+                    const expDate = new Date(expiresAt);
+                    if (!Number.isNaN(expDate.getTime())) {
+                        sirBadge.title = `Phiên Sir đã xác thực (hết hạn lúc ${expDate.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})`;
+                    }
+                }
                 pinBtn.textContent = "🔓";
-                pinBtn.title = "Owner mode active (click to lock)";
+                pinBtn.title = "Lock session";
                 userMessageInput.placeholder = "Do you need my help, sir?";
             } else {
-                modeBadge.textContent = "Guest";
-                modeBadge.classList.remove("owner");
+                sirBadge.classList.add("hidden");
                 pinBtn.textContent = "🔒";
-                pinBtn.title = "Unlock Owner Mode with PIN or verify identity in chat";
-                userMessageInput.placeholder = "Ask Tomoko anything...";
+                pinBtn.title = "Access";
+                userMessageInput.placeholder = "Hỏi Tomoko về các tool trên trang...";
             }
+        }
+
+        async function verifyStoredSessionWithServer() {
+            const sess = readStoredSirSession();
+            if (!sess) {
+                updateModeUi(false);
+                return false;
+            }
+            try {
+                const resp = await fetch(`${API_BASE}/auth/session`, {
+                    method: "GET",
+                    headers: { "X-Tomoko-Session": sess.token },
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (resp.ok && data.ok && data.mode === "owner") {
+                    updateModeUi(true, data.expiresAt || sess.expiresAt);
+                    if (data.expiresAt) saveSirSession(sess.token, data.expiresAt);
+                    return true;
+                }
+            } catch {
+                // Keep hidden until server confirms
+            }
+            clearSirSessionLocal();
+            updateModeUi(false);
+            return false;
+        }
+
+        function openPasscodeModal() {
+            nierPassInput.value = "";
+            nierPassMsg.textContent = "";
+            nierPassMsg.classList.remove("ok");
+            nierPassSubmitBtn.disabled = false;
+            nierPassModal.classList.remove("hidden");
+            setTimeout(() => nierPassInput.focus(), 40);
+        }
+
+        function closePasscodeModal() {
+            nierPassModal.classList.add("hidden");
+            nierPassInput.value = "";
+            nierPassMsg.textContent = "";
+            userMessageInput.focus();
+        }
+
+        function handlePasscodeKey(event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                submitPasscode();
+            } else if (event.key === "Escape") {
+                event.preventDefault();
+                closePasscodeModal();
+            }
+        }
+
+        async function submitPasscode() {
+            const code = nierPassInput.value.replace(/\D/g, "").slice(0, 6);
+            if (code.length !== 6) {
+                nierPassMsg.classList.remove("ok");
+                nierPassMsg.textContent = "Vui lòng nhập đủ mã 6 số.";
+                nierPassInput.focus();
+                return;
+            }
+            nierPassSubmitBtn.disabled = true;
+            nierPassMsg.classList.remove("ok");
+            nierPassMsg.textContent = "Đang xác thực chữ ký server...";
+            try {
+                const resp = await fetch(`${API_BASE}/auth/verify-passcode`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ passcode: code }),
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (resp.ok && data.ok && data.sessionToken) {
+                    saveSirSession(data.sessionToken, data.expiresAt);
+                    updateModeUi(true, data.expiresAt);
+                    nierPassMsg.classList.add("ok");
+                    nierPassMsg.textContent = "Xác thực thành công.";
+                    setTimeout(() => {
+                        closePasscodeModal();
+                        appendBubble("bot", SIR_GREETING);
+                        saveChatHistory();
+                    }, 350);
+                    return;
+                }
+                nierPassMsg.classList.remove("ok");
+                nierPassMsg.textContent = data.message || "Mã passcode không chính xác.";
+                nierPassInput.select();
+            } catch (err) {
+                nierPassMsg.classList.remove("ok");
+                nierPassMsg.textContent = "Lỗi kết nối máy chủ xác thực.";
+            } finally {
+                nierPassSubmitBtn.disabled = false;
+            }
+        }
+
+        function openConfirmModal(title, text, onConfirm) {
+            nierConfirmTitle.textContent = title;
+            nierConfirmText.textContent = text;
+            confirmActionFn = onConfirm;
+            nierConfirmModal.classList.remove("hidden");
+        }
+
+        function closeConfirmModal() {
+            nierConfirmModal.classList.add("hidden");
+            confirmActionFn = null;
+        }
+
+        nierConfirmYesBtn.addEventListener("click", async () => {
+            const fn = confirmActionFn;
+            closeConfirmModal();
+            if (typeof fn === "function") await fn();
+        });
+
+        async function logoutSirSession() {
+            const sess = readStoredSirSession();
+            if (sess) {
+                fetch(`${API_BASE}/auth/logout`, {
+                    method: "POST",
+                    headers: { "X-Tomoko-Session": sess.token },
+                }).catch(() => {});
+            }
+            clearSirSessionLocal();
+            updateModeUi(false);
         }
 
         function handlePinClick() {
-            if (getOwnerPin() || getOwnerSession()) {
-                if (confirm("Lock Owner Mode and switch back to Guest Mode?")) {
-                    localStorage.removeItem(STORAGE_PIN);
-                    sessionStorage.removeItem(STORAGE_SESSION);
-                    activeChallengeToken = "";
-                    updateModeUi("guest");
-                }
+            if (serverVerifiedSir) {
+                openConfirmModal(
+                    "▪ LOCK SESSION",
+                    "Khóa phiên Sir và thu hồi chữ ký trên máy chủ?",
+                    logoutSirSession
+                );
                 return;
             }
-            const entered = prompt("Enter Owner PIN to unlock full Tomoko (OpenClaw):");
-            if (entered && entered.trim()) {
-                localStorage.setItem(STORAGE_PIN, entered.trim());
-                activeChallengeToken = "";
-                updateModeUi("owner");
-            }
+            openPasscodeModal();
         }
 
         function clearChat() {
-            if (!confirm("Clear local chat history?")) return;
-            localStorage.removeItem(STORAGE_HISTORY);
-            activeChallengeToken = "";
-            chatBody.innerHTML = "";
-            const isOwner = Boolean(getOwnerPin() || getOwnerSession());
-            appendBubble(
-                "bot",
-                isOwner
-                    ? "Dạ, em đang lắng nghe ạ, Sir! 🌸"
-                    : "Xin chào! Tôi là Tomoko. Hãy nhập tin nhắn hoặc bấm 🎤 để gửi ghi âm."
+            openConfirmModal(
+                "▪ CLEAR LOG",
+                "Xóa lịch sử trò chuyện lưu trên trình duyệt này?",
+                () => {
+                    localStorage.removeItem(STORAGE_HISTORY);
+                    chatBody.innerHTML = "";
+                    appendBubble("bot", serverVerifiedSir ? SIR_GREETING : GUEST_GREETING);
+                }
             );
         }
 
@@ -460,15 +746,16 @@
                     appendBubble(m.type === "user" ? "user" : "bot", m.text || "");
                 });
             } else {
-                const isOwner = Boolean(getOwnerPin() || getOwnerSession());
-                appendBubble(
-                    "bot",
-                    isOwner
-                        ? "Dạ, em đang lắng nghe ạ, Sir! 🌸"
-                        : "Xin chào! Tôi là Tomoko. Hãy nhập tin nhắn hoặc bấm 🎤 để gửi ghi âm."
-                );
+                appendBubble("bot", GUEST_GREETING);
             }
-            updateModeUi();
+            updateModeUi(false);
+            verifyStoredSessionWithServer();
+            setInterval(() => {
+                if (serverVerifiedSir && !readStoredSirSession()) {
+                    clearSirSessionLocal();
+                    updateModeUi(false);
+                }
+            }, 30000);
         }
 
         function handleKey(event) {
@@ -518,20 +805,13 @@
             const typingDiv = appendBubble("bot", "Tomoko is thinking...", true);
             try {
                 const headers = { "Content-Type": "application/json" };
-                const pin = getOwnerPin();
-                const session = getOwnerSession();
-                if (pin) headers["X-Tomoko-Pin"] = pin;
-                if (session) headers["X-Tomoko-Session"] = session;
-
-                const payload = { ...bodyObj };
-                if (activeChallengeToken) {
-                    payload.challengeToken = activeChallengeToken;
-                }
+                const sess = readStoredSirSession();
+                if (sess && sess.token) headers["X-Tomoko-Session"] = sess.token;
 
                 const response = await fetch(API_URL, {
                     method: "POST",
                     headers,
-                    body: JSON.stringify(payload),
+                    body: JSON.stringify(bodyObj),
                 });
 
                 const data = await response.json().catch(() => ({}));
@@ -547,22 +827,13 @@
                     return;
                 }
 
-                if (data.clearChallenge) {
-                    activeChallengeToken = "";
-                } else if (data.challengeToken) {
-                    activeChallengeToken = data.challengeToken;
-                }
-
-                if (data.ownerToken) {
-                    sessionStorage.setItem(STORAGE_SESSION, data.ownerToken);
-                }
-
-                if (data.mode) {
-                    if (data.mode === "guest" && !data.ownerToken) {
-                        if (pin) localStorage.removeItem(STORAGE_PIN);
-                        if (session) sessionStorage.removeItem(STORAGE_SESSION);
+                if (data.mode === "owner") {
+                    updateModeUi(true, sess ? sess.expiresAt : "");
+                } else {
+                    if (serverVerifiedSir || sess) {
+                        clearSirSessionLocal();
                     }
-                    updateModeUi(data.mode);
+                    updateModeUi(false);
                 }
 
                 if (pendingUserBubble && data.transcript) {
